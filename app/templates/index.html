@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+    <h1>Game Picker</h1>
+
+    {% if not steamid %}
+        <p>Log in with Steam to fetch your library.</p>
+        <a class="btn" href="/auth/steam/login">Log in through Steam</a>
+    {% else %}
+        <p>Logged in as SteamID {{ steamid }}.</p>
+        <p>{{ game_count }} game(s) loaded.</p>
+
+        {% if error == "no_games" %}
+            <p class="error">
+                No games loaded yet — click "Fetch my games" first, or your
+                profile's game details may be set to private.
+            </p>
+        {% endif %}
+
+        <form action="/games/refresh" method="post" style="display:inline">
+            <button class="btn" type="submit">Fetch my games</button>
+        </form>
+
+        <form action="/randomize" method="post" style="display:inline">
+            <button class="btn" type="submit">Pick a game for me</button>
+        </form>
+
+        <p><a href="/logout">Log out</a></p>
+    {% endif %}
+{% endblock %}

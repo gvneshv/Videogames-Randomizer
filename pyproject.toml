@@ -1,0 +1,23 @@
+[tool.poetry]
+name = "Steam-Games-Randomizer"
+version = "0.1.0"
+package-mode = false
+description = "Pick a random game from your Steam library."
+authors = ["gvneshv"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = "^0.115"
+uvicorn = { extras = ["standard"], version = "^0.30" }
+httpx = "^0.27"
+pydantic-settings = "^2.4"
+jinja2 = "^3.1"
+itsdangerous = "^2.2"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
