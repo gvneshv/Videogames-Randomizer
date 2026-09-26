@@ -21,3 +21,8 @@ pytest = "^8.3"
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+# Without this, pytest doesn't add the project root to sys.path, so
+# `from app.randomizer import ...` in tests/ fails with ModuleNotFoundError.
+pythonpath = ["."]
