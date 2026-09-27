@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     steam_api_key: str
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
+    # Swap for a postgresql+psycopg://... URL later; nothing else needs to change since all DB access goes through SQLAlchemy.
+    database_url: str = "sqlite:///./gamepicker.db"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
