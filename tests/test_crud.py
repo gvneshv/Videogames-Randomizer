@@ -83,3 +83,56 @@ def test_get_user_games_included_only_filters_excluded(db):
 
     assert {g.name for g in all_games} == {"Half-Life", "Portal"}
     assert {g.name for g in included_games} == {"Half-Life"}
+
+
+def test_get_user_library_returns_flags_sorted_case_insensitively(db):
+    from app.models import UserGame
+
+    crud.get_or_create_user(db, "steam1")
+    crud.upsert_owned_games(
+        db,
+        "steam1",
+        [SteamGame(appid=1, name="portal"), SteamGame(appid=2, name="Half-Life"), SteamGame(appid=3, name="Zelda")],
+    )
+    db.get(UserGame, ("steam1", 3)).included_in_random = False
+    db.commit()
+
+    library = crud.get_user_library(db, "steam1")
+
+    assert [(game.name, included) for game, included in library] == [
+        ("Half-Life", True),
+        ("portal", True),
+        ("Zelda", False),
+    ]
+
+
+def test_set_included_updates_only_the_given_users_rows(db):
+    from app.models import UserGame
+
+    for steamid in ("steam1", "steam2"):
+        crud.get_or_create_user(db, steamid)
+        crud.upsert_owned_games(db, steamid, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Portal")])
+
+    # appid 999 is not owned by steam1 and must simply match nothing.
+    matched = crud.set_included(db, "steam1", [10, 999], included=False)
+
+    assert matched == 1
+    assert db.get(UserGame, ("steam1", 10)).included_in_random is False
+    assert db.get(UserGame, ("steam1", 20)).included_in_random is True
+    assert db.get(UserGame, ("steam2", 10)).included_in_random is True  # other user untouched
+
+
+def test_set_included_with_no_appids_is_a_noop(db):
+    crud.get_or_create_user(db, "steam1")
+    assert crud.set_included(db, "steam1", [], included=False) == 0
+
+
+def test_count_included(db):
+    crud.get_or_create_user(db, "steam1")
+    crud.upsert_owned_games(
+        db, "steam1", [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Portal")]
+    )
+    assert crud.count_included(db, "steam1") == 2
+
+    crud.set_included(db, "steam1", [20], included=False)
+    assert crud.count_included(db, "steam1") == 1

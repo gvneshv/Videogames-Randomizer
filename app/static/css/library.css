@@ -1,0 +1,33 @@
+/* Styles for the library checklist on the index page. Colors come from the theme tokens (themes.css). */
+
+.library { margin-top: 2rem; text-align: left; }
+.library h2 { text-align: center; margin-bottom: 0.25rem; }
+.library .hint { text-align: center; color: var(--color-muted); margin-top: 0; }
+
+/* The bar sticks to the top of the viewport while the long list scrolls, so Apply is always reachable. */
+.library-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    background: var(--color-bg);
+}
+#apply-status { color: var(--color-muted); }
+#apply-status.is-error { color: var(--color-error); font-weight: 600; }
+
+.library-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface);
+}
+.library-list li + li { border-top: 1px solid var(--color-border); }
+.library-list label { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; }
+.library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
+/* Unticked games look struck-through so the excluded ones stand out at a glance. */
+.library-list input:not(:checked) + span { color: var(--color-muted); text-decoration: line-through; }
