@@ -1,13 +1,11 @@
-# Game Picker (MVP slice 2)
+# Game Picker (MVP slice 3)
 
-Log in with Steam, fetch your owned games, get one picked at random.
-Games are now persisted in a real database (SQLite by default, Postgres-ready).
+Log in with Steam, fetch your owned games, choose which ones may be picked, get one picked at random.
+Games are persisted in a real database (SQLite by default, Postgres-ready).
 
 ## What this does NOT do yet
 
-No checked/unchecked UI toggle (the `included_in_random` column exists and
-the randomizer already respects it, but there's no button to flip it yet),
-no cover art/trailers/ratings, no franchise-order logic. Those are separate
+No cover art/trailers/ratings, no franchise-order logic, no Ukrainian translation yet. Those are separate
 slices to build next.
 
 ## Setup
@@ -49,6 +47,21 @@ slices to build next.
   games" again never resets `completed` or `included_in_random` on games
   you already have — only newly-purchased games get the defaults.
 
+## Frontend assets
+
+Everything the browser loads from `/static` lives in `app/static/` (the app must be started from the project root, since the path is relative):
+
+- `css/themes.css` - the three color themes (`midnight`, `console`, `neon`) as CSS custom properties.
+  Colors and contrast measurements are documented in `docs/DESIGN.md`; change both together.
+- `css/app.css`, `css/library.css` - layout and components; they contain no literal colors.
+- `js/theme.js` - theme picker (saved in `localStorage`, falls back to the OS light/dark preference).
+- `js/library.js` - the library checklist: tick/untick games, then **Apply** saves all changes in one request.
+- `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
+  Keep the `OFL-*.txt` files next to the fonts.
+- `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
+
+When the app sits behind Nginx, `/static/` can be served directly by Nginx from `app/static/`.
+
 ## Database migrations
 
 Whenever `app/models.py` changes:
@@ -66,7 +79,8 @@ drop + add).
 poetry run pytest
 ```
 
-Covers the randomizer and all DB/crud logic (idempotent upserts, flag
-preservation on re-sync, included/excluded filtering) against an in-memory
-SQLite DB. The Steam OpenID handshake itself still requires a live Steam
+Covers the randomizer, all DB/crud logic (idempotent upserts, flag
+preservation on re-sync, included/excluded filtering, batch include/exclude)
+and the HTTP endpoints for the library checklist against an in-memory
+SQLite DB. The browser-side JavaScript has no automated tests yet. The Steam OpenID handshake itself still requires a live Steam
 login and browser redirect, so that part needs manual testing locally.

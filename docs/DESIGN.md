@@ -54,32 +54,133 @@ out of the box, and the setup cost over a flat dict is small.
 
 **Status:** not yet implemented — planned for the frontend/UI slice.
 
-## Theming: light/dark via CSS custom properties
+## Theming: CSS custom properties, `data-theme` attribute
 
-**Decision:** CSS custom properties (`--color-bg`, `--color-accent`, etc.)
-swapped by a `data-theme` attribute on `<html>`. Stored in `localStorage`
-for now; can move to a per-user profile setting once that's useful.
+**Decision:** design tokens (`--color-bg`, `--color-surface`, `--color-text`,
+`--color-muted`, `--color-border`, `--color-accent`, `--color-on-accent`) are
+defined once per theme and swapped by a `data-theme` attribute on `<html>`.
+Stored in `localStorage` for now; can move to a per-user profile setting once
+that's useful. On first visit, default to the OS preference via
+`prefers-color-scheme`, then let the user override it.
 
-**Status:** not yet implemented — planned for the frontend/UI slice.
+**Themes chosen** by the project owner (`midnight` and `console` were hand-tuned after a
+first round; `neon` was picked from a shortlist).
+Implemented in `app/static/css/themes.css`; keep the two in sync.
+
+| Token               | `midnight` (dark, default) | `console` (light) | `neon` (dark, arcade) |
+|---------------------|----------------------------|-------------------|-----------------------|
+| `--color-bg`        | `#0D1117`                  | `#F4D6DA`         | `#141414`             |
+| `--color-surface`   | `#161B22`                  | `#FDF2EB`         | `#1E1E1E`             |
+| `--color-border`    | `#F9AE2F`                  | `#8A3450`         | `#FF2E63`             |
+| `--color-text`      | `#F0F6FC`                  | `#21212D`         | `#EDEDED`             |
+| `--color-muted`     | `#7FADAA`                  | `#8A3450`         | `#DDA8CF`             |
+| `--color-accent`    | `#FF7A00`                  | `#174820`         | `#00BFFF`             |
+| `--color-on-accent` | `#0D1117`                  | `#FFCD08`         | `#1E1E1E`             |
+| `--color-error`     | `#FF6B6B`                  | `#B00020`         | `#FF6B6B`             |
+
+`--color-error` was added when theming was implemented, because the old hard-coded
+`#b00020` is unreadable on dark backgrounds. It is our own pick per theme (not
+from the owner's shortlist), chosen only for contrast.
+
+**Character:** `midnight` is GitHub-dark-style near-black with an amber outline and
+an orange accent. `console` is a warm blush-and-cream light theme with a deep
+forest-green accent and yellow button text. `neon` is near-black with a hot-pink
+outline and electric-blue accent.
+
+**Rejected along the way:** a cyan/coral `console` variant (coral text on cyan was
+2.5:1, on its teal surface 1.2:1, unreadable) and an earlier `midnight` whose orange
+body text failed AA on the card surface (3.6:1).
+
+**Measured contrast (WCAG 2.x ratios; text needs 4.5:1, UI boundaries 3:1):**
+
+| Pair                     | `midnight` | `console` | `neon` |
+|--------------------------|-----------:|----------:|-------:|
+| text on bg               | 17.4       | 11.7      | 15.7   |
+| text on surface          | 15.9       | 14.5      | 14.2   |
+| muted on bg              | 7.6        | 5.8       | 9.3    |
+| muted on surface         | 7.0        | 7.1       | 8.4    |
+| accent on bg             | 7.2        | 7.8       | 8.7    |
+| accent on surface        | 6.6        | 9.6       | 7.9    |
+| on-accent on accent      | 7.2        | 7.05      | 7.9    |
+| border on bg             | 10.0       | 5.8       | 5.1    |
+| error on bg              | 6.8        | 5.4       | 6.6    |
+| error on surface         | 6.2        | 6.65      | 6.0    |
+
+Every pair passes AA; nothing needs a caveat on contrast alone.
+
+**Usage rules and known limitations:**
+
+- Button/control outlines use `--color-accent` (not `--color-border`) so they stay
+  clearly visible; `--color-border` is for panel outlines and dividers.
+- In `neon` the border is a saturated pink-red and the error color is a nearby
+  red. Errors must never rely on color alone: the message text itself says what
+  went wrong, and templates may add an icon or label.
+- In `console`, `--color-border` and `--color-muted` are the same color by design.
+
+**Status:** implemented (theme switcher in the page header; choice saved in
+`localStorage`, falling back to the OS light/dark preference, then `midnight`).
 
 ## Fonts
 
-Candidates under consideration: Bevorden, Wisteriano, Mageline, Orcish,
-Rigter.
+**Decision:** three families, all released under the SIL Open Font License 1.1
+(OFL), which permits web embedding and self-hosting.
 
-**Caution:** Bevorden is a confirmed paid commercial display font (sold via
-Fontspring / MyFonts / Creative Market, roughly $14–18), not a free/Google
-Fonts option — it will need a purchased license with explicit **web font
-embedding** rights, not just a desktop-use license. The other four haven't
-been individually verified yet; treat all of them the same way until
-checked — read each one's actual license page for web-embedding terms
-before any of them go into the CSS. None of this blocks backend work; it's
-a checklist item for whenever the frontend slice starts pulling in fonts.
+| Role                          | Family             | Notes                                          |
+|-------------------------------|--------------------|------------------------------------------------|
+| Headings, buttons, game title | **Exo 2**          | Techy geometric sans; variable weight.         |
+| Body text                     | **Inter**          | Neutral, very readable at small sizes; variable weight. |
+| Tiny accent labels only       | **Press Start 2P** | Pixel font. Short numeric badges only, never sentences. |
 
-## Color palettes (candidates, not yet chosen)
+**Why:** the app ships English **and Ukrainian**, so every font must include a
+Cyrillic subset. Many decorative "gaming" fonts are Latin-only and would silently
+fall back to a system font for Ukrainian text. Verified: the Fontsource packages
+for all three families ship a dedicated `cyrillic` subset whose `unicode-range`
+covers the Ukrainian-specific letters (Є І Ї Ґ). The font files' glyph coverage
+itself was not inspected beyond that declared range.
 
-Collected for reference. Pick per-theme (light/dark) pairs from these, or
-mix hues, when the frontend slice starts:
+**Implementation:** self-hosted in `app/static/fonts/` (no third-party request per
+page load, works if a CDN is blocked), declared in `app/static/css/fonts.css`.
+Only the `latin` and `cyrillic` subsets are shipped (about 150 KB in total);
+`unicode-range` means the Cyrillic file is downloaded only on pages that contain
+Cyrillic text. The OFL license texts sit next to the files and must stay with them.
+To add a language, drop that subset's `.woff2` into the folder and add a matching
+`@font-face` block.
+
+**Where the files came from:** npm packages `@fontsource-variable/exo-2`,
+`@fontsource-variable/inter` and `@fontsource/press-start-2p`, all v5.3.0.
+
+**Earlier candidates (Bevorden, Wisteriano, Mageline, Orcish, Rigter):**
+parked, not rejected. Bevorden is a confirmed paid commercial font that needs a
+web-embedding license. The other four were never verified. If one is wanted
+later for a logo or hero heading only, check the foundry's own license page for
+web-embedding terms first, and confirm Cyrillic coverage.
+
+**Status:** implemented.
+
+## Library checklist (Apply model)
+
+The index page lists every owned game with a checkbox bound to
+`UserGame.included_in_random` (ticked = can be picked). Toggling a box changes
+nothing on the server by itself: pending changes are collected in the page and
+sent in **one** `POST /games/inclusion` when the user presses **Apply**. Reasons:
+a library can have hundreds of games, and one request per click (or one page
+reload per click) would be unusable.
+
+- Request body: `{"include": [appid, ...], "exclude": [appid, ...]}`. Response:
+  `{"updated": n, "pool_size": m}`; the page uses `pool_size` for its counter.
+- The server filters by the session's SteamID, so a forged request can't change
+  another user's flags or flags for games the user doesn't own.
+- "Pending" is derived from the DOM (`checked !== defaultChecked`), not a separate
+  data structure, so it can't drift from what the user sees. Leaving the page with
+  pending changes triggers the browser's "unsaved changes" prompt.
+- If every game is unticked, "Pick a game" re-renders the index page with an
+  explanatory message and the full checklist (so the user can fix it in place).
+
+## Color palettes (source list)
+
+The original candidate list. The final themes above are owner-supplied and no
+longer all derive from it; it is kept for reference if a theme is adjusted or
+a new one added.
 
 ```
 #21F1A8 / #171717        #FD1843 / #FFF9FA        #3C1A47 / #B6FF00

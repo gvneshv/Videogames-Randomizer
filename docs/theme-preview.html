@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Steam Games Randomizer - theme playground</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Inter:wght@400;600&family=Press+Start+2P&display=swap">
+<style>
+/* Tokens mirror docs/DESIGN.md. JS overwrites them on <html> when a theme is picked or a color is edited. */
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --color-bg: #F4D6DA; --color-surface: #FDF2EB; --color-border: #8A3450; --color-text: #21212D;
+  --color-muted: #8A3450; --color-accent: #174820; --color-on-accent: #FFCD08; --color-error: #B00020;
+  --f-head: "Exo 2", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-pixel: "Press Start 2P", "Courier New", monospace;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font: 400 1rem/1.5 var(--f-body); transition: background .25s, color .25s; }
+h1, h2, h3 { font-family: var(--f-head); margin: 0; line-height: 1.15; }
+.wrap { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); max-width: 72rem; margin: 0 auto; padding: 1.25rem; }
+@media (max-width: 52rem) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: 1rem; }
+.panel h2 { font-size: 1.05rem; margin-bottom: .6rem; }
+.row { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.btn { font: 700 .95rem var(--f-head); padding: .55rem 1rem; border-radius: 8px; cursor: pointer; border: 2px solid var(--color-accent); background: transparent; color: var(--color-accent); }
+.btn.primary { background: var(--color-accent); color: var(--color-on-accent); }
+.btn[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:focus-visible, input:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.tok { display: grid; grid-template-columns: 2.4rem 1fr 6.2rem; gap: .5rem; align-items: center; margin-bottom: .4rem; font-size: .85rem; }
+.tok input[type=color] { width: 2.4rem; height: 2rem; padding: 0; border: 1px solid var(--color-muted); border-radius: 6px; background: none; cursor: pointer; }
+.tok input[type=text] { width: 100%; font: .8rem var(--f-body); padding: .3rem; border-radius: 6px; border: 1px solid var(--color-muted); background: var(--color-bg); color: var(--color-text); }
+.chk { display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; padding: .3rem 0; border-bottom: 1px solid var(--color-border); }
+.chk:last-child { border: 0; }
+.ok { color: var(--color-text); } .bad { font-weight: 700; text-decoration: underline wavy; }
+textarea { width: 100%; height: 11rem; font: .78rem/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-muted); border-radius: 8px; padding: .5rem; }
+.stage { display: grid; gap: 1.25rem; align-content: start; }
+.hero { padding: 1.6rem 1.25rem; text-align: center; }
+.hero h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); font-weight: 800; }
+.hero p { color: var(--color-muted); max-width: 34rem; margin: .6rem auto 1.1rem; }
+.badge { font: .6rem/1 var(--f-pixel); padding: .35rem .5rem; border-radius: 4px; background: var(--color-accent); color: var(--color-on-accent); vertical-align: middle; }
+@property --a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.pick { padding: 3px; border-radius: 16px; background: conic-gradient(from var(--a), var(--color-accent), transparent 35%, var(--color-accent) 70%, transparent); animation: spin 5s linear infinite; }
+@keyframes spin { to { --a: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .pick { animation: none; } }
+.pick .in { background: var(--color-surface); border-radius: 13px; padding: 1.2rem; display: grid; grid-template-columns: 8rem 1fr; gap: 1rem; }
+@media (max-width: 34rem) { .pick .in { grid-template-columns: 1fr; } }
+.cover { aspect-ratio: 3/4; border-radius: 8px; background: linear-gradient(160deg, var(--color-accent), var(--color-border)); display: grid; place-items: center; font: 2rem var(--f-pixel); color: var(--color-on-accent); }
+.pick h3 { font-size: 1.6rem; font-weight: 800; }
+.tags { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+.tag { font-size: .78rem; border: 1px solid var(--color-muted); color: var(--color-muted); border-radius: 99px; padding: .1rem .6rem; }
+.list { padding: .4rem 1rem; }
+.game { display: flex; align-items: center; gap: .7rem; padding: .55rem 0; border-bottom: 1px solid var(--color-border); }
+.game:last-child { border: 0; }
+.game input { width: 1.25rem; height: 1.25rem; accent-color: var(--color-accent); }
+.game span.n { flex: 1; font-weight: 600; }
+.game.off span.n { color: var(--color-muted); text-decoration: line-through; }
+.err { color: var(--color-error); font-weight: 600; }
+.count { color: var(--color-muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="panel" aria-label="Controls">
+    <h2>Theme</h2>
+    <div class="row" id="themes"></div>
+    <h2>Language sample</h2>
+    <div class="row" id="langs"></div>
+    <h2>Tokens <small style="font-weight:400">(edit live)</small></h2>
+    <div id="tokens"></div>
+    <div class="row"><button class="btn" id="reset">Reset theme</button><button class="btn primary" id="copy">Copy CSS</button></div>
+    <h2>Contrast (WCAG)</h2>
+    <div id="contrast"></div>
+    <h2 style="margin-top:.9rem">CSS output</h2>
+    <textarea id="css" readonly aria-label="Generated CSS"></textarea>
+  </aside>
+
+  <main class="stage">
+    <section class="panel hero">
+      <span class="badge" id="tagline">BETA</span>
+      <h1 id="h1"></h1>
+      <p id="lead"></p>
+      <button class="btn primary" id="b1"></button>
+      <button class="btn" id="b2"></button>
+      <button class="btn" disabled id="b3"></button>
+      <p class="err" id="err"></p>
+    </section>
+
+    <section class="pick" aria-label="Result card">
+      <div class="in">
+        <div class="cover" aria-hidden="true">?</div>
+        <div>
+          <span class="badge" id="lbl"></span>
+          <h3>Hollow Knight</h3>
+          <div class="tags"><span class="tag">Metroidvania</span><span class="tag">Indie</span><span class="tag" id="mp"></span></div>
+          <p id="desc" style="margin:.4rem 0 .9rem;color:var(--color-muted)"></p>
+          <button class="btn primary" id="again"></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel list">
+      <h2 style="margin:.6rem 0 .3rem" id="lh"></h2>
+      <div class="count" id="cnt"></div>
+      <div id="games"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* Presets mirror docs/DESIGN.md. Mirrors app/static/css/themes.css and docs/DESIGN.md. */
+const PRESETS = {
+  midnight: { bg: "#0D1117", surface: "#161B22", border: "#F9AE2F", text: "#F0F6FC", muted: "#7FADAA", accent: "#FF7A00", "on-accent": "#0D1117", error: "#FF6B6B" },
+  console:  { bg: "#F4D6DA", surface: "#FDF2EB", border: "#8A3450", text: "#21212D", muted: "#8A3450", accent: "#174820", "on-accent": "#FFCD08", error: "#B00020" },
+  neon:     { bg: "#141414", surface: "#1E1E1E", border: "#FF2E63", text: "#EDEDED", muted: "#DDA8CF", accent: "#00BFFF", "on-accent": "#1E1E1E", error: "#FF6B6B" }
+};
+const KEYS = ["bg", "surface", "border", "text", "muted", "accent", "on-accent", "error"];
+const PAIRS = [ // [label, fg, bg, minimum ratio]
+  ["Text on bg", "text", "bg", 4.5], ["Text on surface", "text", "surface", 4.5],
+  ["Muted on surface", "muted", "surface", 4.5], ["Accent on bg", "accent", "bg", 3],
+  ["Button text on accent", "on-accent", "accent", 4.5], ["Error on surface", "error", "surface", 4.5], ["Border on bg (controls need 3)", "border", "bg", 3]
+];
+const T = {
+  en: { h1: "What should I play tonight?", lead: "We read only your public Steam game list. Nothing else, no password.", b1: "Link Steam account", b2: "How does it work?", b3: "Randomize", err: "Every game is unticked, so there is nothing to pick from.", lbl: "TONIGHT'S PICK", desc: "Descend into a vast, ruined kingdom of insects and heroes.", mp: "Single-player", again: "Roll again", lh: "Your library", games: ["Hollow Knight", "Celeste", "Portal 2", "Hades"] },
+  uk: { h1: "У що пограти сьогодні ввечері?", lead: "Ми читаємо лише публічний список ваших ігор у Steam. Жодних паролів.", b1: "Прив'язати акаунт Steam", b2: "Як це працює?", b3: "Обрати гру", err: "Жодну гру не позначено, тож обирати нема з чого.", lbl: "ВИБІР НА СЬОГОДНІ", desc: "Спустіться до величезного зруйнованого королівства комах і героїв.", mp: "Одиночна гра", again: "Ще раз", lh: "Ваша бібліотека", games: ["Hollow Knight", "Celeste", "Portal 2", "Hades"] }
+};
+const $ = id => document.getElementById(id);
+let theme = "midnight", lang = "en", cur = {}, off = new Set();
+
+function lum(h) { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+function ratio(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+
+function apply() {
+  const r = document.documentElement.style;
+  KEYS.forEach(k => r.setProperty("--color-" + k, cur[k]));
+  KEYS.forEach(k => { $("c-" + k).value = cur[k]; $("t-" + k).value = cur[k].toUpperCase(); });
+  $("contrast").innerHTML = PAIRS.map(([l, f, b, min]) => {
+    const v = ratio(cur[f], cur[b]), lvl = v >= 7 ? "AAA" : v >= 4.5 ? "AA" : v >= 3 ? "AA large only" : "FAIL";
+    return `<div class="chk"><span>${l}</span><span class="${v >= min ? "ok" : "bad"}">${v.toFixed(1)}:1 ${lvl}</span></div>`;
+  }).join("");
+  $("css").value = `[data-theme="${theme}"] {\n` + KEYS.map(k => `  --color-${k}: ${cur[k].toUpperCase()};`).join("\n") + "\n}";
+}
+function setTheme(n) { theme = n; cur = { ...PRESETS[n] }; document.querySelectorAll("#themes .btn").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === n)); apply(); }
+
+function renderText() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  ["h1", "lead", "b1", "b2", "b3", "err", "lbl", "desc", "mp", "again", "lh"].forEach(k => $(k).textContent = t[k]);
+  const on = t.games.length - off.size, pr = new Intl.PluralRules(lang).select(on);
+  const words = { en: { one: "game", other: "games" }, uk: { one: "гра", few: "гри", many: "ігор", other: "ігор" } }[lang];
+  $("cnt").textContent = `${on} ${words[pr] || words.other} ${lang === "en" ? "in the pool" : "у пулі"}`;
+  $("games").innerHTML = t.games.map((g, i) => `<label class="game ${off.has(i) ? "off" : ""}"><input type="checkbox" data-i="${i}" ${off.has(i) ? "" : "checked"}><span class="n">${g}</span>${i === 0 ? '<span class="badge">NEW</span>' : ""}</label>`).join("");
+}
+
+// Build controls
+Object.keys(PRESETS).forEach(n => { const b = document.createElement("button"); b.className = "btn"; b.textContent = n; b.dataset.k = n; b.onclick = () => setTheme(n); $("themes").append(b); });
+[["en", "English"], ["uk", "Українська"]].forEach(([k, l]) => { const b = document.createElement("button"); b.className = "btn"; b.textContent = l; b.setAttribute("aria-pressed", k === lang); b.onclick = () => { lang = k; document.querySelectorAll("#langs .btn").forEach(x => x.setAttribute("aria-pressed", x === b)); renderText(); }; $("langs").append(b); });
+KEYS.forEach(k => {
+  const d = document.createElement("div"); d.className = "tok";
+  d.innerHTML = `<input type="color" id="c-${k}" aria-label="${k} color"><label for="t-${k}">--color-${k}</label><input type="text" id="t-${k}" maxlength="7" spellcheck="false">`;
+  $("tokens").append(d);
+  $("c-" + k).oninput = e => { cur[k] = e.target.value; apply(); };
+  $("t-" + k).onchange = e => { const v = e.target.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v)) cur[k] = v; apply(); };
+});
+$("games").onchange = e => { const i = +e.target.dataset.i; off.has(i) ? off.delete(i) : off.add(i); renderText(); };
+$("reset").onclick = () => setTheme(theme);
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("css").value); $("copy").textContent = "Copied"; } catch (e) { $("css").select(); $("copy").textContent = "Select + Ctrl+C"; } setTimeout(() => $("copy").textContent = "Copy CSS", 1500); };
+
+setTheme(matchMedia("(prefers-color-scheme: light)").matches ? "console" : "midnight");
+renderText();
+</script>
+</body>
+</html>
