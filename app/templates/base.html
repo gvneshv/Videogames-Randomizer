@@ -21,13 +21,17 @@
         <select id="theme-picker" class="theme-picker">
             <option value="midnight">Midnight</option>
             <option value="console">Console</option>
-            <option value="neon">Neon</option>
         </select>
     </label>
 </header>
 <main>
 {% block content %}{% endblock %}
 </main>
+{# Achievement toast, filled in by konami.js. The data-* attributes hold the user-facing strings. #}
+<div id="toast" class="toast" role="status" aria-live="polite" hidden
+     data-konami-title="Achievement unlocked" data-konami-name="30 lives"
+     data-konami-text="The secret Neon theme is now in the theme menu."></div>
+<script src="/static/js/konami.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

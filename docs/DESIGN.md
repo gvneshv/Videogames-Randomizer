@@ -67,7 +67,7 @@ that's useful. On first visit, default to the OS preference via
 first round; `neon` was picked from a shortlist).
 Implemented in `app/static/css/themes.css`; keep the two in sync.
 
-| Token               | `midnight` (dark, default) | `console` (light) | `neon` (dark, arcade) |
+| Token               | `midnight` (dark, default) | `console` (light) | `neon` (dark, secret) |
 |---------------------|----------------------------|-------------------|-----------------------|
 | `--color-bg`        | `#0D1117`                  | `#F4D6DA`         | `#141414`             |
 | `--color-surface`   | `#161B22`                  | `#FDF2EB`         | `#1E1E1E`             |
@@ -117,8 +117,38 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
 
-**Status:** implemented (theme switcher in the page header; choice saved in
-`localStorage`, falling back to the OS light/dark preference, then `midnight`).
+**Status:** implemented. The picker in the page header offers `midnight` and `console`;
+the choice is saved in `localStorage`, falling back to the OS light/dark preference,
+then `midnight`.
+
+### Secret theme (`neon`) and the first achievement
+
+`neon` is not in the picker for ordinary visitors. Entering the Konami code on any page
+(up up down down left right left right B A, desktop keyboard only) unlocks it:
+
+- the theme switches to `neon` and a "Neon" entry appears in the picker, selected;
+- the first time only, an achievement toast ("30 lives") is shown;
+- the unlock is remembered **per browser** in `localStorage` (`unlockedThemes`), so
+  it is not tied to the Steam account and disappears if the user clears site data.
+
+**Reverting:** choose `midnight` or `console` in the picker. `neon` stays listed once
+unlocked, and entering the code again switches back to it without a second toast.
+A saved `neon` choice is ignored (falls back to the OS preference) if it is not
+unlocked, so tampering with storage cannot expose the theme. To test from scratch, run
+`localStorage.removeItem("unlockedThemes")` in the browser console and reload.
+
+Code: `app/static/js/theme.js` (secret-theme registry, `window.AppTheme.unlock`) and
+`app/static/js/konami.js` (key matching, toast). The code is matched with a sliding
+window over the last ten keys, so a fumbled extra key before the real sequence doesn't break it.
+Toast strings live in `data-*` attributes on `#toast` in `base.html`.
+
+### 404 page
+
+Browser navigation to a missing page gets a themed 404 (`app/templates/404.html`) with a
+link to `/`. The wording depends on the session ("Back to your library" when logged in,
+"Back to the main page" otherwise); both go to `/`, which already shows the library or the
+login page. Requests that don't ask for HTML (fetch/API) and misses under `/static`
+keep the default JSON 404.
 
 ## Fonts
 

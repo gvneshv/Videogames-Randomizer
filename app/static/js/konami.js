@@ -1,0 +1,75 @@
+/*
+ * Easter egg:
+ * the Konami code (up up down down left right left right B A) unlocks the secret "neon" theme and shows an achievement toast the first time.
+ * See theme.js for what unlocking does and how to revert.
+ *
+ * Desktop keyboards only (there is no touch equivalent yet).
+ * Text/UI strings live in data-* attributes on #toast in base.html so they stay in the templates and can be translated there.
+ */
+(function () {
+  "use strict";
+
+  var SEQUENCE = [
+    "arrowup",
+    "arrowup",
+    "arrowdown",
+    "arrowdown",
+    "arrowleft",
+    "arrowright",
+    "arrowleft",
+    "arrowright",
+    "b",
+    "a",
+  ];
+  var TOAST_MS = 6000;
+  var toast = document.getElementById("toast");
+  var recent = []; /* The last SEQUENCE.length keys pressed. */
+  var hideTimer = null;
+
+  function showToast() {
+    if (!toast) {
+      return;
+    }
+    var data = toast.dataset;
+    toast.textContent = "";
+    var title = document.createElement("span");
+    title.className = "badge";
+    title.textContent = data.konamiTitle;
+    var name = document.createElement("strong");
+    name.textContent = data.konamiName;
+    var text = document.createElement("span");
+    text.textContent = data.konamiText;
+    toast.append(title, name, text);
+
+    toast.hidden = false;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      toast.hidden = true;
+    }, TOAST_MS);
+  }
+
+  document.addEventListener("keydown", function (event) {
+    /* Don't treat typing in a text field (e.g. the future library search) as part of the code. */
+    var tag = event.target && event.target.tagName;
+    if (
+      tag === "TEXTAREA" ||
+      (tag === "INPUT" && event.target.type === "text")
+    ) {
+      return;
+    }
+
+    /* Compare a sliding window instead of tracking a position:
+     * a fumbled extra key (say, a third "up") must not break an attempt that is otherwise correct. */
+    recent.push(event.key.toLowerCase());
+    if (recent.length > SEQUENCE.length) {
+      recent.shift();
+    }
+
+    if (recent.join() === SEQUENCE.join()) {
+      recent = [];
+      if (window.AppTheme && window.AppTheme.unlock("neon")) {
+        showToast();
+      }
+    }
+  });
+})();
