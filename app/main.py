@@ -8,12 +8,14 @@ and POST /games/inclusion saves a batch of ticks/unticks as JSON when the user p
 """
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import crud
@@ -64,6 +66,20 @@ async def index(request: Request, db: Session = Depends(get_db)):
     steamid = request.session.get("steamid")
     context = await _index_context(db, steamid)
     return templates.TemplateResponse(request, "index.html", context)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def themed_404(request: Request, exc: StarletteHTTPException):
+    """Show the themed 404 page when a person navigates to a missing page;
+    everything else keeps FastAPI's default handling.
+
+    Two things deliberately keep the default JSON response: requests that don't ask for HTML (fetch() calls, API clients),
+    and missing files under /static (a broken font or script URL should not come back as an HTML page).
+    """
+    is_page_miss = exc.status_code == 404 and not request.url.path.startswith("/static/")
+    if is_page_miss and "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "404.html", {"steamid": request.session.get("steamid")}, status_code=404)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/auth/steam/login")

@@ -1,17 +1,12 @@
 """HTTP-level tests for the library checklist (GET / and POST /games/inclusion).
 
-The app reads the logged-in user from a signed session cookie, and the only way to get one normally is a live Steam login.
-`login_as` below forges the cookie with the test secret instead, mirroring how Starlette's SessionMiddleware signs it.
-If Starlette changes its cookie format, this helper is the one place to update.
+Log in with the `login_as` fixture from conftest.py (no live Steam login needed).
 """
 
-import base64
-import json
 import re
 
 import pytest
 from fastapi.testclient import TestClient
-from itsdangerous import TimestampSigner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -40,11 +35,6 @@ def client(db):
     app.dependency_overrides.clear()
 
 
-def login_as(client: TestClient, steamid: str) -> None:
-    payload = base64.b64encode(json.dumps({"steamid": steamid}).encode("utf-8"))
-    client.cookies.set("session", TimestampSigner("test-secret").sign(payload).decode("utf-8"))
-
-
 @pytest.fixture
 def two_games(db):
     crud.get_or_create_user(db, "steam1")
@@ -56,7 +46,7 @@ def test_inclusion_requires_login(client):
     assert response.status_code == 401
 
 
-def test_inclusion_applies_batch_and_reports_pool_size(client, two_games):
+def test_inclusion_applies_batch_and_reports_pool_size(client, two_games, login_as):
     login_as(client, "steam1")
 
     response = client.post("/games/inclusion", json={"exclude": [10, 20]})
@@ -67,13 +57,13 @@ def test_inclusion_applies_batch_and_reports_pool_size(client, two_games):
     assert response.json() == {"updated": 1, "pool_size": 1}
 
 
-def test_inclusion_rejects_non_integer_ids(client, two_games):
+def test_inclusion_rejects_non_integer_ids(client, two_games, login_as):
     login_as(client, "steam1")
     response = client.post("/games/inclusion", json={"exclude": ["not-an-id"]})
     assert response.status_code == 422
 
 
-def test_index_renders_checkbox_state_from_the_database(client, two_games):
+def test_index_renders_checkbox_state_from_the_database(client, two_games, login_as):
     login_as(client, "steam1")
     client.post("/games/inclusion", json={"exclude": [20]})
 
@@ -84,7 +74,7 @@ def test_index_renders_checkbox_state_from_the_database(client, two_games):
     assert "checked" not in inputs["20"]
 
 
-def test_randomize_with_everything_unticked_still_shows_the_library(client, two_games):
+def test_randomize_with_everything_unticked_still_shows_the_library(client, two_games, login_as):
     login_as(client, "steam1")
     client.post("/games/inclusion", json={"exclude": [10, 20]})
 

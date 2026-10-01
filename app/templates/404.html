@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">404</span></p>
+    <h1>Page not found</h1>
+    <p>This page doesn't exist or has moved.</p>
+    {# Both destinations are "/": the index page shows the library when logged in and the login page otherwise. Only the wording differs. #}
+    {% if steamid %}
+        <a class="btn btn-primary" href="/">Back to your library</a>
+    {% else %}
+        <a class="btn btn-primary" href="/">Back to the main page</a>
+    {% endif %}
+{% endblock %}
