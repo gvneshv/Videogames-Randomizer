@@ -4,8 +4,10 @@ Kept separate from app/main.py so they're easy to unit test directly against an 
 """
 
 from collections.abc import Collection
+from typing import cast
 
 from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.models import Game, User, UserGame
@@ -76,7 +78,9 @@ def set_included(db: Session, steamid: str, appids: Collection[int], included: b
         .where(UserGame.steamid == steamid, UserGame.appid.in_(appids))
         .values(included_in_random=included)
     )
-    result = db.execute(stmt)
+    # Session.execute() is typed as the generic Result, but UPDATE/DELETE statements return a CursorResult at runtime, which is what carries .rowcount.
+    # The cast is for type checkers only.
+    result = cast(CursorResult, db.execute(stmt))
     db.commit()
     return result.rowcount
 

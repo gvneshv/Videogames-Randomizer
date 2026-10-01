@@ -28,3 +28,7 @@ build-backend = "poetry.core.masonry.api"
 # Without this, pytest doesn't add the project root to sys.path, so
 # `from app.randomizer import ...` in tests/ fails with ModuleNotFoundError.
 pythonpath = ["."]
+filterwarnings = [
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+    "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning",
+]

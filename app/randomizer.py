@@ -6,11 +6,15 @@ Kept in its own module so a future alternative implementation
 """
 
 import random
+from collections.abc import Sequence
+from typing import TypeVar
 
-from app.steam_client import Game
+# Generic on purpose: callers pass app.models.Game rows (from the DB) while tests and the Steam client use app.steam_client.Game.
+# Two unrelated classes share that name, so annotating a concrete one made type checkers reject the real call in main.py.
+T = TypeVar("T")
 
 
-def pick_random_game(games: list[Game]) -> Game:
+def pick_random_game(games: Sequence[T]) -> T:
     if not games:
         raise ValueError("Can't pick a game from an empty list")
     return random.choice(games)
