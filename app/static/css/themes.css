@@ -1,0 +1,52 @@
+/*
+ * Theme tokens.
+ * One block per theme, selected by the `data-theme` attribute on <html> (set by js/theme.js).
+ * Source of truth for the colors and their measured contrast ratios: docs/DESIGN.md - update both together.
+ *
+ * Usage rules (from the contrast table in DESIGN.md):
+ *   --color-border     dividers and outlines of panels
+ *   --color-muted      secondary text
+ *   --color-accent     buttons, links, focus rings, checked controls
+ *   --color-on-accent  text/icons placed ON an accent-colored background
+ *   --color-error      error text; always pair it with a label or icon, never color alone
+ *
+ * `color-scheme` tells the browser to draw native UI (scrollbars, checkboxes, <select> popups) in the matching light/dark style.
+ * The first selector doubles as the no-JavaScript default.
+ */
+
+:root,
+[data-theme="midnight"] {
+    color-scheme: dark;
+    --color-bg: #0D1117;
+    --color-surface: #161B22;
+    --color-border: #F9AE2F;
+    --color-text: #F0F6FC;
+    --color-muted: #7FADAA;
+    --color-accent: #FF7A00;
+    --color-on-accent: #0D1117;
+    --color-error: #FF6B6B;
+}
+
+[data-theme="console"] {
+    color-scheme: light;
+    --color-bg: #F4D6DA;
+    --color-surface: #FDF2EB;
+    --color-border: #8A3450;
+    --color-text: #21212D;
+    --color-muted: #8A3450;
+    --color-accent: #174820;
+    --color-on-accent: #FFCD08;
+    --color-error: #B00020;
+}
+
+[data-theme="neon"] {
+    color-scheme: dark;
+    --color-bg: #141414;
+    --color-surface: #1E1E1E;
+    --color-border: #FF2E63;
+    --color-text: #EDEDED;
+    --color-muted: #DDA8CF;
+    --color-accent: #00BFFF;
+    --color-on-accent: #1E1E1E;
+    --color-error: #FF6B6B;
+}

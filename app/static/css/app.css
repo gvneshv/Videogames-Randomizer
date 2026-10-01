@@ -1,0 +1,91 @@
+/*
+ * Base layout and components.
+ * Contains NO literal colors - everything comes from the tokens in themes.css, so adding a theme never requires touching this file.
+ * Page-specific styles live in their own file (e.g. library.css).
+ */
+
+:root {
+    --font-head: "Exo 2", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-pixel: "Press Start 2P", "Courier New", monospace;
+    --page-width: 44rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: 400 1rem/1.5 var(--font-body);
+}
+
+h1, h2, h3 { font-family: var(--font-head); line-height: 1.15; }
+h1 { font-weight: 800; font-size: clamp(1.8rem, 5vw, 2.6rem); }
+h2 { font-weight: 700; }
+a { color: var(--color-accent); }
+
+.site-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: 1rem 1.25rem;
+}
+.site-title { font: 800 1.25rem var(--font-head); color: var(--color-text); text-decoration: none; }
+
+main { max-width: var(--page-width); margin: 0 auto; padding: 1rem 1.25rem 3rem; text-align: center; }
+
+/* Buttons work on both <a> and <button>.
+ * Borders use the accent (not --color-border) so they stay clearly visible. */
+.btn {
+    display: inline-block;
+    margin: 0.4rem;
+    padding: 0.55rem 1.1rem;
+    border: 2px solid var(--color-accent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-accent);
+    font: 700 0.95rem var(--font-head);
+    text-decoration: none;
+    cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--color-accent); color: var(--color-on-accent); }
+.btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+
+.theme-picker {
+    padding: 0.35rem 0.5rem;
+    border: 2px solid var(--color-muted);
+    border-radius: 8px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: 0.9rem var(--font-body);
+}
+
+/* Error text is never color-only: the message itself says what went wrong (and templates may add an icon/label). */
+.error { color: var(--color-error); font-weight: 600; }
+
+/* Pixel-font badge for short numeric labels only. */
+.badge {
+    display: inline-block;
+    padding: 0.35rem 0.5rem;
+    border-radius: 4px;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font: 0.65rem/1 var(--font-pixel);
+    vertical-align: middle;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

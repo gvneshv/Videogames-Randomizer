@@ -1,16 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="midnight">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Game Picker</title>
-    <style>
-        body { font-family: sans-serif; max-width: 40rem; margin: 4rem auto; text-align: center; }
-        .btn { display: inline-block; padding: 0.6rem 1.2rem; margin: 0.4rem; text-decoration: none;
-               border: 1px solid #333; border-radius: 4px; color: #333; }
-        .error { color: #b00020; }
-    </style>
+    {# Root-relative /static paths on purpose: url_for() returns absolute URLs built from the request host/scheme,
+       which turn into blocked http:// (mixed content) when TLS is terminated by a reverse proxy in front of the app. #}
+    <link rel="stylesheet" href="/static/css/fonts.css">
+    <link rel="stylesheet" href="/static/css/themes.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    {# Blocking on purpose: sets data-theme before first paint. See the header comment in theme.js. #}
+    <script src="/static/js/theme.js"></script>
+    {% block head %}{% endblock %}
 </head>
 <body>
+<header class="site-header">
+    <a class="site-title" href="/">Game Picker</a>
+    <label>
+        <span class="visually-hidden">Theme</span>
+        <select id="theme-picker" class="theme-picker">
+            <option value="midnight">Midnight</option>
+            <option value="console">Console</option>
+            <option value="neon">Neon</option>
+        </select>
+    </label>
+</header>
+<main>
 {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
 </body>
 </html>

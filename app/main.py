@@ -2,11 +2,16 @@
 
 The session cookie still holds only the SteamID - the actual game list now lives in the DB, keyed by that SteamID,
 so it survives restarts and works correctly across multiple worker processes.
+
+Slice 3 adds the library checklist: the index page lists every owned game with a checkbox (included_in_random),
+and POST /games/inclusion saves a batch of ticks/unticks as JSON when the user presses Apply.
 """
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
@@ -20,23 +25,45 @@ from app.steam_client import get_owned_games
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
+# Fonts, CSS and JS.
+# Path is relative to the working directory (like the templates below), so run from the project root.
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
 CALLBACK_PATH = "/auth/steam/callback"
 
 
+class InclusionChanges(BaseModel):
+    """Pending checkbox changes from the library UI.
+    An appid should appear in at most one list;
+    if it appears in both, `exclude` wins."""
+
+    include: list[int] = []
+    exclude: list[int] = []
+
+
+async def _index_context(db: Session, steamid: str | None) -> dict:
+    """Template context shared by every response that renders index.html.
+
+    The randomize error path needs the full library too: if the user has unticked everything,
+    the page that says "nothing to pick from" must still show the checklist, or they'd have no way to fix it.
+    """
+    library = []
+    if steamid:
+        library = await run_in_threadpool(crud.get_user_library, db, steamid)
+    return {
+        "steamid": steamid,
+        "library": library,
+        "game_count": len(library),
+        "included_count": sum(1 for _, included in library if included),
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request, db: Session = Depends(get_db)):
     steamid = request.session.get("steamid")
-    game_count = 0
-    if steamid:
-        games = await run_in_threadpool(crud.get_user_games, db, steamid)
-        game_count = len(games)
-    return templates.TemplateResponse(
-        request,
-        "index.html",
-        {"steamid": steamid, "game_count": game_count},
-    )
+    context = await _index_context(db, steamid)
+    return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.get("/auth/steam/login")
@@ -81,11 +108,26 @@ async def randomize(request: Request, db: Session = Depends(get_db)):
         games = await run_in_threadpool(crud.get_user_games, db, steamid, included_only=True)
 
     if not games:
-        return templates.TemplateResponse(
-            request,
-            "index.html",
-            {"steamid": steamid, "game_count": len(games), "error": "no_games"},
-        )
+        context = await _index_context(db, steamid)
+        # "no_games": nothing synced yet. "none_included": games exist but every one is unticked.
+        error = "none_included" if context["game_count"] else "no_games"
+        return templates.TemplateResponse(request, "index.html", {**context, "error": error})
 
     chosen = pick_random_game(games)
     return templates.TemplateResponse(request, "result.html", {"game": chosen})
+
+
+@app.post("/games/inclusion")
+async def update_inclusion(changes: InclusionChanges, request: Request, db: Session = Depends(get_db)):
+    """Apply a batch of include/exclude changes for the logged-in user.
+
+    Returns the new pool size so the page can refresh its counter from the source of truth instead of guessing.
+    """
+    steamid = request.session.get("steamid")
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+
+    updated = await run_in_threadpool(crud.set_included, db, steamid, changes.include, True)
+    updated += await run_in_threadpool(crud.set_included, db, steamid, changes.exclude, False)
+    pool_size = await run_in_threadpool(crud.count_included, db, steamid)
+    return {"updated": updated, "pool_size": pool_size}
