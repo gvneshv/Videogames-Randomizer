@@ -1,4 +1,4 @@
-# Game Picker (MVP slice 3)
+# Videogames Randomizer (MVP slice 4)
 
 Log in with Steam, fetch your owned games, choose which ones may be picked, get one picked at random.
 Games are persisted in a real database (SQLite by default, Postgres-ready).
@@ -47,6 +47,10 @@ slices to build next.
   games" again never resets `completed` or `included_in_random` on games
   you already have — only newly-purchased games get the defaults.
 
+## Site name
+
+The name shown in the header, titles and footer is the `SITE_NAME` setting (default "Videogames Randomizer"); set it in `.env` to change it.
+
 ## Frontend assets
 
 Everything the browser loads from `/static` lives in `app/static/` (the app must be started from the project root, since the path is relative):
@@ -54,8 +58,9 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `css/themes.css` - the three color themes (`midnight`, `console`, `neon`) as CSS custom properties.
   Colors and contrast measurements are documented in `docs/DESIGN.md`; change both together.
 - `css/app.css`, `css/library.css` - layout and components; they contain no literal colors.
-- `js/theme.js` - theme picker (saved in `localStorage`, falls back to the OS light/dark preference).
-- `js/library.js` - the library checklist: tick/untick games, then **Apply** saves all changes in one request.
+- `js/theme.js` - dark-mode switch (saved in `localStorage`, falls back to the OS light/dark preference).
+- `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme (see `docs/DESIGN.md`).
+- `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.

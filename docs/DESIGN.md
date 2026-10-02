@@ -117,22 +117,24 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
 
-**Status:** implemented. The picker in the page header offers `midnight` and `console`;
-the choice is saved in `localStorage`, falling back to the OS light/dark preference,
-then `midnight`.
+**Status:** implemented. The page header has a dark-mode **switch** that flips between
+`midnight` and `console` (only two public themes, so a dropdown would be overkill). The
+choice is saved in `localStorage`, falling back to the OS light/dark preference, then `midnight`.
 
 ### Secret theme (`neon`) and the first achievement
 
 `neon` is not in the picker for ordinary visitors. Entering the Konami code on any page
 (up up down down left right left right B A, desktop keyboard only) unlocks it:
 
-- the theme switches to `neon` and a "Neon" entry appears in the picker, selected;
+- the theme switches to `neon`, and the header switch is replaced by a dropdown listing
+  Midnight, Console and Neon (an on/off switch can't express three states), with Neon selected;
 - the first time only, an achievement toast ("30 lives") is shown;
 - the unlock is remembered **per browser** in `localStorage` (`unlockedThemes`), so
   it is not tied to the Steam account and disappears if the user clears site data.
 
-**Reverting:** choose `midnight` or `console` in the picker. `neon` stays listed once
-unlocked, and entering the code again switches back to it without a second toast.
+**Reverting:** choose Midnight or Console in the dropdown. Neon stays listed once unlocked
+(and the dropdown stays instead of the switch), and entering the code again switches back
+to it without a second toast.
 A saved `neon` choice is ignored (falls back to the OS preference) if it is not
 unlocked, so tampering with storage cannot expose the theme. To test from scratch, run
 `localStorage.removeItem("unlockedThemes")` in the browser console and reload.
@@ -149,6 +151,47 @@ link to `/`. The wording depends on the session ("Back to your library" when log
 "Back to the main page" otherwise); both go to `/`, which already shows the library or the
 login page. Requests that don't ask for HTML (fetch/API) and misses under `/static`
 keep the default JSON 404.
+
+## Page layout
+
+The page is an **app shell**: header, a workspace of translucent panels, footer. It fills the
+viewport exactly (`height: 100dvh`) so the page itself never scrolls; the game list scrolls
+inside its own panel. That is what makes a 1-2k+ game library usable on one screen, and it
+adapts to any monitor height. Below ~52rem wide the shell relaxes into a normal scrolling,
+stacked page (a fixed-height shell is unusable on a phone).
+
+- **Left panel (library, logged in only):** title, search box, `Select all` / `Deselect all` /
+  `Apply (n)`, and the scrolling checklist. Search only hides rows; it never changes ticks.
+  Select/Deselect act on the rows currently shown (their buttons show the count while a
+  search is active), so a filtered "Deselect all" can't wipe the whole library. Pending
+  changes always include hidden rows. Rendering is plain DOM (no virtualization): revisit only
+  if it proves sluggish on very large libraries.
+- **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick / Log out.
+  Pages without a sidebar (logged out, result, 404) show it as a single centered panel.
+- **Right panel (planned, not built):** user settings (content warnings such as spiders or
+  snakes, platform/console availability, ...). The grid only needs one more column when it exists.
+- **Footer:** independence/trademark disclaimer and a "made by" link. Privacy policy and terms
+  links are not added yet because those pages don't exist (no dead links).
+- **Panels are semi-transparent** (`--panel-opacity`, default 88%) and the page background is a
+  hook (`--bg-image`, default none = the theme's plain color), so a custom background image can be
+  added later without touching layout. Whether to use one is undecided.
+
+The user's display name (`User.persona_name`) comes from the Steam Web API
+(`GetPlayerSummaries`) at login and on every library refresh, best-effort: a failure keeps the old
+name. Existing users show "SteamID ..." until their next login or refresh. It is display only,
+because people can rename themselves.
+
+## Naming and legal
+
+- Valve's terms do not allow "Steam" in the product name, so the name is a placeholder:
+  **Videogames Randomizer**. It lives in one setting (`site_name` in `app/config.py`, override
+  with the `SITE_NAME` env var) and every template reads it, so renaming is a one-line change.
+  Copy elsewhere still says "Steam" where it names the service being connected to; review that
+  wording against Valve's terms before launch.
+- The login button must be Valve's official "Sign in through Steam" image, unaltered (no
+  resizing, recoloring or filters). It is referenced at `app/static/img/sits_01.png`; no CSS may
+  target it. The file must be downloaded from Valve itself.
+- The footer disclaimer wording is ours, not Valve's.
 
 ## Fonts
 
