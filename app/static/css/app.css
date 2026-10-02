@@ -2,47 +2,106 @@
  * Base layout and components.
  * Contains NO literal colors - everything comes from the tokens in themes.css, so adding a theme never requires touching this file.
  * Page-specific styles live in their own file (e.g. library.css).
+ *
+ * Layout model: the page is an "app shell" - header, a workspace of translucent panels, footer - that exactly fills the viewport so the PAGE never scrolls;
+ * long content (the game list) scrolls inside its own panel instead.
+ * On narrow screens the shell relaxes into a normal scrolling page (see the media query at the bottom).
  */
 
 :root {
     --font-head: "Exo 2", "Segoe UI", system-ui, sans-serif;
     --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-pixel: "Press Start 2P", "Courier New", monospace;
-    --page-width: 44rem;
+    --gap: 1rem;
+    /* How opaque panels are. 100% = solid.
+     * Lower it if a custom background image is added, so the image shows through. */
+    --panel-opacity: 88%;
+    /* Optional page background image, e.g. url("/static/img/bg.jpg").
+     * Falls back to the theme's plain --color-bg. */
+    --bg-image: none;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Author rules like `display: flex` would otherwise silently override the hidden attribute. */
+[hidden] { display: none !important; }
+
 body {
     margin: 0;
-    background: var(--color-bg);
+    background-color: var(--color-bg);
+    background-image: var(--bg-image);
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
     color: var(--color-text);
     font: 400 1rem/1.5 var(--font-body);
 }
 
 h1, h2, h3 { font-family: var(--font-head); line-height: 1.15; }
-h1 { font-weight: 800; font-size: clamp(1.8rem, 5vw, 2.6rem); }
-h2 { font-weight: 700; }
+h1 { margin-top: 0; font-weight: 800; font-size: clamp(1.8rem, 4vw, 2.6rem); }
+h2 { margin-top: 0; font-weight: 700; }
 a { color: var(--color-accent); }
+
+/* ---- App shell ---- */
+
+.shell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto; /* minmax(0, ...) lets the middle row shrink so inner panels can scroll */
+    height: 100dvh;
+}
 
 .site-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    max-width: var(--page-width);
-    margin: 0 auto;
-    padding: 1rem 1.25rem;
+    padding: 0.75rem var(--gap);
 }
 .site-title { font: 800 1.25rem var(--font-head); color: var(--color-text); text-decoration: none; }
 
-main { max-width: var(--page-width); margin: 0 auto; padding: 1rem 1.25rem 3rem; text-align: center; }
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+    min-height: 0;
+    padding: 0 var(--gap);
+}
+/* Library page: list panel on the left, main panel taking the rest.
+ * A right-hand settings panel would add a third column here. */
+.workspace.has-library { grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); }
+
+.panel {
+    min-height: 0;
+    padding: 1.25rem;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-surface) var(--panel-opacity), transparent);
+    backdrop-filter: blur(6px);
+}
+.main-panel { overflow: auto; text-align: center; }
+/* Pages without a sidebar (logged out, 404, result): a single centered panel instead of one stretched across the screen. */
+.workspace:not(.has-library) .main-panel {
+    width: min(100%, 44rem);
+    max-height: 100%;
+    justify-self: center;
+    align-self: center;
+}
+
+.site-footer {
+    padding: 0.6rem var(--gap);
+    color: var(--color-muted);
+    font-size: 0.78rem;
+    text-align: center;
+}
+.site-footer p { margin: 0.15rem auto; max-width: 60rem; }
+
+/* ---- Components ---- */
 
 /* Buttons work on both <a> and <button>.
  * Borders use the accent (not --color-border) so they stay clearly visible. */
 .btn {
     display: inline-block;
-    margin: 0.4rem;
+    margin: 0.3rem;
     padding: 0.55rem 1.1rem;
     border: 2px solid var(--color-accent);
     border-radius: 8px;
@@ -57,6 +116,39 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 1rem 1.25rem 3rem;
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+
+/* Light/dark switch (theme.js toggles aria-checked).
+ * Checked = dark mode = knob on the right. */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    font: 600 0.9rem var(--font-body);
+    cursor: pointer;
+}
+.theme-toggle-track {
+    position: relative;
+    width: 2.6rem;
+    height: 1.4rem;
+    border: 2px solid var(--color-accent);
+    border-radius: 99px;
+}
+.theme-toggle-knob {
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 50%;
+    background: var(--color-accent);
+    transform: translateY(-50%);
+    transition: left 0.15s;
+}
+.theme-toggle[aria-checked="true"] .theme-toggle-knob { left: calc(100% - 0.9rem - 2px); }
 
 .theme-picker {
     padding: 0.35rem 0.5rem;
@@ -90,8 +182,7 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 1rem 1.25rem 3rem;
     white-space: nowrap;
 }
 
-/* Achievement toast (js/konami.js).
- * Hidden via the `hidden` attribute; the author rule below must not override it. */
+/* Achievement toast (js/konami.js). */
 .toast {
     position: fixed;
     left: 50%;
@@ -112,4 +203,14 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 1rem 1.25rem 3rem;
     color: var(--color-text);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
 }
-.toast[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-toggle-knob { transition: none; }
+}
+
+/* Narrow screens: stack the panels and let the page scroll normally (a fixed-height shell is unusable on a phone). */
+@media (max-width: 52rem) {
+    .shell { height: auto; min-height: 100dvh; }
+    .workspace.has-library { grid-template-columns: minmax(0, 1fr); }
+    .workspace:not(.has-library) .main-panel { align-self: start; }
+}

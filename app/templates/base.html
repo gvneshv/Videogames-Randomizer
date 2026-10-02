@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Game Picker</title>
+    <title>{{ site_name }}</title>
     {# Root-relative /static paths on purpose: url_for() returns absolute URLs built from the request host/scheme,
        which turn into blocked http:// (mixed content) when TLS is terminated by a reverse proxy in front of the app. #}
     <link rel="stylesheet" href="/static/css/fonts.css">
@@ -14,19 +14,44 @@
     {% block head %}{% endblock %}
 </head>
 <body>
-<header class="site-header">
-    <a class="site-title" href="/">Game Picker</a>
-    <label>
-        <span class="visually-hidden">Theme</span>
-        <select id="theme-picker" class="theme-picker">
-            <option value="midnight">Midnight</option>
-            <option value="console">Console</option>
-        </select>
-    </label>
-</header>
-<main>
-{% block content %}{% endblock %}
-</main>
+<div class="shell">
+    <header class="site-header">
+        <a class="site-title" href="/">{{ site_name }}</a>
+        <div class="theme-control">
+            {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over. #}
+            <button type="button" id="theme-toggle" class="theme-toggle" role="switch" aria-checked="true">
+                <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
+                <span class="theme-toggle-label">Dark mode</span>
+            </button>
+            <label id="theme-picker-label" hidden>
+                <span class="visually-hidden">Theme</span>
+                <select id="theme-picker" class="theme-picker">
+                    <option value="midnight">Midnight</option>
+                    <option value="console">Console</option>
+                </select>
+            </label>
+        </div>
+    </header>
+
+    {# The workspace is a grid of panels. Pages that add a sidebar panel (the library) set the has-library class.
+       A third panel on the right (user settings) is planned; the grid is the only place that needs to learn about it. #}
+    <div class="workspace{% block workspace_class %}{% endblock %}">
+        {% block sidebar %}{% endblock %}
+        <main class="panel main-panel">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <footer class="site-footer">
+        {# Wording is ours, not Valve's - check it against Valve's current terms before launch. #}
+        <p>
+            {{ site_name }} is an independent project. It is not affiliated with, endorsed by, or sponsored by Valve Corporation.
+            Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.
+        </p>
+        <p><a href="https://github.com/gvneshv" rel="noopener">Made by gvneshv</a></p>
+    </footer>
+</div>
+
 {# Achievement toast, filled in by konami.js. The data-* attributes hold the user-facing strings. #}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden
      data-konami-title="Achievement unlocked" data-konami-name="30 lives"

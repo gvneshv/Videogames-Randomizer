@@ -43,3 +43,11 @@ def test_missing_static_file_is_not_an_html_page(client):
 
     assert response.status_code == 404
     assert "Page not found" not in response.text
+
+
+def test_every_page_carries_the_site_name_and_the_valve_disclaimer(client):
+    html = client.get("/").text
+
+    assert "<title>Videogames Randomizer</title>" in html
+    assert "not affiliated with, endorsed by, or sponsored by Valve Corporation" in html
+    assert "trademarks and/or registered trademarks of Valve Corporation" in html

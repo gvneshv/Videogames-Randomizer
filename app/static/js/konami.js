@@ -49,11 +49,12 @@
   }
 
   document.addEventListener("keydown", function (event) {
-    /* Don't treat typing in a text field (e.g. the future library search) as part of the code. */
+    /* Don't treat typing in a text field (e.g. the library search) as part of the code. */
     var tag = event.target && event.target.tagName;
+    var type = event.target && event.target.type;
     if (
       tag === "TEXTAREA" ||
-      (tag === "INPUT" && event.target.type === "text")
+      (tag === "INPUT" && (type === "text" || type === "search"))
     ) {
       return;
     }

@@ -5,22 +5,24 @@
  * the data-theme attribute must be set before the first paint, otherwise a visitor with a saved theme sees a flash of the default one.
  *
  * Two kinds of themes:
- *   - public:  listed in the picker for everyone (markup in base.html).
+ *   - public:  midnight (dark) and console (light), switched with the on/off switch in the header (base.html).
  *   - secret:  hidden until unlocked (see SECRET_THEMES).
- *              Unlocking is remembered per browser in localStorage, adds the theme to the picker, and is triggered from js/konami.js via window.AppTheme.unlock().
- * Reverting from a secret theme is just picking another one in the picker;
+ *              Unlocking is remembered per browser in localStorage and is triggered from js/konami.js via window.AppTheme.unlock().
+ *              With three themes an on/off switch no longer makes sense, so the switch is replaced by a dropdown that lists all unlocked themes.
+ * Reverting from a secret theme is just picking another one in the dropdown;
  * the secret theme stays listed once unlocked.
  *
  * Resolution order on page load: saved choice (if still allowed) -> OS preference (prefers-color-scheme) -> midnight.
- * localStorage can throw (private mode, blocked storage), so every access is wrapped;
- * the picker still works for the current page view without it.
+ * localStorage can throw (private mode, blocked storage), so every access is wrapped; the controls still work for the current page view without it.
  * Theme names must match the [data-theme="..."] blocks in css/themes.css.
  */
 (function () {
   "use strict";
 
   var PUBLIC_THEMES = ["midnight", "console"];
-  var SECRET_THEMES = { neon: "Neon" }; /* name -> label shown in the picker */
+  var SECRET_THEMES = {
+    neon: "Neon",
+  }; /* name -> label shown in the dropdown */
   var THEME_KEY = "theme";
   var UNLOCK_KEY = "unlockedThemes"; /* JSON array of secret theme names */
 
@@ -67,41 +69,51 @@
     return wantsLight ? "console" : "midnight";
   }
 
-  function apply(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
+  function el(id) {
+    return document.getElementById(id);
   }
 
-  function picker() {
-    return document.getElementById("theme-picker");
-  }
+  var saved = readStorage(THEME_KEY);
+  var current = saved && isAllowed(saved) ? saved : osPreference();
+  document.documentElement.setAttribute("data-theme", current);
 
   function ensureOption(theme) {
-    var select = picker();
-    if (!select || select.querySelector('option[value="' + theme + '"]')) {
+    var dropdown = el("theme-picker");
+    if (!dropdown || dropdown.querySelector('option[value="' + theme + '"]')) {
       return;
     }
     var option = document.createElement("option");
     option.value = theme;
     option.textContent = SECRET_THEMES[theme];
-    select.appendChild(option);
+    dropdown.appendChild(option);
   }
 
-  var saved = readStorage(THEME_KEY);
-  var current = saved && isAllowed(saved) ? saved : osPreference();
-  apply(current);
+  /* Bring the header controls in line with the current state: switch while only public themes exist, dropdown afterwards. */
+  function syncControls() {
+    var toggle = el("theme-toggle");
+    var dropdownLabel = el("theme-picker-label");
+    var dropdown = el("theme-picker");
+    if (!toggle || !dropdownLabel || !dropdown) {
+      return;
+    }
 
-  /* Switch theme from code (also used by the picker): applies, persists and keeps the picker in sync. */
+    var hasSecret = unlockedThemes().length > 0;
+    unlockedThemes().forEach(ensureOption);
+    toggle.hidden = hasSecret;
+    dropdownLabel.hidden = !hasSecret;
+    toggle.setAttribute("aria-checked", String(current === "midnight"));
+    dropdown.value = current;
+  }
+
+  /* Switch theme from code (also used by the controls): applies, persists and keeps the controls in sync. */
   function select(theme) {
     if (!isAllowed(theme)) {
       return false;
     }
     current = theme;
-    apply(theme);
+    document.documentElement.setAttribute("data-theme", theme);
     writeStorage(THEME_KEY, theme);
-    var el = picker();
-    if (el) {
-      el.value = theme;
-    }
+    syncControls();
     return true;
   }
 
@@ -115,7 +127,6 @@
     if (isNew) {
       writeStorage(UNLOCK_KEY, JSON.stringify(unlockedThemes().concat(theme)));
     }
-    ensureOption(theme);
     select(theme);
     return isNew;
   }
@@ -123,14 +134,18 @@
   window.AppTheme = { unlock: unlock, select: select };
 
   document.addEventListener("DOMContentLoaded", function () {
-    var el = picker();
-    if (!el) {
-      return;
+    syncControls();
+    var toggle = el("theme-toggle");
+    var dropdown = el("theme-picker");
+    if (toggle) {
+      toggle.addEventListener("click", function () {
+        select(current === "midnight" ? "console" : "midnight");
+      });
     }
-    unlockedThemes().forEach(ensureOption);
-    el.value = current;
-    el.addEventListener("change", function () {
-      select(el.value);
-    });
+    if (dropdown) {
+      dropdown.addEventListener("change", function () {
+        select(dropdown.value);
+      });
+    }
   });
 })();

@@ -1,17 +1,23 @@
-"""The secret neon theme must not be offered to ordinary visitors;
-it is only added to the picker by js/konami.js after the code is entered."""
+"""Header theme controls: a light/dark switch for everyone, with the secret neon theme absent until js/konami.js adds it."""
 
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 
-def test_picker_lists_only_the_public_themes():
+def test_header_has_a_switch_and_a_dropdown_with_only_the_public_themes():
     html = TestClient(app).get("/").text
 
+    assert 'id="theme-toggle"' in html and 'role="switch"' in html
     assert '<option value="midnight">' in html
     assert '<option value="console">' in html
     assert 'value="neon"' not in html
+
+
+def test_dropdown_starts_hidden_so_the_switch_is_what_visitors_see():
+    html = TestClient(app).get("/").text
+
+    assert '<label id="theme-picker-label" hidden>' in html
 
 
 def test_themes_css_still_defines_neon_for_when_it_is_unlocked():
