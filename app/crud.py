@@ -23,6 +23,18 @@ def get_or_create_user(db: Session, steamid: str) -> User:
     return user
 
 
+def set_persona_name(db: Session, steamid: str, name: str) -> None:
+    """Store the user's current Steam display name (display only, see User.persona_name)."""
+    user = get_or_create_user(db, steamid)
+    user.persona_name = name
+    db.commit()
+
+
+def get_persona_name(db: Session, steamid: str) -> str | None:
+    user = db.get(User, steamid)
+    return user.persona_name if user else None
+
+
 def upsert_owned_games(db: Session, steamid: str, owned_games: list[SteamGame]) -> None:
     """Sync a user's fetched Steam library into the DB.
 

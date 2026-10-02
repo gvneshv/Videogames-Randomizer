@@ -136,3 +136,14 @@ def test_count_included(db):
 
     crud.set_included(db, "steam1", [20], included=False)
     assert crud.count_included(db, "steam1") == 1
+
+
+def test_persona_name_roundtrip_and_update(db):
+    crud.get_or_create_user(db, "steam1")
+    assert crud.get_persona_name(db, "steam1") is None  # not fetched yet
+    assert crud.get_persona_name(db, "unknown") is None
+
+    crud.set_persona_name(db, "steam1", "Alex")
+    crud.set_persona_name(db, "steam1", "Alex Renamed")  # people rename themselves; the latest value wins
+
+    assert crud.get_persona_name(db, "steam1") == "Alex Renamed"

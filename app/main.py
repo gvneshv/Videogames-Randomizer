@@ -5,6 +5,9 @@ so it survives restarts and works correctly across multiple worker processes.
 
 Slice 3 adds the library checklist: the index page lists every owned game with a checkbox (included_in_random),
 and POST /games/inclusion saves a batch of ticks/unticks as JSON when the user presses Apply.
+
+Slice 4 reworks the page into a panel layout (library list beside the main panel),
+adds search and select/deselect all to the checklist, and shows the user's Steam display name instead of the raw SteamID.
 """
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -23,7 +26,7 @@ from app.config import settings
 from app.db import get_db
 from app.randomizer import pick_random_game
 from app.steam_auth import build_login_redirect_url, verify_login_callback
-from app.steam_client import get_owned_games
+from app.steam_client import get_owned_games, get_persona_name
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
@@ -31,6 +34,8 @@ app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
 # Path is relative to the working directory (like the templates below), so run from the project root.
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+# Available in every template as {{ site_name }}; see Settings.site_name.
+templates.env.globals["site_name"] = settings.site_name # type: ignore[call-arg]
 
 CALLBACK_PATH = "/auth/steam/callback"
 
@@ -44,6 +49,13 @@ class InclusionChanges(BaseModel):
     exclude: list[int] = []
 
 
+async def _refresh_persona_name(db: Session, steamid: str) -> None:
+    """Fetch and store the user's current display name. Best-effort: if Steam doesn't answer, the old name (or none) stays."""
+    name = await get_persona_name(steamid, settings.steam_api_key)
+    if name:
+        await run_in_threadpool(crud.set_persona_name, db, steamid, name)
+
+
 async def _index_context(db: Session, steamid: str | None) -> dict:
     """Template context shared by every response that renders index.html.
 
@@ -51,10 +63,13 @@ async def _index_context(db: Session, steamid: str | None) -> dict:
     the page that says "nothing to pick from" must still show the checklist, or they'd have no way to fix it.
     """
     library = []
+    display_name = None
     if steamid:
         library = await run_in_threadpool(crud.get_user_library, db, steamid)
+        display_name = await run_in_threadpool(crud.get_persona_name, db, steamid)
     return {
         "steamid": steamid,
+        "display_name": display_name,
         "library": library,
         "game_count": len(library),
         "included_count": sum(1 for _, included in library if included),
@@ -95,6 +110,7 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse("/?error=login_failed")
 
     await run_in_threadpool(crud.get_or_create_user, db, steamid)
+    await _refresh_persona_name(db, steamid)
     request.session["steamid"] = steamid
     return RedirectResponse("/")
 
@@ -113,6 +129,7 @@ async def refresh_games(request: Request, db: Session = Depends(get_db)):
 
     owned_games = await get_owned_games(steamid, settings.steam_api_key)
     await run_in_threadpool(crud.upsert_owned_games, db, steamid, owned_games)
+    await _refresh_persona_name(db, steamid)
     return RedirectResponse("/", status_code=303)
 
 

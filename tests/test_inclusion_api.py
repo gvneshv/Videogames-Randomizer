@@ -82,3 +82,13 @@ def test_randomize_with_everything_unticked_still_shows_the_library(client, two_
 
     assert "Every game is unticked" in html
     assert 'id="library"' in html  # the user can fix it without leaving the page
+
+
+def test_index_greets_the_user_by_display_name_and_falls_back_to_steamid(client, two_games, db, login_as):
+    login_as(client, "steam1")
+    assert "SteamID steam1" in client.get("/").text  # no name stored yet
+
+    crud.set_persona_name(db, "steam1", "<b>Alex</b>")
+    html = client.get("/").text
+
+    assert "Logged in as <strong>&lt;b&gt;Alex&lt;/b&gt;</strong>" in html  # escaped, never injected as markup

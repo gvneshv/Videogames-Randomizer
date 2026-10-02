@@ -22,6 +22,10 @@ class User(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc)
     )
+    # The account's public display name, for the "Logged in as ..." line.
+    # Display only: never used as an identifier, because people can change it at any time.
+    # NULL until first fetched (set at login and on every library refresh).
+    persona_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
 
