@@ -61,6 +61,7 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `js/theme.js` - dark-mode switch (saved in `localStorage`, falls back to the OS light/dark preference).
 - `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme (see `docs/DESIGN.md`).
 - `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
+- `img/` - images you add yourself: `bg.png` (page background), `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.

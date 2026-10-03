@@ -169,23 +169,28 @@ stacked page (a fixed-height shell is unusable on a phone).
   (saved or not, hidden by a search or not); while ticks differ from what is saved the status
   line says "Unsaved changes" and Apply is enabled. (An earlier version put the number of
   *pending changes* on the Apply button; it was confusing, so the button now carries no number.)
-  Pending changes always include hidden rows. Rendering is plain DOM (no virtualization): revisit only
+  Pending changes always include hidden rows.
+  Trying to leave with unapplied ticks (pick a game, fetch games, log out, follow a link) is intercepted
+  and a "Changes not applied" dialog with a "Got it" button is shown instead; the page doesn't reload and
+  focus moves to Apply. The browser's native leave-page prompt (which can't be customized) remains only as
+  a fallback for closing the tab, reloading or typing a new address. Rendering is plain DOM (no virtualization): revisit only
   if it proves sluggish on very large libraries.
 - **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick / Log out.
   Pages without a sidebar (logged out, result, 404) show it as a single centered panel.
 - **Right panel (planned, not built):** user settings (content warnings such as spiders or
   snakes, platform/console availability, ...). The grid only needs one more column when it exists.
-- **Footer:** independence/trademark disclaimer and a "made by" link. Privacy policy and terms
-  links are not added yet because those pages don't exist (no dead links).
-- **Custom background image:** enable it with two things on `<html>`/`:root` together:
-  `style="--bg-image: url(...)"` and `data-bg="image"`. The attribute is how CSS "knows" an image is in
-  use (CSS can't test whether `--bg-image` is set). With it, text drawn directly on the background (site
-  title, theme switch, footer text) switches to fixed light colors (`--on-bg-*` in `themes.css`) instead of
-  following the theme, and the footer gets a panel of its own because it sits mid-edge where the
-  generated collage is *not* darkened. This assumes the planned collage generator, which darkens the
-  corners where the title and switch sit; an arbitrary uploaded image would need a scrim.
-  To try it in the browser console: `document.documentElement.dataset.bg = "image";
-  document.documentElement.style.setProperty("--bg-image", "url(/static/img/bg.jpg)")`.
+- **Footer:** a panel like the others (same translucent surface and theme colors, so it stays readable
+  over any background), with a gap above it. Holds the independence/trademark disclaimer and a "made by"
+  link. Privacy policy and terms links are not added yet because those pages don't exist (no dead links).
+- **Background image:** one attribute controls it. `<html data-bg="image">` (set in `base.html`) makes
+  `app.css` use the image (`--bg-image`, currently `/static/img/bg.png`) *and* makes `themes.css` switch
+  the text drawn directly on the background (site title, theme switch) to fixed light colors
+  (`--on-bg-*`) instead of following the theme. Both hang off the same attribute so they can't get out of
+  step; remove the attribute for a plain-color background. (An earlier version set `--bg-image` directly,
+  which showed the image but left the title in the light theme's dark text on the image's darkened
+  corners.) A different image, such as a user's generated collage, is a per-page override of
+  `--bg-image` on `<html>`. This relies on the collage generator darkening the corners where the title
+  and switch sit; an arbitrary uploaded image would need a scrim.
 - **Panels are semi-transparent** (`--panel-opacity`, default 88%) and the page background is a
   hook (`--bg-image`, default none = the theme's plain color), so a custom background image can be
   added later without touching layout. Whether to use one is undecided.
@@ -207,6 +212,47 @@ because people can rename themselves.
   `sits_02.png` (shorter, broader). We use `sits_01.png`, saved as `app/static/img/sits_01.png`; no CSS may
   target it. The file must be downloaded from Valve itself.
 - The footer disclaimer wording is ours, not Valve's.
+
+## Custom collage background (planned, not built)
+
+A background generated from the user's own game covers. Two standalone scripts exist outside the
+project: `download_covers.py` (fetches covers by game *name* via the Store search + Steam CDN) and
+`make_wallpaper.py` (lays covers out in rows on an oversized canvas, rotates the whole canvas, crops
+to the target size, darkens the corners). Intended behavior in the app: after the user agrees to the
+terms, take their screen size and their games, generate one image with fixed logic (no user-facing
+angle/size/darkening options), use it as `--bg-image`, let them download it and regenerate it later.
+
+**Measured on the uploaded generator** (synthetic 1200x1800 covers, 150 of them; treat as
+rough): at 3840x2160 it takes about 9 s and peaks at about **1.1 GB of RAM** (intermediate canvas
+5523x5731, rotated canvas 7941x7915); at 1920x1080 about 5 s and about 390 MB. Memory scales with the
+square of the target size, so screen size must be clamped server-side.
+
+**Integration notes (decisions to make when this is built):**
+
+- Run it as a background job with concurrency 1, never inside a request; show progress and poll for
+  completion. Rate-limit regeneration per user.
+- Screen size comes from the browser (`screen.width/height` x `devicePixelRatio`) and is untrusted:
+  clamp and round it on the server.
+- The app already stores appids, so skip the name search entirely (fewer requests, no wrong-title
+  matches). Steam's `library_600x900_2x.jpg` is 1200x1800 px; the generator shrinks covers to ~300 px
+  tall, so the 1x 600x900 file should be enough and about 4x lighter (verify it exists for the games
+  involved; some games have no portrait art, which the downloader already reports as unavailable).
+- Large libraries: use a random sample (roughly 100-200 covers) instead of everything.
+- `random_seed` is fixed (42), so every user would get the same layout. Derive it per user and per
+  regeneration so "redo" produces something different.
+- `final_image.save(..., quality=95)` writes a PNG (quality is ignored); a real 4K photo-like PNG is
+  large. Save as JPEG/WebP for the background and offer the download in the same format.
+- `numpy` is a new dependency (Pillow is already in the stack).
+- A possible memory saver: sample the output rectangle straight from the unrotated canvas with one
+  affine `Image.transform` instead of building the 7941x7915 rotated canvas first.
+- The generator only needs a list of appids, so "all games", "completed", or a custom list (see the
+  lists slice) can feed it unchanged.
+- Storage: one file per user on disk (a Docker volume), regenerated in place; serve it to its owner
+  only. Keep the user's consent as a stored flag.
+- Legal: using cover art this way (stored copies, a downloadable composite) goes beyond merely
+  displaying art in the page. The Valve's terms allows display via the official API;
+  the scripts use the Store search endpoint and the CDN rather than the Steam Web API, and a
+  downloadable image is redistribution. Re-check the exact wording for those points before launch.
 
 ## Fonts
 
