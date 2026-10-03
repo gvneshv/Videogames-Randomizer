@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-{# data-bg="image" on <html> (set together with --bg-image) switches the header/footer to light-on-image colors. See themes.css. #}
-<html lang="en" data-theme="midnight">
+{# data-bg="image" turns the background image ON: app.css supplies the image itself and themes.css switches the header to
+   light-on-image colors. Both depend on this one attribute, so they can't get out of step. Remove it for a plain-color background. #}
+<html lang="en" data-theme="midnight" data-bg="image">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ site_name }}</title>
+    <link rel="icon" type="image/png" href="/static/img/shuffle.png">
     {# Root-relative /static paths on purpose: url_for() returns absolute URLs built from the request host/scheme,
        which turn into blocked http:// (mixed content) when TLS is terminated by a reverse proxy in front of the app. #}
     <link rel="stylesheet" href="/static/css/fonts.css">
     <link rel="stylesheet" href="/static/css/themes.css">
     <link rel="stylesheet" href="/static/css/app.css">
-    <link rel="icon" type="image/png" href="/static/img/shuffle.png">
     {# Blocking on purpose: sets data-theme before first paint. See the header comment in theme.js. #}
     <script src="/static/js/theme.js"></script>
     {% block head %}{% endblock %}
@@ -24,7 +25,7 @@
                Which label shows and where the knob sits is decided purely by CSS from <html data-theme>, so it is correct from the
                first paint (no flash) and can never get out of sync with the theme. Both labels are always in the markup so they can
                be translated; the hidden one is not read by screen readers. #}
-<link rel="icon" type="image/png" href="/static/img/shuffle.png">            <button type="button" id="theme-toggle" class="theme-toggle">
+            <button type="button" id="theme-toggle" class="theme-toggle">
                 <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
                 <span class="theme-toggle-label">
                     <span class="label-dark">Dark mode</span>
@@ -50,7 +51,7 @@
         </main>
     </div>
 
-    <footer class="site-footer">
+    <footer class="panel site-footer">
         {# Wording is ours, not Valve's - check it against Valve's current terms before launch. #}
         <p>
             {{ site_name }} is an independent project. It is not affiliated with, endorsed by, or sponsored by Valve Corporation.

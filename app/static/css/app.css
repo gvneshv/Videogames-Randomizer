@@ -16,12 +16,17 @@
     /* How opaque panels are. 100% = solid.
      * Lower it if a custom background image is added, so the image shows through. */
     --panel-opacity: 88%;
-    /* Optional page background image, e.g. url("/static/img/bg.jpg").
-     * Falls back to the theme's plain --color-bg. */
+    /* Page background image.
+     * "none" = the theme's plain --color-bg.
+     * The image itself is switched on by <html data-bg="image"> below. */
     --bg-image: none;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* One switch for the background: the attribute that turns the image on is the same one themes.css uses to make the header text readable over it.
+ * To use a different image (e.g. a user's generated collage), override --bg-image inline on <html>. */
+:root[data-bg="image"] { --bg-image: url("/static/img/bg.png"); }
 
 /* Author rules like `display: flex` would otherwise silently override the hidden attribute. */
 [hidden] { display: none !important; }
@@ -87,27 +92,16 @@ a { color: var(--color-accent); }
     align-self: center;
 }
 
+/* The footer is a panel like the others (the .panel class is on the element), just with less padding, smaller text and a gap above it. */
 .site-footer {
-    padding: 0.6rem var(--gap);
-    color: var(--on-bg-muted);
-    text-shadow: var(--on-bg-shadow);
+    margin: var(--gap);
+    padding: 0.6rem 1rem;
+    color: var(--color-muted);
     font-size: 0.78rem;
     text-align: center;
 }
 .site-footer p { margin: 0.15rem auto; max-width: 60rem; }
-.site-footer a { color: var(--on-bg-text); }
-/* The footer carries the legal disclaimer and sits mid-edge, where a background image is NOT darkened,
-   so over an image it gets a panel of its own (theme colors on a translucent surface) instead of relying on the image being dark there. */
-:root[data-bg="image"] .site-footer {
-    margin: 0 var(--gap) var(--gap);
-    padding: 0.6rem 1rem;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--color-surface) var(--panel-opacity), transparent);
-    color: var(--color-muted);
-    text-shadow: none;
-}
-:root[data-bg="image"] .site-footer a { color: var(--color-accent); }
+.site-footer a { color: var(--color-accent); }
 
 /* ---- Components ---- */
 

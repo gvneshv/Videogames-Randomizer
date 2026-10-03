@@ -51,7 +51,8 @@
 }
 
 /*
- * Colors for text drawn DIRECTLY on the page background (the header and footer), as opposed to on a panel.
+ * Colors for text drawn DIRECTLY on the page background (the header: title and theme switch), as opposed to on a panel.
+ * The footer is a panel, so it uses the normal theme tokens.
  *
  * With the plain theme background these simply follow the theme.
  * With a custom background image (<html data-bg="image">, enabled together with --bg-image) they switch to fixed light colors:
