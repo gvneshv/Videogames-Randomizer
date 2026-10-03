@@ -16,6 +16,10 @@
  * - Only the checkboxes included in a request are marked saved when it succeeds,
  *   so a click made while the request is in flight stays pending instead of being silently lost.
  * - All UI strings come from data-* attributes on the container (and static text lives in the template), so text stays in the templates (translatable).
+ * - Leaving the page with unapplied ticks:
+ *   in-page navigation (form submits, link clicks) is intercepted and our own dialog is shown instead (the page stays exactly as it is).
+ *   The browser's native beforeunload prompt can't be customized, so it remains only as a fallback for exits we can't intercept:
+ *   closing the tab, reloading, typing a new address.
  * - Search only HIDES rows (li.hidden); it never changes ticks.
  *   Pending changes therefore include hidden rows, and "Select all" / "Deselect all" act on the rows currently shown,
  *   so a filtered "Deselect all" can't silently wipe the whole library.
@@ -77,7 +81,7 @@
   }
 
   /* One place decides what the status line says, from the current state:
-     saving/error messages win, then "Unsaved changes" while anything is pending, then the last "Saved". */
+   * saving/error messages win, then "Unsaved changes" while anything is pending, then the last "Saved". */
   function renderStatus() {
     var text = "";
     var isError = false;
@@ -219,12 +223,75 @@
     setVisible(false);
   });
 
-  /* Leaving with unapplied changes would silently discard them, so ask first. */
+  /* Leaving with unapplied changes would silently discard them. */
+  var dialog = document.getElementById("unsaved-dialog");
+
+  function showUnsavedDialog() {
+    if (dialog && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    } else {
+      window.alert(
+        section.dataset.unsaved,
+      ); /* Very old browsers without <dialog>. */
+    }
+  }
+
+  if (dialog) {
+    /* After "Got it", put focus on Apply: it is the obvious next step. */
+    dialog.addEventListener("close", function () {
+      applyBtn.focus();
+    });
+  }
+
+  /* If anything is unapplied, cancel the navigation and explain instead.
+   * Returns true when it did. */
+  function blockIfUnsaved(event) {
+    if (!pendingBoxes().length) {
+      return false;
+    }
+    event.preventDefault();
+    showUnsavedDialog();
+    return true;
+  }
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (form.closest && form.closest("dialog")) {
+      return;
+    } /* The dialog's own "Got it" form. */
+    blockIfUnsaved(event);
+  });
+
+  document.addEventListener("click", function (event) {
+    /* Only plain left-clicks navigate this tab;
+     * ctrl/cmd/shift-click and middle-click open elsewhere and lose nothing. */
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    var link = event.target.closest ? event.target.closest("a[href]") : null;
+    if (
+      !link ||
+      link.target === "_blank" ||
+      link.getAttribute("href").charAt(0) === "#"
+    ) {
+      return;
+    }
+    blockIfUnsaved(event);
+  });
+
+  /* Fallback for exits we can't intercept (close tab, reload, new address).
+   * The browser shows its own generic text here. */
   window.addEventListener("beforeunload", function (event) {
     if (pendingBoxes().length) {
       event.preventDefault();
-      event.returnValue =
-        section.dataset.unsaved; /* Modern browsers show their own generic text. */
+      event.returnValue = section.dataset.unsaved;
     }
   });
 

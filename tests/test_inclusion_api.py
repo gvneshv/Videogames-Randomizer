@@ -102,3 +102,13 @@ def test_library_panel_has_a_live_selected_counter_and_a_plain_apply_button(clie
     assert 'id="selected-count"' in html
     assert 'data-selected-format="{selected} of {total} selected"' in html
     assert re.search(r'<button[^>]*id="apply-btn"[^>]*>\s*Apply\s*</button>', html)  # no number baked into the button
+
+
+def test_library_page_has_the_unapplied_changes_dialog(client, two_games, login_as):
+    login_as(client, "steam1")
+
+    html = client.get("/").text
+
+    assert '<dialog id="unsaved-dialog"' in html
+    assert "Changes not applied" in html
+    assert 'id="unsaved-ok">Got it</button>' in html

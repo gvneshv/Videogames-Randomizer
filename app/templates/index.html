@@ -79,6 +79,17 @@
 {% endblock %}
 {% block scripts %}
     {% if library %}
+        {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away (pick a game,
+           fetch games, log out, follow a link) with ticks that haven't been applied. Lives here, at the end of <body>, because a modal
+           <dialog> renders in the browser's top layer regardless of where it sits in the markup. #}
+        <dialog id="unsaved-dialog" class="dialog" aria-labelledby="unsaved-title">
+            <h2 id="unsaved-title">Changes not applied</h2>
+            <p>
+                You changed which games are selected but haven't pressed Apply yet, so those changes would be lost.
+                Press Apply to save them, then continue.
+            </p>
+            <form method="dialog"><button class="btn btn-primary" id="unsaved-ok">Got it</button></form>
+        </dialog>
         <script src="/static/js/library.js" defer></script>
     {% endif %}
 {% endblock %}
