@@ -1,6 +1,5 @@
 /*
- * Theme tokens.
- * One block per theme, selected by the `data-theme` attribute on <html> (set by js/theme.js).
+ * Theme tokens. One block per theme, selected by the `data-theme` attribute on <html> (set by js/theme.js).
  * Source of truth for the colors and their measured contrast ratios: docs/DESIGN.md - update both together.
  *
  * Usage rules (from the contrast table in DESIGN.md):
@@ -49,4 +48,29 @@
     --color-accent: #00BFFF;
     --color-on-accent: #1E1E1E;
     --color-error: #FF6B6B;
+}
+
+/*
+ * Colors for text drawn DIRECTLY on the page background (the header and footer), as opposed to on a panel.
+ *
+ * With the plain theme background these simply follow the theme.
+ * With a custom background image (<html data-bg="image">, enabled together with --bg-image) they switch to fixed light colors:
+ * the generated collage backgrounds are always darkened at the corners, where the title and the theme switch sit, and a light-theme's dark text would vanish there.
+ * The same light values are what the midnight and neon themes use for their text.
+ * The text-shadow adds a safety margin over busy image areas.
+ * An arbitrary user-uploaded image would NOT be guaranteed dark;
+ * that case would need a scrim, which we don't have yet.
+ */
+:root {
+    --on-bg-text: var(--color-text);
+    --on-bg-muted: var(--color-muted);
+    --on-bg-accent: var(--color-accent);
+    --on-bg-shadow: none;
+}
+
+:root[data-bg="image"] {
+    --on-bg-text: #F0F6FC;
+    --on-bg-muted: #C9D1D9;
+    --on-bg-accent: #F0F6FC;
+    --on-bg-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }

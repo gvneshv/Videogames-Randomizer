@@ -117,8 +117,10 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
 
-**Status:** implemented. The page header has a dark-mode **switch** that flips between
-`midnight` and `console` (only two public themes, so a dropdown would be overkill). The
+**Status:** implemented. The page header has a **switch** that flips between
+`midnight` and `console` (only two public themes, so a dropdown would be overkill). Its label
+("Dark mode" / "Light mode") and knob position are drawn by CSS from `<html data-theme>`, so they are
+correct on first paint and can't go stale. The
 choice is saved in `localStorage`, falling back to the OS light/dark preference, then `midnight`.
 
 ### Secret theme (`neon`) and the first achievement
@@ -161,10 +163,13 @@ adapts to any monitor height. Below ~52rem wide the shell relaxes into a normal 
 stacked page (a fixed-height shell is unusable on a phone).
 
 - **Left panel (library, logged in only):** title, search box, `Select all` / `Deselect all` /
-  `Apply (n)`, and the scrolling checklist. Search only hides rows; it never changes ticks.
+  `Apply`, a live "N of M selected" readout, and the scrolling checklist. Search only hides rows; it never changes ticks.
   Select/Deselect act on the rows currently shown (their buttons show the count while a
-  search is active), so a filtered "Deselect all" can't wipe the whole library. Pending
-  changes always include hidden rows. Rendering is plain DOM (no virtualization): revisit only
+  search is active), so a filtered "Deselect all" can't wipe the whole library. The readout counts every ticked game
+  (saved or not, hidden by a search or not); while ticks differ from what is saved the status
+  line says "Unsaved changes" and Apply is enabled. (An earlier version put the number of
+  *pending changes* on the Apply button; it was confusing, so the button now carries no number.)
+  Pending changes always include hidden rows. Rendering is plain DOM (no virtualization): revisit only
   if it proves sluggish on very large libraries.
 - **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick / Log out.
   Pages without a sidebar (logged out, result, 404) show it as a single centered panel.
@@ -172,6 +177,15 @@ stacked page (a fixed-height shell is unusable on a phone).
   snakes, platform/console availability, ...). The grid only needs one more column when it exists.
 - **Footer:** independence/trademark disclaimer and a "made by" link. Privacy policy and terms
   links are not added yet because those pages don't exist (no dead links).
+- **Custom background image:** enable it with two things on `<html>`/`:root` together:
+  `style="--bg-image: url(...)"` and `data-bg="image"`. The attribute is how CSS "knows" an image is in
+  use (CSS can't test whether `--bg-image` is set). With it, text drawn directly on the background (site
+  title, theme switch, footer text) switches to fixed light colors (`--on-bg-*` in `themes.css`) instead of
+  following the theme, and the footer gets a panel of its own because it sits mid-edge where the
+  generated collage is *not* darkened. This assumes the planned collage generator, which darkens the
+  corners where the title and switch sit; an arbitrary uploaded image would need a scrim.
+  To try it in the browser console: `document.documentElement.dataset.bg = "image";
+  document.documentElement.style.setProperty("--bg-image", "url(/static/img/bg.jpg)")`.
 - **Panels are semi-transparent** (`--panel-opacity`, default 88%) and the page background is a
   hook (`--bg-image`, default none = the theme's plain color), so a custom background image can be
   added later without touching layout. Whether to use one is undecided.
@@ -189,7 +203,8 @@ because people can rename themselves.
   Copy elsewhere still says "Steam" where it names the service being connected to; review that
   wording against Valve's terms before launch.
 - The login button must be Valve's official "Sign in through Steam" image, unaltered (no
-  resizing, recoloring or filters). It is referenced at `app/static/img/sits_01.png`; no CSS may
+  resizing, recoloring or filters). Valve offers two sizes: `sits_01.png` (longer, narrower, the full "Sign in through Steam" text) and
+  `sits_02.png` (shorter, broader). We use `sits_01.png`, saved as `app/static/img/sits_01.png`; no CSS may
   target it. The file must be downloaded from Valve itself.
 - The footer disclaimer wording is ours, not Valve's.
 

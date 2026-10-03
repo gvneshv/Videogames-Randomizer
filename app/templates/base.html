@@ -20,10 +20,16 @@
     <header class="site-header">
         <a class="site-title" href="/">{{ site_name }}</a>
         <div class="theme-control">
-            {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over. #}
-            <button type="button" id="theme-toggle" class="theme-toggle" role="switch" aria-checked="true">
+            {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over.
+               Which label shows and where the knob sits is decided purely by CSS from <html data-theme>, so it is correct from the
+               first paint (no flash) and can never get out of sync with the theme. Both labels are always in the markup so they can
+               be translated; the hidden one is not read by screen readers. #}
+<link rel="icon" type="image/png" href="/static/img/shuffle.png">            <button type="button" id="theme-toggle" class="theme-toggle">
                 <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
-                <span class="theme-toggle-label">Dark mode</span>
+                <span class="theme-toggle-label">
+                    <span class="label-dark">Dark mode</span>
+                    <span class="label-light">Light mode</span>
+                </span>
             </button>
             <label id="theme-picker-label" hidden>
                 <span class="visually-hidden">Theme</span>

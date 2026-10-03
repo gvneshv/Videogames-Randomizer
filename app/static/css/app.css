@@ -95,6 +95,19 @@ a { color: var(--color-accent); }
     text-align: center;
 }
 .site-footer p { margin: 0.15rem auto; max-width: 60rem; }
+.site-footer a { color: var(--on-bg-text); }
+/* The footer carries the legal disclaimer and sits mid-edge, where a background image is NOT darkened,
+   so over an image it gets a panel of its own (theme colors on a translucent surface) instead of relying on the image being dark there. */
+:root[data-bg="image"] .site-footer {
+    margin: 0 var(--gap) var(--gap);
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-surface) var(--panel-opacity), transparent);
+    color: var(--color-muted);
+    text-shadow: none;
+}
+:root[data-bg="image"] .site-footer a { color: var(--color-accent); }
 
 /* ---- Components ---- */
 
