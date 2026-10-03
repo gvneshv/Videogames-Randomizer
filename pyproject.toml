@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "Steam-Games-Randomizer"
+name = "Videogames-Randomizer"
 version = "0.1.0"
 package-mode = false
 description = "Pick a random game from your Steam library."

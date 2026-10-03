@@ -1,6 +1,10 @@
 /*
  * Library checklist: lets the user tick/untick many games, then saves ALL pending changes in one request when "Apply" is pressed.
  *
+ * Two different numbers are shown, on purpose: the live "N of M selected" readout (every ticked game, saved or not) and,
+ * in the status line, "Unsaved changes" while ticks differ from what is saved.
+ * The Apply button itself carries no number.
+ *
  * Design notes for contributors:
  * - "Pending" is derived from the DOM, not tracked in a separate structure:
  *   a checkbox is pending when `checked !== defaultChecked`.
@@ -27,6 +31,7 @@
   var search = document.getElementById("library-search");
   var noMatches = document.getElementById("no-matches");
   var status = document.getElementById("apply-status");
+  var selectedCount = document.getElementById("selected-count");
   var poolCount = document.getElementById("pool-count");
   if (
     !section ||
@@ -34,15 +39,19 @@
     !applyBtn ||
     !selectAllBtn ||
     !selectNoneBtn ||
-    !search
+    !search ||
+    !selectedCount
   ) {
     return;
   }
 
-  var baseLabel = applyBtn.textContent.trim();
   var selectAllLabel = selectAllBtn.textContent.trim();
   var selectNoneLabel = selectNoneBtn.textContent.trim();
   var busy = false;
+  var message = {
+    kind: "",
+    text: "",
+  }; /* kind: "saving" | "saved" | "error" | "" */
 
   /* Rows and their lowercased names, computed once: filtering then needs no DOM reads, which keeps typing smooth with thousands of games. */
   var rows = Array.prototype.map.call(list.children, function (li) {
@@ -67,15 +76,30 @@
     });
   }
 
-  function setStatus(text, isError) {
+  /* One place decides what the status line says, from the current state:
+     saving/error messages win, then "Unsaved changes" while anything is pending, then the last "Saved". */
+  function renderStatus() {
+    var text = "";
+    var isError = false;
+    if (message.kind === "saving" || message.kind === "error") {
+      text = message.text;
+      isError = message.kind === "error";
+    } else if (pendingBoxes().length) {
+      text = section.dataset.pending;
+    } else if (message.kind === "saved") {
+      text = message.text;
+    }
     status.textContent = text;
-    status.classList.toggle("is-error", Boolean(isError));
+    status.classList.toggle("is-error", isError);
+  }
+
+  function setMessage(kind, text) {
+    message = { kind: kind, text: text || "" };
+    renderStatus();
   }
 
   function refreshButton() {
-    var count = pendingBoxes().length;
-    applyBtn.textContent = count ? baseLabel + " (" + count + ")" : baseLabel;
-    applyBtn.disabled = busy || count === 0;
+    applyBtn.disabled = busy || pendingBoxes().length === 0;
 
     /* While a search is active the bulk buttons show how many rows they will affect. */
     var shown = visibleRows().length;
@@ -86,6 +110,15 @@
       ? selectNoneLabel + " (" + shown + ")"
       : selectNoneLabel;
     selectAllBtn.disabled = selectNoneBtn.disabled = shown === 0;
+
+    /* Count over ALL rows, not just the ones a search currently shows. */
+    var selected = rows.filter(function (row) {
+      return row.box.checked;
+    }).length;
+    selectedCount.textContent = section.dataset.selectedFormat
+      .replace("{selected}", selected)
+      .replace("{total}", rows.length);
+    renderStatus();
   }
 
   function applyFilter() {
@@ -108,7 +141,7 @@
     visibleRows().forEach(function (row) {
       row.box.checked = checked;
     });
-    setStatus("", false);
+    setMessage("", "");
     refreshButton();
   }
 
@@ -119,7 +152,7 @@
     }
 
     busy = true;
-    setStatus(section.dataset.saving, false);
+    setMessage("saving", section.dataset.saving);
     refreshButton();
 
     var payload = {
@@ -146,11 +179,11 @@
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
-        setStatus(
+        setMessage(
+          "error",
           response.status === 401
             ? section.dataset.expired
             : section.dataset.error,
-          true,
         );
         return;
       }
@@ -161,11 +194,11 @@
       if (poolCount) {
         poolCount.textContent = data.pool_size;
       }
-      setStatus(section.dataset.saved, false);
+      setMessage("saved", section.dataset.saved);
     } catch (err) {
-      setStatus(
+      setMessage(
+        "error",
         section.dataset.error,
-        true,
       ); /* Network failure: changes stay pending so the user can retry. */
     } finally {
       busy = false;
@@ -174,7 +207,7 @@
   }
 
   list.addEventListener("change", function () {
-    setStatus("", false);
+    setMessage("", "");
     refreshButton();
   });
   applyBtn.addEventListener("click", apply);

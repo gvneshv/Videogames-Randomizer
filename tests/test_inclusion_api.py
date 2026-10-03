@@ -92,3 +92,13 @@ def test_index_greets_the_user_by_display_name_and_falls_back_to_steamid(client,
     html = client.get("/").text
 
     assert "Logged in as <strong>&lt;b&gt;Alex&lt;/b&gt;</strong>" in html  # escaped, never injected as markup
+
+
+def test_library_panel_has_a_live_selected_counter_and_a_plain_apply_button(client, two_games, login_as):
+    login_as(client, "steam1")
+
+    html = client.get("/").text
+
+    assert 'id="selected-count"' in html
+    assert 'data-selected-format="{selected} of {total} selected"' in html
+    assert re.search(r'<button[^>]*id="apply-btn"[^>]*>\s*Apply\s*</button>', html)  # no number baked into the button

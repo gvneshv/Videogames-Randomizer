@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{# data-bg="image" on <html> (set together with --bg-image) switches the header/footer to light-on-image colors. See themes.css. #}
 <html lang="en" data-theme="midnight">
 <head>
     <meta charset="UTF-8">
@@ -9,6 +10,7 @@
     <link rel="stylesheet" href="/static/css/fonts.css">
     <link rel="stylesheet" href="/static/css/themes.css">
     <link rel="stylesheet" href="/static/css/app.css">
+    <link rel="icon" type="image/png" href="/static/img/shuffle.png">
     {# Blocking on purpose: sets data-theme before first paint. See the header comment in theme.js. #}
     <script src="/static/js/theme.js"></script>
     {% block head %}{% endblock %}

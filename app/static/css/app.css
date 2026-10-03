@@ -57,7 +57,7 @@ a { color: var(--color-accent); }
     gap: 1rem;
     padding: 0.75rem var(--gap);
 }
-.site-title { font: 800 1.25rem var(--font-head); color: var(--color-text); text-decoration: none; }
+.site-title { font: 800 1.25rem var(--font-head); color: var(--on-bg-text); text-shadow: var(--on-bg-shadow); text-decoration: none; }
 
 .workspace {
     display: grid;
@@ -89,7 +89,8 @@ a { color: var(--color-accent); }
 
 .site-footer {
     padding: 0.6rem var(--gap);
-    color: var(--color-muted);
+    color: var(--on-bg-muted);
+    text-shadow: var(--on-bg-shadow);
     font-size: 0.78rem;
     text-align: center;
 }
@@ -117,8 +118,10 @@ a { color: var(--color-accent); }
 
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 
-/* Light/dark switch (theme.js toggles aria-checked).
- * Checked = dark mode = knob on the right. */
+/* Light/dark switch.
+ * Label and knob position are driven by <html data-theme> so they are right on first paint (see base.html).
+ * Dark (midnight): "Dark mode", knob on the right.
+ * Light (console): "Light mode", knob on the left. */
 .theme-toggle {
     display: inline-flex;
     align-items: center;
@@ -126,7 +129,8 @@ a { color: var(--color-accent); }
     padding: 0.25rem;
     border: 0;
     background: none;
-    color: var(--color-text);
+    color: var(--on-bg-text);
+    text-shadow: var(--on-bg-shadow);
     font: 600 0.9rem var(--font-body);
     cursor: pointer;
 }
@@ -134,7 +138,7 @@ a { color: var(--color-accent); }
     position: relative;
     width: 2.6rem;
     height: 1.4rem;
-    border: 2px solid var(--color-accent);
+    border: 2px solid var(--on-bg-accent);
     border-radius: 99px;
 }
 .theme-toggle-knob {
@@ -144,11 +148,14 @@ a { color: var(--color-accent); }
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 50%;
-    background: var(--color-accent);
+    background: var(--on-bg-accent);
     transform: translateY(-50%);
     transition: left 0.15s;
 }
-.theme-toggle[aria-checked="true"] .theme-toggle-knob { left: calc(100% - 0.9rem - 2px); }
+[data-theme="midnight"] .theme-toggle-knob { left: calc(100% - 0.9rem - 2px); }
+.label-light { display: none; }
+[data-theme="console"] .label-dark { display: none; }
+[data-theme="console"] .label-light { display: inline; }
 
 .theme-picker {
     padding: 0.35rem 0.5rem;

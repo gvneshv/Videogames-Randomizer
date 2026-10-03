@@ -22,8 +22,11 @@
 .library-bar { display: flex; flex-wrap: wrap; align-items: center; margin: 0.4rem -0.3rem 0; }
 .library-bar .btn { padding: 0.4rem 0.8rem; font-size: 0.85rem; }
 
-/* Reserve the status line's height so the list doesn't jump when a message appears. */
-.status { min-height: 1.5rem; margin: 0.2rem 0 0.4rem; color: var(--color-muted); font-size: 0.9rem; }
+/* Selected-count readout on the left, status message on the right.
+ * The row keeps its height when the message is empty, so the list doesn't jump. */
+.library-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; min-height: 1.5rem; margin: 0.2rem 0 0.4rem; font-size: 0.9rem; }
+.selected-count { font-weight: 600; }
+.status { color: var(--color-muted); }
 .status.is-error { color: var(--color-error); font-weight: 600; }
 
 .library-list {

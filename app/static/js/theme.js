@@ -5,7 +5,8 @@
  * the data-theme attribute must be set before the first paint, otherwise a visitor with a saved theme sees a flash of the default one.
  *
  * Two kinds of themes:
- *   - public:  midnight (dark) and console (light), switched with the on/off switch in the header (base.html).
+ *   - public:  midnight (dark) and console (light), switched with the switch in the header (base.html).
+ *              The switch's label and knob position are drawn by CSS from the data-theme attribute, so this file only has to flip the attribute.
  *   - secret:  hidden until unlocked (see SECRET_THEMES).
  *              Unlocking is remembered per browser in localStorage and is triggered from js/konami.js via window.AppTheme.unlock().
  *              With three themes an on/off switch no longer makes sense, so the switch is replaced by a dropdown that lists all unlocked themes.
@@ -101,7 +102,6 @@
     unlockedThemes().forEach(ensureOption);
     toggle.hidden = hasSecret;
     dropdownLabel.hidden = !hasSecret;
-    toggle.setAttribute("aria-checked", String(current === "midnight"));
     dropdown.value = current;
   }
 

@@ -9,7 +9,8 @@
         {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
         <aside class="panel library-panel library" aria-labelledby="library-title"
                data-saving="Saving…" data-saved="Saved" data-error="Couldn't save your changes. Try again."
-               data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes.">
+               data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
+               data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected">
             <h2 id="library-title">Your library</h2>
             <input type="search" id="library-search" class="search" placeholder="Search your games…"
                    aria-label="Search your games" autocomplete="off">
@@ -18,7 +19,11 @@
                 <button type="button" class="btn" id="select-none">Deselect all</button>
                 <button type="button" class="btn btn-primary" id="apply-btn" disabled>Apply</button>
             </div>
-            <p id="apply-status" class="status" role="status" aria-live="polite"></p>
+            <p class="library-meta">
+                {# Live count of ticked games (saved or not), filled in by library.js from data-selected-format. #}
+                <span id="selected-count" class="selected-count"></span>
+                <span id="apply-status" class="status" role="status" aria-live="polite"></span>
+            </p>
             <ul id="library" class="library-list">
                 {% for game, included in library %}
                     <li>
