@@ -51,6 +51,15 @@ slices to build next.
 
 The name shown in the header, titles and footer is the `SITE_NAME` setting (default "Videogames Randomizer"); set it in `.env` to change it.
 
+## Wallpaper generator (developer tool for now)
+
+`app/wallpaper.py`, `app/covers.py`, `app/wallpaper_job.py` build a collage background from a list of game covers; it is not connected
+to the website yet. Needs Pillow (`poetry add pillow`) and network access to Steam's CDN. Try it on your own library:
+
+    poetry run python -m app.wallpaper_cli --steamid <your SteamID> --size 3840x2160 --out wallpaper.jpg
+
+Details, measurements and open decisions are in `docs/DESIGN.md`.
+
 ## Frontend assets
 
 Everything the browser loads from `/static` lives in `app/static/` (the app must be started from the project root, since the path is relative):
@@ -87,6 +96,7 @@ poetry run pytest
 
 Covers the randomizer, all DB/crud logic (idempotent upserts, flag
 preservation on re-sync, included/excluded filtering, batch include/exclude)
-and the HTTP endpoints for the library checklist against an in-memory
-SQLite DB. The browser-side JavaScript has no automated tests yet. The Steam OpenID handshake itself still requires a live Steam
+the HTTP endpoints for the library checklist against an in-memory
+SQLite DB, and the wallpaper renderer/cover downloader (synthetic images and a
+mocked HTTP transport, so no network). The browser-side JavaScript has no automated tests yet. The Steam OpenID handshake itself still requires a live Steam
 login and browser redirect, so that part needs manual testing locally.

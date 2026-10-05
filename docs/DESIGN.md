@@ -213,46 +213,70 @@ because people can rename themselves.
   target it. The file must be downloaded from Valve itself.
 - The footer disclaimer wording is ours, not Valve's.
 
-## Custom collage background (planned, not built)
+## Custom collage background (engine built, not yet connected to the site)
 
-A background generated from the user's own game covers. Two standalone scripts exist outside the
-project: `download_covers.py` (fetches covers by game *name* via the Store search + Steam CDN) and
-`make_wallpaper.py` (lays covers out in rows on an oversized canvas, rotates the whole canvas, crops
-to the target size, darkens the corners). Intended behavior in the app: after the user agrees to the
-terms, take their screen size and their games, generate one image with fixed logic (no user-facing
-angle/size/darkening options), use it as `--bg-image`, let them download it and regenerate it later.
+A background generated from the user's own game covers, using a fixed look (rows of covers, the whole
+collage tilted -50 degrees, corners darkened) with no user-facing options. The two standalone scripts
+(`download_covers.py`, `make_wallpaper.py`) were reworked into the app:
 
-**Measured on the uploaded generator** (synthetic 1200x1800 covers, 150 of them; treat as
-rough): at 3840x2160 it takes about 9 s and peaks at about **1.1 GB of RAM** (intermediate canvas
-5523x5731, rotated canvas 7941x7915); at 1920x1080 about 5 s and about 390 MB. Memory scales with the
-square of the target size, so screen size must be clamped server-side.
+- `app/wallpaper.py` - pure rendering: `clamp_size`, `slots_needed`, `render_wallpaper`, `encode_jpeg`.
+- `app/covers.py` - appid-based cover download (`pick_appids`, `fetch_covers`).
+- `app/wallpaper_job.py` - `build_wallpaper(appids, width, height, seed) -> JPEG bytes`, the one entry point
+  the web layer will call; one build at a time per process.
+- `app/wallpaper_cli.py` - developer tool to try it on a real library:
+  `poetry run python -m app.wallpaper_cli --steamid <id> --size 3840x2160 --out wallpaper.jpg`.
 
-**Integration notes (decisions to make when this is built):**
+**What changed versus the original scripts, and why**
 
-- Run it as a background job with concurrency 1, never inside a request; show progress and poll for
-  completion. Rate-limit regeneration per user.
-- Screen size comes from the browser (`screen.width/height` x `devicePixelRatio`) and is untrusted:
-  clamp and round it on the server.
-- The app already stores appids, so skip the name search entirely (fewer requests, no wrong-title
-  matches). Steam's `library_600x900_2x.jpg` is 1200x1800 px; the generator shrinks covers to ~300 px
-  tall, so the 1x 600x900 file should be enough and about 4x lighter (verify it exists for the games
-  involved; some games have no portrait art, which the downloader already reports as unavailable).
-- Large libraries: use a random sample (roughly 100-200 covers) instead of everything.
-- `random_seed` is fixed (42), so every user would get the same layout. Derive it per user and per
-  regeneration so "redo" produces something different.
-- `final_image.save(..., quality=95)` writes a PNG (quality is ignored); a real 4K photo-like PNG is
-  large. Save as JPEG/WebP for the background and offer the download in the same format.
-- `numpy` is a new dependency (Pillow is already in the stack).
-- A possible memory saver: sample the output rectangle straight from the unrotated canvas with one
-  affine `Image.transform` instead of building the 7941x7915 rotated canvas first.
-- The generator only needs a list of appids, so "all games", "completed", or a custom list (see the
-  lists slice) can feed it unchanged.
-- Storage: one file per user on disk (a Docker volume), regenerated in place; serve it to its owner
-  only. Keep the user's consent as a stored flag.
-- Legal: using cover art this way (stored copies, a downloadable composite) goes beyond merely
-  displaying art in the page. The Valve's terms allows display via the official API;
-  the scripts use the Store search endpoint and the CDN rather than the Steam Web API, and a
-  downloadable image is redistribution. Re-check the exact wording for those points before launch.
+- Keyed by appid, not name: the app already has them, so the per-game Store search (extra requests, wrong-title
+  matches) is gone.
+- Only as many covers as the layout can show (`slots_needed`, at most 150), randomly sampled, instead of
+  everything: a library of thousands costs no more than one of a few hundred.
+- Nothing is cached on disk: covers are decoded, shrunk to ~315 px tall and held in memory for one render.
+  Only the finished wallpaper is meant to be stored (by the caller).
+- 1x covers (`library_600x900.jpg`, 600x900) first, the 2x file (1200x1800) as fallback. **The 1x filename was not
+  verified from the development sandbox; confirm it against a few real appids.**
+- No numpy (Pillow only): the corner-darkening mask is smooth, so it is computed on a 1/8-size grid and scaled up.
+  Checked against the original numpy implementation: at most 2/255 difference, mean 0.28.
+- No rotated canvas: output pixels are sampled straight from the unrotated collage with one affine transform
+  (pixel-identical to rotate-with-expand then center-crop in the comparison test), so the huge intermediate
+  image never exists.
+- The seed is a parameter (the original fixed it at 42, giving every user the same layout).
+- Saved as JPEG (the original wrote a PNG, where `quality` is ignored).
+- Unused options (vertical layout, large/mixed covers, per-cover darkening, soften, gap) were dropped.
+- The requested screen size is untrusted browser input and is clamped before anything is allocated
+  (max 3840x2160, aspect ratio kept; tiny screens are scaled up to about 720p worth of pixels).
+
+**Measured** (150 synthetic 1200x1800 covers, no network, this sandbox's CPU; rough, real art compresses worse):
+
+| | original script | reworked |
+|---|---|---|
+| 3840x2160 | 8.8 s, 1127 MB peak, 4.2 MB PNG | 1.1 s, 255 MB peak, 1.1 MB JPEG |
+| 1920x1080 | 5.4 s, 393 MB peak | 0.3 s, 104 MB peak, 0.3 MB JPEG |
+
+The reworked 4K number includes decoding the covers; real downloads add network time (about 150 requests, 8 at a time).
+
+**A bug caught while porting:** wrapping a row *before* a cover that doesn't fit left a background strip along the
+collage's right edge, which the old 700 px canvas margin used to hide. Rows now overhang the edge. A test pins it
+(it fails if the old rule is restored).
+
+**Decisions**
+
+- No download button for the wallpaper (a stored, downloadable composite looks more like redistribution than
+  display). Revisit only after re-reading Valve's terms.
+- No donation link for now: whether donations count as "commercial" under Valve's terms is unknown; read the exact
+  wording (or ask Valve) first.
+- The cover-art question is not settled: the owner's reading is that Valve's rules allow displaying cover art on
+  non-commercial third-party sites. Note the downloader uses the CDN URL pattern, not the Steam Web API.
+
+**Still to build (next step)**
+
+- A settings entry with explicit consent, an endpoint that takes the browser's screen size and starts a build in the
+  background (status polling), per-user storage of the finished image (a file on a Docker volume, served to its
+  owner only), a per-user and per-regeneration seed, per-user rate limiting, and applying the image through
+  `--bg-image` (see "Background image" above). The source of games can later be a list (all games, completed,
+  a custom list) because the engine only needs appids.
+- Add the dependency: `poetry add pillow` (it is named in the stack list but is not yet in `pyproject.toml`).
 
 ## Fonts
 
