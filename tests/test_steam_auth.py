@@ -1,0 +1,139 @@
+"""Steam OpenID login verification.
+Steam itself is replaced by a stub, so these never touch the network."""
+
+import asyncio
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import steam_auth
+from app.config import settings
+from app.db import Base, get_db
+from app.main import CALLBACK_PATH, app
+
+OUR_CALLBACK = f"{settings.app_base_url}{CALLBACK_PATH}"
+STEAMID = "76561198000000000"
+
+
+def callback_params(**overrides):
+    """What Steam sends back after a genuine login for OUR callback;
+       override fields to build attacks."""
+    params = {
+        "openid.ns": "http://specs.openid.net/auth/2.0",
+        "openid.mode": "id_res",
+        "openid.op_endpoint": "https://steamcommunity.com/openid/login",
+        "openid.claimed_id": f"https://steamcommunity.com/openid/id/{STEAMID}",
+        "openid.identity": f"https://steamcommunity.com/openid/id/{STEAMID}",
+        "openid.return_to": OUR_CALLBACK,
+        "openid.response_nonce": "2026-10-06T10:00:00Zabc",
+        "openid.assoc_handle": "1234567890",
+        "openid.signed": "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle",
+        "openid.sig": "abc=",
+    }
+    params.update(overrides)
+    return params
+
+
+@pytest.fixture
+def steam(monkeypatch):
+    """Stub Steam's check_authentication endpoint.
+    Records every call; answers is_valid:true unless told otherwise."""
+    state = {"calls": [], "answer": "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n"}
+
+    async def fake_post(self, url, **kwargs):
+        state["calls"].append((url, kwargs.get("data")))
+        return httpx.Response(200, text=state["answer"], request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    return state
+
+
+def verify(params, expected=OUR_CALLBACK):
+    return asyncio.run(steam_auth.verify_login_callback(params, expected))
+
+
+def test_a_genuine_login_for_our_callback_returns_the_steamid(steam):
+    assert verify(callback_params()) == STEAMID
+    url, sent = steam["calls"][0]
+    assert url == steam_auth.STEAM_OPENID_URL and sent["openid.mode"] == "check_authentication"  # Steam is asked to confirm it
+
+
+def test_an_assertion_issued_for_another_site_is_rejected_without_even_asking_steam(steam):
+    # The replay attack: a genuine, valid assertion - but minted for the attacker's site.
+    assert verify(callback_params(**{"openid.return_to": "https://evil.example/auth/steam/callback"})) is None
+    assert steam["calls"] == []
+
+
+def test_the_same_callback_on_another_path_or_host_is_rejected(steam):
+    assert verify(callback_params(**{"openid.return_to": f"{settings.app_base_url}/other"})) is None
+    assert verify(callback_params(**{"openid.return_to": "http://localhost.evil.example" + CALLBACK_PATH})) is None
+    assert steam["calls"] == []
+
+
+def test_host_case_and_a_trailing_slash_do_not_matter(steam):
+    shouting = OUR_CALLBACK.replace("localhost", "LOCALHOST") + "/"
+    assert verify(callback_params(**{"openid.return_to": shouting})) == STEAMID
+
+
+def test_return_to_must_be_one_of_the_fields_steam_signed(steam):
+    # If return_to weren't signed it could be forged without breaking the signature, so the check above would mean nothing.
+    unsigned = "signed,op_endpoint,claimed_id,identity,response_nonce,assoc_handle"
+    assert verify(callback_params(**{"openid.signed": unsigned})) is None
+    assert verify(callback_params(**{"openid.signed": ""})) is None
+    assert steam["calls"] == []
+
+
+@pytest.mark.parametrize("mode", ["cancel", "setup_needed", "checkid_setup", ""])
+def test_only_a_positive_assertion_counts(steam, mode):
+    assert verify(callback_params(**{"openid.mode": mode})) is None
+    assert steam["calls"] == []
+
+
+@pytest.mark.parametrize(
+    "claimed_id",
+    ["", "https://evil.example/openid/id/76561198000000000", "https://steamcommunity.com/openid/id/abc", "https://steamcommunity.com/openid/id/123/extra"],
+)
+def test_the_claimed_id_must_be_a_steam_profile(steam, claimed_id):
+    assert verify(callback_params(**{"openid.claimed_id": claimed_id})) is None
+
+
+def test_steam_saying_the_assertion_is_not_valid_rejects_it(steam):
+    steam["answer"] = "ns:http://specs.openid.net/auth/2.0\nis_valid:false\n"
+    assert verify(callback_params()) is None
+
+
+# ---- through the real route ------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def client(steam, monkeypatch):
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    app.dependency_overrides[get_db] = lambda: session
+
+    async def no_name(steamid, api_key):
+        return None
+
+    monkeypatch.setattr("app.main.get_persona_name", no_name)  # the display-name lookup would otherwise try the network
+    yield TestClient(app, follow_redirects=False)
+    app.dependency_overrides.clear()
+    session.close()
+
+
+def test_the_callback_route_logs_in_a_genuine_assertion(client):
+    response = client.get(CALLBACK_PATH, params=callback_params())
+
+    assert response.status_code in (302, 307) and response.headers["location"] == "/"
+    assert "session" in response.cookies  # logged in
+
+
+def test_the_callback_route_refuses_a_replayed_assertion(client):
+    response = client.get(CALLBACK_PATH, params=callback_params(**{"openid.return_to": "https://evil.example/cb"}))
+
+    assert response.headers["location"] == "/?error=login_failed"
+    assert "session" not in response.cookies  # no login happened

@@ -12,6 +12,7 @@ Reference: https://steamcommunity.com/dev (Steam Web API overview, links to the 
 """
 
 import re
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -36,11 +37,33 @@ def build_login_redirect_url(app_base_url: str, callback_path: str) -> str:
     return f"{STEAM_OPENID_URL}?{query}"
 
 
-async def verify_login_callback(query_params: dict[str, str]) -> str | None:
+def _same_location(url_a: str, url_b: str) -> bool:
+    """True if two URLs have the same scheme, host and path (case-insensitive host, trailing slash ignored)."""
+    a, b = urlsplit(url_a), urlsplit(url_b)
+    return (a.scheme, a.netloc.lower(), a.path.rstrip("/")) == (b.scheme, b.netloc.lower(), b.path.rstrip("/"))
+
+
+async def verify_login_callback(query_params: dict[str, str], expected_return_to: str) -> str | None:
     """Verify a Steam OpenID callback and return the SteamID64, or None if invalid.
 
     `query_params` should be the raw `openid.*` query params from the callback request, unmodified.
+    `expected_return_to` is the full callback URL this site sent to Steam in build_login_redirect_url().
+
+    Steam's check_authentication only proves the assertion is genuine, NOT that it was issued for this site.
+    Without the return_to checks below, a malicious site could take a genuine assertion from a visitor who signed in there and replay it to our callback,
+    logging in as that visitor (OpenID 2.0 spec: the relying party must verify return_to).
+    So we require that:
+      - the response is a positive assertion (mode id_res),
+      - return_to points at our own callback, and
+      - return_to is among the fields Steam signed - otherwise it could have been altered without invalidating the signature.
     """
+    if query_params.get("openid.mode") != "id_res":
+        return None
+    if not _same_location(query_params.get("openid.return_to", ""), expected_return_to):
+        return None
+    if "return_to" not in query_params.get("openid.signed", "").split(","):
+        return None
+
     claimed_id = query_params.get("openid.claimed_id", "")
     match = _CLAIMED_ID_RE.match(claimed_id)
     if not match:

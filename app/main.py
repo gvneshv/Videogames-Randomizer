@@ -35,7 +35,7 @@ app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 # Available in every template as {{ site_name }}; see Settings.site_name.
-templates.env.globals["site_name"] = settings.site_name # type: ignore[call-arg]
+templates.env.globals["site_name"] = settings.site_name
 
 CALLBACK_PATH = "/auth/steam/callback"
 
@@ -105,7 +105,7 @@ async def login():
 
 @app.get(CALLBACK_PATH)
 async def steam_callback(request: Request, db: Session = Depends(get_db)):
-    steamid = await verify_login_callback(dict(request.query_params))
+    steamid = await verify_login_callback(dict(request.query_params), f"{settings.app_base_url}{CALLBACK_PATH}")
     if steamid is None:
         return RedirectResponse("/?error=login_failed")
 
