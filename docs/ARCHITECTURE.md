@@ -1,0 +1,219 @@
+# Architecture and multi-user behavior
+
+How the app works when many people use it at once, what is stored where, and what to do before launch.
+Numbers marked **(measured)** come from timing the real code in a development sandbox (SQLite in memory,
+no network, one core). They are rough data points, not a capacity guarantee - **load-test the deployed
+setup before launch**. Numbers marked **(estimate)** are reasoning, not measurements. Statements about
+Steam's rate limits and terms are from memory and **must be verified** against Valve's current documentation.
+
+## 1. In one paragraph
+
+There are no accounts in the usual sense. "Logging in" means Steam vouches for a SteamID64 and we put that
+ID in a signed cookie. Every request carries the cookie, the server reads the SteamID from it, and every
+database query is filtered by that SteamID. Nothing about a user lives in server memory between requests, so
+any number of users behave identically and any number of server processes can serve them. The things that
+limit scale are not authentication - they are (a) writing big libraries to the database, (b) Steam's rate
+limits, (c) SQLite's single writer, and (d) heavy jobs such as wallpaper generation.
+
+## 2. How login works
+
+1. The user clicks "Sign in through Steam" -> `GET /auth/steam/login` redirects the browser to Steam's OpenID
+   page with our callback URL (`APP_BASE_URL` + `/auth/steam/callback`) as `return_to`.
+2. The user is (usually) already logged in to Steam in that browser, so Steam just asks them to confirm and
+   redirects back to our callback with a signed assertion in the query string.
+3. Our server calls Steam directly ("check_authentication") to confirm the assertion is genuine, **and checks that
+   the assertion was issued for our own callback** (see the security note below), then reads the SteamID64 from
+   `claimed_id`.
+4. We create the `users` row if it is new and set the session cookie: Starlette's `SessionMiddleware` stores
+   `{"steamid": ...}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`. There is no server-side session store.
+
+What an "account" is: a row in `users` keyed by SteamID64. We never see a Steam password and never store tokens.
+
+**Consequences (pros)**: no passwords, resets, e-mail, 2FA or JWT handling; no session table to scale; any worker can
+serve any user; Steam does the identity work.
+
+**Consequences (cons / things to manage)**:
+
+- **`SESSION_SECRET_KEY` is the master key.** Anyone who has it can forge a cookie for any SteamID. Keep it out of git
+  and logs; rotating it logs everyone out.
+- **Sessions can't be revoked individually.** "Log out" only deletes the cookie in that browser; a copied cookie stays
+  valid until it expires. If this ever matters, add a per-user `session_version` column and put it in the cookie.
+- **Steam being down means nobody can log in** (people already logged in keep working).
+- **Cookie settings for production:** `https_only=True`, an explicit `max_age`, `same_site="lax"` (the Starlette default,
+  I believe). Not yet configured in `app/main.py`.
+- **Authorization rule for every future endpoint:** take the SteamID from the session, never from the request body or
+  URL. The existing endpoints already do this (e.g. `set_included` filters by the session's SteamID, so forged appids
+  can't touch another user's data).
+- **Security fix made while writing this document:** the old callback verification proved the assertion was genuine
+  but not that it was meant for *our* site, so a malicious site could replay a genuine Steam login from one of its
+  visitors to our callback and log in as that visitor. `verify_login_callback` now requires `mode=id_res`, a
+  `return_to` that matches our callback, and `return_to` to be among the fields Steam signed. Tested.
+
+## 3. What a request costs
+
+| Action | What happens | Cost |
+|---|---|---|
+| Open the page | Read cookie -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
+| Tick games + Apply | One `POST /games/inclusion`: a single UPDATE for the whole batch | 7 ms for 500 changes (measured) |
+| Pick a game | Read the user's included games, choose one in Python | cheap |
+| Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**: ~1.9 s first sync and ~0.7 s re-sync of 2,000 games even with no network or disk latency (measured) |
+| 404 page | Render a template | ~1 ms (measured) |
+| (future) wallpaper | Download ~150 covers, render, encode | ~1-3 s CPU and ~255 MB RAM at 4K (measured, excluding download time) |
+
+## 4. What is stored where
+
+| Where | What | Notes |
+|---|---|---|
+| Browser cookie | Signed `{steamid}` | the only credential |
+| Browser localStorage | `theme`, `unlockedThemes` | per browser, never sent to the server |
+| DB, **global** (shared by everyone) | `games`: appid + name (+ future metadata, genres, content flags) | one row per game ever seen, however many users own it |
+| DB, **per user** | `users` (steamid, persona_name, created_at), `user_games` (steamid, appid, included_in_random, completed, added_at), future lists | scoped by SteamID |
+| Disk (future) | one wallpaper JPEG per user | regenerable, so it needs no backup |
+| Nowhere | passwords, e-mail, Steam tokens, cover art copies | |
+
+Sizes **(estimate)**: a `user_games` row is on the order of 100 bytes with its index. 100,000 users x 300 games =
+30 million rows = a few GB, well within PostgreSQL. SQLite could also *hold* that; what it can't do is accept many
+simultaneous writers (next section). Searching or joining by primary key over hundreds of thousands of rows is fast
+in both.
+
+## 5. A thousand people at once
+
+"1,000 concurrent users" is not 1,000 simultaneous requests. If each person does something every ~30 s, that is
+roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page that is about half a core
+**(measured/estimate)**, so ordinary browsing is not the problem. These are:
+
+1. **Library sync (the hot spot).** Row-by-row ORM work: ~2 s of CPU for a 2,000-game user, worse with a networked
+   database. If 100 people press "Fetch my games" in the same minute, that is minutes of queued work and a stalled
+   server. *Fix:* bulk upsert (`INSERT ... ON CONFLICT`), a per-user cooldown (`users.last_synced_at`, e.g. 10 minutes),
+   and a global cap on concurrent syncs.
+2. **SQLite allows one writer at a time.** Concurrent syncs/Applies queue up and eventually fail with "database is
+   locked". *Fix:* PostgreSQL in production (already in the stack; `DATABASE_URL` switches it; Alembic migrations apply).
+   SQLite stays fine for development.
+3. **Thread pool vs connection pool mismatch.** The app runs its synchronous DB calls in a thread pool (AnyIO's default is
+   40 threads) while SQLAlchemy's default pool is 5 + 10 overflow connections. Under load, threads wait for
+   connections (30 s default timeout). Each uvicorn worker has its own pools, so total connections = workers x pool.
+   *Fix:* size the pool deliberately, put PgBouncer in front (check how it interacts with your driver's prepared
+   statements in transaction-pooling mode), and watch `max_connections`.
+4. **Steam's limits.** I believe the Web API key is limited to roughly 100,000 calls per day, and that the Store API
+   (`appdetails`) is rate-limited much harder (commonly reported around 200 requests per 5 minutes per IP) and
+   undocumented. **Verify both.** Consequences: never call the Store API per user request; fetch metadata in a
+   background job, once per game for everyone; handle HTTP 429 with backoff; show the user a friendly cooldown message.
+5. **Heavy jobs** (wallpaper): one at a time per process, queued, rate-limited per user, ideally in a separate worker
+   so a memory spike (255 MB at 4K) can't take the web workers down.
+6. **Page weight.** 577 KB of HTML for a 2,000-game library is mostly repeated markup; enable gzip in Nginx (-> 14 KB).
+   Very large libraries (5-10k games) may eventually want pagination or a virtualized list; revisit if it feels slow.
+7. **Per-process state.** SlowAPI's default in-memory counters and our render semaphore are **per worker**. With N workers
+   a limit of 10/minute is really up to 10 x N. Use Nginx `limit_req` (shared, coarse, per IP) for the front line and
+   SlowAPI with a Redis backend if per-user limits must be exact.
+
+Things that do **not** need changing: authentication (stateless), the Apply endpoint, the pick, the 404 page, the
+static files (serve them from Nginx).
+
+Will it work exactly the same for any user and any number of users? Yes, by design: every request is "cookie ->
+SteamID -> queries filtered by that ID", with no per-user server memory and no admin concept. The caveats are the
+list above, which are about *throughput*, not correctness.
+
+## 6. SQLite vs PostgreSQL
+
+Keep SQLite for local development. Use PostgreSQL (behind PgBouncer) for the hosted app: concurrent writers,
+`INSERT ... ON CONFLICT`, JSONB, real backups and replication. No code changes are needed for the move beyond
+configuration, but run the test suite against Postgres once (CI or a local container) because SQLite is more forgiving
+about types and locking.
+
+## 7. Where cover images live
+
+**Recommendation: don't store cover art at all; hotlink it.** The game card's `<img>` points at Valve's CDN, so the
+browser fetches it directly.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Hotlink the CDN (recommended)** | zero storage and bandwidth for us; always current; the clearest case of *displaying* art | depends on Valve's CDN being up; visitors' IPs reach Valve (mention in the privacy policy); asset URLs have changed before |
+| Files on disk served by Nginx | fast, ours to control | storing copies re-opens the legal question; ~50-100 KB per cover, so 100k games is on the order of 5-10 GB |
+| Image bytes in the DB | one place | bloats the DB, backups and replication; poor fit for PgBouncer; no upside over files |
+
+Details: store in the DB only which image to use per game (the URL returned by `appdetails`, e.g. `header_image`, plus a
+`has_portrait` flag found once by the background job), not the image. Most games have a portrait ("library")
+cover; some don't - fall back to the wide header image for the card. The wallpaper only ever uses portraits and, as
+built, keeps nothing on disk except the finished wallpaper. If load ever demands caching, an Nginx `proxy_cache` in
+front of the CDN does it without touching the database - but that is still storing copies, so decide the legal
+question first.
+
+Wallpapers: one file per user (`MEDIA_DIR/wallpapers/<steamid>.jpg`, the name built only from the numeric SteamID),
+overwritten on regeneration, served to its owner only. Track it with `user_wallpapers(steamid PK, width, height,
+created_at, consented_at)` or columns on `users`. It is derived data: if the volume is lost, users regenerate it.
+
+## 8. Proposed data model
+
+**Global (one row per game, shared by all users)**
+
+- `games` (exists: appid, name) + metadata: `short_description`, `release_date`, `metacritic_score`, `metacritic_url`,
+  `platforms` (windows/mac/linux), `header_url`, `has_portrait`, `metadata_status` (ok / not_found / failed),
+  `metadata_fetched_at` (so failures aren't retried every time).
+- `genres(id, name)` + `game_genres(appid, genre_id)`; the same pattern for Steam "categories" (multiplayer,
+  controller support, ...). Only what you *filter* by gets normalized tables.
+- Rarely-filtered extras (trailers, screenshots, website/social links) can live in one JSON column.
+- If translations are coming (Ukrainian planned), put translatable text in `game_texts(appid, lang, short_description,
+  ...)` from the start instead of columns on `games`; Steam's API can return text in other languages.
+- **Sources to confirm:** Steam's `appdetails` provides genres, categories, short description, Metacritic score/URL
+  and Steam-hosted trailers (I believe), but **not** YouTube links, social links, or Steam's user "tags" - those need other
+  sources (e.g. IGDB for websites/socials, a separate service for tags). YouTube's search API is quota-limited, so look
+  trailers up rarely and cache the result.
+- **Security:** `appdetails` descriptions can be HTML (`detailed_description`, `about_the_game`). Never render them
+  unsanitized; either store only the plain-text short description or sanitize with an allow-list library before saving.
+
+**Per user (always filtered by SteamID)**
+
+- `users` (exists) + `last_synced_at`.
+- `user_games` (exists): `included_in_random`, `completed`.
+- `lists(id, steamid FK, name, created_at)` and `list_games(list_id FK, appid)`, with caps (e.g. 20 lists per user) and
+  `ON DELETE CASCADE`. "Completed" can stay the `completed` flag; "Never played" is a filter on playtime, which means
+  storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
+
+**Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
+per creature:
+
+- `content_flag_types(key PK, label)` - e.g. `spiders`, `snakes`; adding a creature is data, not a migration.
+- `game_content_flags(appid FK, flag_key FK, level, note, source_url, updated_at)` with primary key (appid, flag_key).
+- `level` stores the *meaning*, never a color: `none`, `unavoidable`, `partial` (similar creatures, or only side
+  content/DLC), `optional` (can be turned off, e.g. an arachnophobia mode), `unknown`. The mapping to the badge colors
+  (green / red / yellow / blue-or-white / grey) lives in the template/CSS, so the palette can change per theme.
+- Missing row = unknown. Show "unknown" rather than implying "safe".
+- **Who fills it in:** with no accounts there are no admins, so don't build an admin UI. Keep the data in a reviewed file in
+  the repo (CSV/JSON) and load it with a small command (`python -m app.import_flags flags.csv`) or a data migration.
+  User-submitted corrections would need moderation, i.e. an admin concept - defer that.
+
+## 9. Compliance reality check
+
+Not having passwords removes a lot of obligations, but not all. We store a SteamID, a display name and a list of games
+tied to them, which is probably personal data under GDPR-style laws (**not legal advice**). Practically that means:
+a privacy policy that says exactly what is stored and which third parties see visitors (Valve's CDN, if hotlinking);
+a "delete my data" action (delete the user's rows and wallpaper; foreign keys with `ON DELETE CASCADE` make this one
+statement); a retention rule for inactive users; and a short note that the session and theme cookies/localStorage are
+functional only (no tracking or ads exist today). Revisit if analytics, ads or donations are added.
+
+## 10. Action list
+
+**Before a public launch**
+
+1. Test a real Steam login with the new `return_to` verification (see section 2).
+2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
+3. Session hardening: `https_only=True`, explicit `max_age`; strong secret from the environment; `APP_BASE_URL=https://...`;
+   run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.
+4. Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.
+5. Rate limiting: Nginx `limit_req` per IP plus SlowAPI on refresh, randomize, login and (later) wallpaper.
+6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
+   is down; keep the app's own themed 404 (it knows whether the user is logged in).
+7. CSRF: state-changing POSTs rely on SameSite=Lax cookies; consider an Origin check, and make logout a POST.
+8. Security headers (CSP without inline scripts is already possible; inline `style=` attributes in `index.html` need
+   moving to CSS first), plus `X-Content-Type-Options` and `Referrer-Policy`.
+9. Privacy policy, terms, delete-my-data, footer links.
+10. Health check, structured logs, error alerting, and a **load test** of the deployed setup.
+
+**Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
+with status and backoff; HTML sanitizing; hotlink decision implemented.
+
+**Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
+status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
+
+**Later** - lists UI, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+limits must be exact across workers.
