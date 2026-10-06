@@ -1,0 +1,16 @@
+# Line endings.
+#
+# The repository (index) stores LF; working-tree files are checked out with CRLF because the project is developed on Windows.
+# "text=auto" lets Git detect text files and normalize them on commit, so a CRLF working copy no longer shows up as "every file modified".
+# Binary files are detected automatically, and the explicit rules below are a safety net for the types this project ships (images, fonts, the dev database).
+
+* text=auto eol=crlf
+
+# Shell scripts run inside Linux containers (Docker, cron) and must keep LF even on Windows.
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.woff2 binary
+*.db binary
