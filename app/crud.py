@@ -3,10 +3,14 @@
 Kept separate from app/main.py so they're easy to unit test directly against an in-memory SQLite DB without spinning up the FastAPI app.
 """
 
-from collections.abc import Collection
-from typing import cast
+import datetime
+import math
+from collections.abc import Collection, Iterator, Sequence
+from dataclasses import dataclass
+from typing import TypeVar, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
@@ -35,25 +39,153 @@ def get_persona_name(db: Session, steamid: str) -> str | None:
     return user.persona_name if user else None
 
 
+# Rows per INSERT statement.
+# A multi-row INSERT is far faster than one statement per game, but SQLite before 3.32 allows only 999 bound variables per statement.
+# The widest insert here is UserGame (5 columns), so 150 rows = 750 variables stays under that limit even on old SQLite builds.
+# PostgreSQL has no such limit; there the same size is just a sensible batch.
+_UPSERT_CHUNK = 150
+
+T = TypeVar("T")
+
+
+def _chunks(items: Sequence[T], size: int) -> Iterator[Sequence[T]]:
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+def _dialect_insert(db: Session):
+    """Return the `insert()` constructor of the connected database's dialect.
+
+    `INSERT ... ON CONFLICT` is not part of generic SQL, so SQLAlchemy exposes it per dialect.
+    Both SQLite (dev, tests) and PostgreSQL (prod) speak the same syntax, which is why one code path serves both.
+    """
+    name = db.get_bind().dialect.name
+    if name == "postgresql":
+        return postgresql.insert
+    if name == "sqlite":
+        return sqlite.insert
+    raise NotImplementedError(f"Bulk upsert is only implemented for SQLite and PostgreSQL, not {name!r}")
+
+
+def utcnow() -> datetime.datetime:
+    """Current UTC time as a *naive* datetime.
+
+    The DateTime columns are timezone-naive, and SQLite drops tzinfo on read anyway, so mixing aware and naive values would raise on comparison.
+    Using naive-UTC everywhere for the sync timestamps keeps both databases behaving the same.
+    """
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 def upsert_owned_games(db: Session, steamid: str, owned_games: list[SteamGame]) -> None:
     """Sync a user's fetched Steam library into the DB.
 
     Safe to call repeatedly: existing Game rows and UserGame flags (included_in_random, completed) are left untouched.
     Only games not seen before for this user get a new UserGame row with defaults.
+
+    Implemented as two bulk `INSERT ... ON CONFLICT` statements per chunk instead of a SELECT + INSERT per game:
+    for a 2,000-game library that is ~30 statements instead of ~4,000 round trips,
+    which matters far more over a network to PostgreSQL than it did on a local SQLite file.
+    Everything runs in one transaction, so a failure part-way leaves the library as it was.
     """
-    for owned in owned_games:
-        game = db.get(Game, owned.appid)
-        if game is None:
-            game = Game(appid=owned.appid, name=owned.name)
-            db.add(game)
-        elif game.name != owned.name:
-            # Steam occasionally renames a game (rare, but happens); keep it current.
-            game.name = owned.name
+    # Steam shouldn't repeat an appid,
+    # but a duplicate inside one multi-row INSERT is an error in PostgreSQL ("ON CONFLICT DO UPDATE command cannot affect row a second time"),
+    # so collapse duplicates first.
+    # The last name wins.
+    names = {owned.appid: owned.name for owned in owned_games}
+    if not names:
+        return
 
-        user_game = db.get(UserGame, (steamid, owned.appid))
-        if user_game is None:
-            db.add(UserGame(steamid=steamid, appid=owned.appid))
+    insert = _dialect_insert(db)
+    rows = list(names.items())
 
+    for chunk in _chunks(rows, _UPSERT_CHUNK):
+        stmt = insert(Game).values([{"appid": appid, "name": name} for appid, name in chunk])
+        # Steam occasionally renames a game (rare, but happens); keep it current.
+        # The WHERE skips rewriting identical rows, which is nearly all of them on a re-sync and would otherwise bloat PostgreSQL with dead tuples for nothing.
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["appid"],
+            set_={"name": stmt.excluded.name},
+            where=Game.name != stmt.excluded.name,
+        )
+        db.execute(stmt)
+
+    now = utcnow()
+    for chunk in _chunks(rows, _UPSERT_CHUNK):
+        # Every column is given explicitly,
+        # so the result never depends on how a particular SQLAlchemy/driver version applies Python-side defaults (the model's `default=`) to multi-row VALUES.
+        stmt = insert(UserGame).values(
+            [
+                {"steamid": steamid, "appid": appid, "included_in_random": True, "completed": False, "added_at": now}
+                for appid, _name in chunk
+            ]
+        )
+        # DO NOTHING is what keeps a re-sync from resetting the user's ticks and completed flags.
+        db.execute(stmt.on_conflict_do_nothing(index_elements=["steamid", "appid"]))
+
+    db.commit()
+
+
+@dataclass(frozen=True)
+class SyncClaim:
+    """Result of asking permission to fetch a user's library from Steam (see claim_sync)."""
+
+    granted: bool
+    # Seconds until the next fetch is allowed.
+    # Only meaningful when not granted.
+    retry_after: int = 0
+    # What last_synced_at was before this claim, and what we wrote: lets release_sync_claim undo exactly our own claim.
+    previous: datetime.datetime | None = None
+    stamp: datetime.datetime | None = None
+
+
+def claim_sync(
+    db: Session, steamid: str, cooldown_seconds: int, now: datetime.datetime | None = None
+) -> SyncClaim:
+    """Atomically decide whether this user may fetch their library from Steam now, and if so record it.
+
+    The check and the write are ONE conditional UPDATE ("set last_synced_at = now where it is NULL or old enough"),
+    so two simultaneous requests - a double-click, two tabs, two worker processes - cannot both win: the database lets exactly one UPDATE match.
+    A read-then-write version of this would let both through.
+
+    The timestamp is written *before* Steam is called, so the slot is taken even if the request is slow.
+    If the fetch then fails because Steam is down, call release_sync_claim so the user isn't locked out of retrying by an outage that wasn't their doing.
+    `now` is injectable for tests.
+    """
+    now = now or utcnow()
+    user = get_or_create_user(db, steamid)
+    previous = user.last_synced_at
+
+    threshold = now - datetime.timedelta(seconds=cooldown_seconds)
+    stmt = (
+        update(User)
+        .where(User.steamid == steamid, or_(User.last_synced_at.is_(None), User.last_synced_at <= threshold))
+        .values(last_synced_at=now)
+    )
+    result = cast(CursorResult, db.execute(stmt))
+    db.commit()
+    if result.rowcount == 1:
+        return SyncClaim(granted=True, previous=previous, stamp=now)
+
+    db.refresh(user)  # the Core UPDATE above bypassed the identity map; read what the winning request wrote
+    last = user.last_synced_at
+    remaining = (last + datetime.timedelta(seconds=cooldown_seconds) - now).total_seconds() if last else 1
+    return SyncClaim(granted=False, retry_after=max(1, math.ceil(remaining)))
+
+
+def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
+    """Give back a granted claim after a failed fetch, so the user can retry immediately.
+
+    Compare-and-set on our own timestamp: if some other request claimed in the meantime (last_synced_at no longer equals our `stamp`),
+    this does nothing and leaves their claim alone.
+    """
+    if not claim.granted:
+        return
+    stmt = (
+        update(User)
+        .where(User.steamid == steamid, User.last_synced_at == claim.stamp)
+        .values(last_synced_at=claim.previous)
+    )
+    db.execute(stmt)
     db.commit()
 
 

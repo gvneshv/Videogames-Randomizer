@@ -10,6 +10,9 @@ Slice 4 reworks the page into a panel layout (library list beside the main panel
 adds search and select/deselect all to the checklist, and shows the user's Steam display name instead of the raw SteamID.
 """
 
+import asyncio
+import math
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -26,7 +29,7 @@ from app.config import settings
 from app.db import get_db
 from app.randomizer import pick_random_game
 from app.steam_auth import build_login_redirect_url, verify_login_callback
-from app.steam_client import get_owned_games, get_persona_name
+from app.steam_client import SteamUnavailableError, get_owned_games, get_persona_name
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
@@ -38,6 +41,14 @@ templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["site_name"] = settings.site_name
 
 CALLBACK_PATH = "/auth/steam/callback"
+
+# At most this many library syncs run at once in THIS worker process; see Settings.max_concurrent_syncs.
+# Created at import time, which is fine: since Python 3.10 a Semaphore only binds to an event loop when it actually has to wait.
+_sync_slots = asyncio.Semaphore(settings.max_concurrent_syncs)
+
+# One-line messages shown on the index page, selected by the `?notice=` query parameter that /games/refresh redirects with.
+# A whitelist (never echoing the parameter back) so a crafted link can only ever show one of our own messages.
+NOTICES = {"sync_cooldown", "sync_busy", "steam_unavailable"}
 
 
 class InclusionChanges(BaseModel):
@@ -54,6 +65,17 @@ async def _refresh_persona_name(db: Session, steamid: str) -> None:
     name = await get_persona_name(steamid, settings.steam_api_key)
     if name:
         await run_in_threadpool(crud.set_persona_name, db, steamid, name)
+
+
+def _notice_from_query(request: Request) -> dict:
+    """Template context for the `?notice=` / `?wait=` query parameters (see NOTICES).
+    Unknown values are ignored."""
+    notice = request.query_params.get("notice")
+    try:
+        wait_minutes = min(max(int(request.query_params.get("wait", "1")), 1), 24 * 60)
+    except ValueError:
+        wait_minutes = 1
+    return {"notice": notice if notice in NOTICES else None, "wait_minutes": wait_minutes}
 
 
 async def _index_context(db: Session, steamid: str | None) -> dict:
@@ -80,7 +102,7 @@ async def _index_context(db: Session, steamid: str | None) -> dict:
 async def index(request: Request, db: Session = Depends(get_db)):
     steamid = request.session.get("steamid")
     context = await _index_context(db, steamid)
-    return templates.TemplateResponse(request, "index.html", context)
+    return templates.TemplateResponse(request, "index.html", {**context, **_notice_from_query(request)})
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -105,7 +127,12 @@ async def login():
 
 @app.get(CALLBACK_PATH)
 async def steam_callback(request: Request, db: Session = Depends(get_db)):
-    steamid = await verify_login_callback(dict(request.query_params), f"{settings.app_base_url}{CALLBACK_PATH}")
+    try:
+        steamid = await verify_login_callback(dict(request.query_params), f"{settings.app_base_url}{CALLBACK_PATH}")
+    except SteamUnavailableError:
+        # We could not ask Steam to confirm the login, which is not the same as the login being invalid: say so and offer a retry.
+        # 503 (not 200) so monitoring and any cache in front see this as a failure.
+        return templates.TemplateResponse(request, "steam_unavailable.html", {"steamid": None}, status_code=503)
     if steamid is None:
         return RedirectResponse("/?error=login_failed")
 
@@ -123,12 +150,39 @@ async def logout(request: Request):
 
 @app.post("/games/refresh")
 async def refresh_games(request: Request, db: Session = Depends(get_db)):
+    """Fetch the user's library from Steam and merge it into the DB.
+
+    Guarded three ways, because this is the one expensive endpoint (see docs/ARCHITECTURE.md, section 5):
+    a per-process cap on simultaneous syncs, a per-user cooldown, and Steam failures that don't burn the user's cooldown.
+    Every outcome redirects back to the index page; the reason is carried in `?notice=` and shown there.
+    """
     steamid = request.session.get("steamid")
     if steamid is None:
         return RedirectResponse("/", status_code=303)
 
-    owned_games = await get_owned_games(steamid, settings.steam_api_key)
-    await run_in_threadpool(crud.upsert_owned_games, db, steamid, owned_games)
+    # Refuse instead of queueing: a queued request holds a connection and a user's attention for no benefit.
+    # No await sits between locked() and the `async with` below, so no other request can take the last slot in between.
+    if _sync_slots.locked():
+        return RedirectResponse("/?notice=sync_busy", status_code=303)
+
+    async with _sync_slots:
+        claim = await run_in_threadpool(crud.claim_sync, db, steamid, settings.sync_cooldown_seconds)
+        if not claim.granted:
+            wait_minutes = math.ceil(claim.retry_after / 60)
+            return RedirectResponse(f"/?notice=sync_cooldown&wait={wait_minutes}", status_code=303)
+
+        try:
+            owned_games = await get_owned_games(steamid, settings.steam_api_key)
+            await run_in_threadpool(crud.upsert_owned_games, db, steamid, owned_games)
+        except SteamUnavailableError:
+            await run_in_threadpool(crud.release_sync_claim, db, steamid, claim)
+            return RedirectResponse("/?notice=steam_unavailable", status_code=303)
+        except Exception:
+            # Our bug or a bad API key, not the user's doing: don't make them wait out the cooldown for it either.
+            await run_in_threadpool(crud.release_sync_claim, db, steamid, claim)
+            raise
+
+    # Outside the slot: it is one cheap best-effort call and shouldn't hold a sync slot while it waits on Steam.
     await _refresh_persona_name(db, steamid)
     return RedirectResponse("/", status_code=303)
 

@@ -147,3 +147,147 @@ def test_persona_name_roundtrip_and_update(db):
     crud.set_persona_name(db, "steam1", "Alex Renamed")  # people rename themselves; the latest value wins
 
     assert crud.get_persona_name(db, "steam1") == "Alex Renamed"
+
+
+# ---- bulk upsert ------------------------------------------------------------------------------------------------------------------
+
+
+def test_upsert_handles_more_games_than_one_insert_chunk(db):
+    """Libraries bigger than crud._UPSERT_CHUNK are split across several INSERTs; none may be lost at a chunk boundary."""
+    count = crud._UPSERT_CHUNK * 3 + 7
+    crud.get_or_create_user(db, "steam1")
+
+    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=i, name=f"Game {i}") for i in range(1, count + 1)])
+
+    assert len(crud.get_user_games(db, "steam1")) == count
+
+
+def test_upsert_twice_creates_no_duplicates(db):
+    crud.get_or_create_user(db, "steam1")
+    games = [SteamGame(appid=i, name=f"Game {i}") for i in range(1, 400)]
+
+    crud.upsert_owned_games(db, "steam1", games)
+    crud.upsert_owned_games(db, "steam1", games)
+
+    assert len(crud.get_user_games(db, "steam1")) == 399
+
+
+def test_upsert_follows_a_steam_rename_but_keeps_flags(db):
+    from app.models import Game, UserGame
+
+    crud.get_or_create_user(db, "steam1")
+    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="Old Name")])
+    crud.set_included(db, "steam1", [10], included=False)
+
+    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="New Name")])
+
+    db.expire_all()
+    assert db.get(Game, 10).name == "New Name"
+    assert db.get(UserGame, ("steam1", 10)).included_in_random is False
+
+
+def test_upsert_tolerates_a_repeated_appid_in_one_batch(db):
+    """PostgreSQL rejects the same key twice in one ON CONFLICT insert, so duplicates are collapsed (last wins)."""
+    crud.get_or_create_user(db, "steam1")
+
+    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="First"), SteamGame(appid=10, name="Second")])
+
+    assert [g.name for g in crud.get_user_games(db, "steam1")] == ["Second"]
+
+
+def test_upsert_of_an_empty_library_is_a_noop(db):
+    crud.get_or_create_user(db, "steam1")
+    crud.upsert_owned_games(db, "steam1", [])
+    assert crud.get_user_games(db, "steam1") == []
+
+
+def test_two_users_can_own_the_same_game(db):
+    for steamid in ("steam1", "steam2"):
+        crud.get_or_create_user(db, steamid)
+        crud.upsert_owned_games(db, steamid, [SteamGame(appid=10, name="Half-Life")])
+
+    assert len(crud.get_user_games(db, "steam1")) == 1
+    assert len(crud.get_user_games(db, "steam2")) == 1
+
+
+# ---- sync cooldown ----------------------------------------------------------------------------------------------------------------
+
+from datetime import datetime, timedelta  # noqa: E402  (grouped with the tests that use them)
+
+T0 = datetime(2026, 10, 6, 12, 0, 0)
+
+
+def test_first_sync_is_granted(db):
+    claim = crud.claim_sync(db, "steam1", 600, now=T0)
+
+    assert claim.granted and claim.previous is None
+
+
+def test_second_sync_inside_the_cooldown_is_refused_with_the_time_left(db):
+    crud.claim_sync(db, "steam1", 600, now=T0)
+
+    claim = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=100))
+
+    assert not claim.granted
+    assert claim.retry_after == 500
+
+
+def test_sync_is_granted_again_once_the_cooldown_has_passed(db):
+    crud.claim_sync(db, "steam1", 600, now=T0)
+
+    assert crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=599)).granted is False
+    assert crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=600)).granted is True
+
+
+def test_the_cooldown_is_per_user(db):
+    crud.claim_sync(db, "steam1", 600, now=T0)
+
+    assert crud.claim_sync(db, "steam2", 600, now=T0).granted
+
+
+def test_releasing_a_claim_lets_the_user_retry_at_once(db):
+    claim = crud.claim_sync(db, "steam1", 600, now=T0)
+
+    crud.release_sync_claim(db, "steam1", claim)
+
+    assert crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=1)).granted
+
+
+def test_releasing_restores_the_previous_timestamp_not_just_null(db):
+    """After a failed fetch the user is back exactly where they were, so an earlier successful fetch is still on record."""
+    from app.models import User
+
+    crud.claim_sync(db, "steam1", 600, now=T0)
+    claim = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=700))
+    assert db.get(User, "steam1").last_synced_at == T0 + timedelta(seconds=700)
+
+    crud.release_sync_claim(db, "steam1", claim)
+
+    db.expire_all()
+    assert db.get(User, "steam1").last_synced_at == T0
+
+
+def test_releasing_never_undoes_someone_elses_newer_claim(db):
+    """Compare-and-set: a stale release (e.g. a slow failed request) must not reopen a cooldown another request has since taken."""
+    from app.models import User
+
+    stale = crud.claim_sync(db, "steam1", 600, now=T0)
+    newer = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=700))
+    assert newer.granted
+
+    crud.release_sync_claim(db, "steam1", stale)
+
+    db.expire_all()
+    assert db.get(User, "steam1").last_synced_at == T0 + timedelta(seconds=700)
+
+
+def test_releasing_a_refused_claim_does_nothing(db):
+    from app.models import User
+
+    crud.claim_sync(db, "steam1", 600, now=T0)
+    refused = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=5))
+
+    crud.release_sync_claim(db, "steam1", refused)
+
+    db.expire_all()
+    assert db.get(User, "steam1").last_synced_at == T0

@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError, is_steam_outage
+
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 
 # openid.claimed_id looks like: https://steamcommunity.com/openid/id/76561198000000000
@@ -52,6 +54,10 @@ async def verify_login_callback(query_params: dict[str, str], expected_return_to
     Steam's check_authentication only proves the assertion is genuine, NOT that it was issued for this site.
     Without the return_to checks below, a malicious site could take a genuine assertion from a visitor who signed in there and replay it to our callback,
     logging in as that visitor (OpenID 2.0 spec: the relying party must verify return_to).
+    Raises SteamUnavailableError if Steam can't be reached to confirm the assertion (timeout, network, 429, 5xx).
+    That is different from returning None: None means "this login is not valid", the exception means "we couldn't tell",
+    and the user should be told to try again rather than that their login failed.
+
     So we require that:
       - the response is a positive assertion (mode id_res),
       - return_to points at our own callback, and
@@ -73,8 +79,14 @@ async def verify_login_callback(query_params: dict[str, str], expected_return_to
     verify_params = dict(query_params)
     verify_params["openid.mode"] = "check_authentication"
 
-    async with httpx.AsyncClient() as client:
-        response = await client.post(STEAM_OPENID_URL, data=verify_params)
+    try:
+        async with httpx.AsyncClient(timeout=STEAM_TIMEOUT) as client:
+            response = await client.post(STEAM_OPENID_URL, data=verify_params)
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        if is_steam_outage(exc):
+            raise SteamUnavailableError(str(exc) or type(exc).__name__) from exc
+        return None  # any other 4xx: Steam rejected the request, so the login is not valid
 
     if "is_valid:true" not in response.text:
         return None

@@ -26,6 +26,9 @@ class User(Base):
     # Display only: never used as an identifier, because people can change it at any time.
     # NULL until first fetched (set at login and on every library refresh).
     persona_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # When this user's library fetch last started (naive UTC, see crud.claim_sync); NULL = never fetched.
+    # It is both the cooldown timestamp and the guard against double-clicks: it is set *before* calling Steam.
+    last_synced_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
 

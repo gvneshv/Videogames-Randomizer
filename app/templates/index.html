@@ -66,6 +66,15 @@
             </p>
         {% endif %}
 
+        {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. Cooldown and busy are not errors, so they use the quiet style. #}
+        {% if notice == "sync_cooldown" %}
+            <p class="hint">You fetched your library a moment ago. You can fetch it again in about {{ wait_minutes }} min.</p>
+        {% elif notice == "sync_busy" %}
+            <p class="hint">We're busy right now. Please try fetching your library again in a minute.</p>
+        {% elif notice == "steam_unavailable" %}
+            <p class="error">Steam isn't answering right now, so your library wasn't updated. Nothing was lost; try again in a few minutes.</p>
+        {% endif %}
+
         <form action="/games/refresh" method="post" style="display:inline">
             <button class="btn" type="submit">Fetch my games</button>
         </form>

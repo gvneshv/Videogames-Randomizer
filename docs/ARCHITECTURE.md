@@ -56,7 +56,7 @@ serve any user; Steam does the identity work.
 | Open the page | Read cookie -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
 | Tick games + Apply | One `POST /games/inclusion`: a single UPDATE for the whole batch | 7 ms for 500 changes (measured) |
 | Pick a game | Read the user's included games, choose one in Python | cheap |
-| Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**: ~1.9 s first sync and ~0.7 s re-sync of 2,000 games even with no network or disk latency (measured) |
+| Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core; PostgreSQL not yet measured) |
 | 404 page | Render a template | ~1 ms (measured) |
 | (future) wallpaper | Download ~150 covers, render, encode | ~1-3 s CPU and ~255 MB RAM at 4K (measured, excluding download time) |
 
@@ -86,6 +86,20 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
    database. If 100 people press "Fetch my games" in the same minute, that is minutes of queued work and a stalled
    server. *Fix:* bulk upsert (`INSERT ... ON CONFLICT`), a per-user cooldown (`users.last_synced_at`, e.g. 10 minutes),
    and a global cap on concurrent syncs.
+   **Implemented** (`crud.upsert_owned_games`, `crud.claim_sync`, `main._sync_slots`):
+   - *Bulk upsert:* two multi-row `INSERT ... ON CONFLICT` statements per 150 games, in one transaction. Existing rows and the
+     user's flags are never rewritten (`DO NOTHING` / a `WHERE name differs` guard).
+   - *Cooldown:* `claim_sync` is a single conditional `UPDATE ... WHERE last_synced_at IS NULL OR <= now - cooldown`, so the
+     database decides the winner of simultaneous requests (verified with 8 threads: exactly one granted). The timestamp is
+     written *before* Steam is called. If Steam then fails, `release_sync_claim` puts the old value back (compare-and-set on
+     our own timestamp), so an outage never locks users out of retrying. `SYNC_COOLDOWN_SECONDS` (default 600).
+   - *Concurrency cap:* an `asyncio.Semaphore` of `MAX_CONCURRENT_SYNCS` (default 4) **per worker process**. When full, the user
+     is told to retry instead of queueing. The cap is checked before the cooldown is claimed, so a "busy" answer costs nothing.
+   - *Steam failures:* every Steam call has a 10 s timeout. Timeouts, network errors, 429 and 5xx raise `SteamUnavailableError`;
+     a 403 (bad API key) deliberately does not, so a config bug cannot masquerade as an outage. No automatic retry or backoff
+     in the request path: a user is waiting, so we say "try again" instead. Backoff belongs to the metadata job (slice C).
+   - *At login,* an unreachable Steam renders a themed 503 page ("Steam isn't answering") with a retry button, instead of the
+     generic login failure. Nginx must not replace this response with its own error page (`proxy_intercept_errors off`).
 2. **SQLite allows one writer at a time.** Concurrent syncs/Applies queue up and eventually fail with "database is
    locked". *Fix:* PostgreSQL in production (already in the stack; `DATABASE_URL` switches it; Alembic migrations apply).
    SQLite stays fine for development.
@@ -199,7 +213,7 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
 3. Session hardening: `https_only=True`, explicit `max_age`; strong secret from the environment; `APP_BASE_URL=https://...`;
    run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.
-4. Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.
+4. ~~Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.~~ Done (section 5, item 1).
 5. Rate limiting: Nginx `limit_req` per IP plus SlowAPI on refresh, randomize, login and (later) wallpaper.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).

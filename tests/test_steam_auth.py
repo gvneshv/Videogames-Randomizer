@@ -14,6 +14,7 @@ from app import steam_auth
 from app.config import settings
 from app.db import Base, get_db
 from app.main import CALLBACK_PATH, app
+from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError
 
 OUR_CALLBACK = f"{settings.app_base_url}{CALLBACK_PATH}"
 STEAMID = "76561198000000000"
@@ -137,3 +138,59 @@ def test_the_callback_route_refuses_a_replayed_assertion(client):
 
     assert response.headers["location"] == "/?error=login_failed"
     assert "session" not in response.cookies  # no login happened
+
+
+# ---- Steam unreachable -------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("failure", ["timeout", "refused", "http_503", "http_429"])
+def test_not_being_able_to_ask_steam_is_an_outage_not_an_invalid_login(monkeypatch, failure):
+    async def fake_post(self, url, **kwargs):
+        if failure == "timeout":
+            raise httpx.ReadTimeout("slow")
+        if failure == "refused":
+            raise httpx.ConnectError("refused")
+        return httpx.Response(int(failure.split("_")[1]), text="", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    with pytest.raises(SteamUnavailableError):
+        verify(callback_params())
+
+
+def test_a_4xx_from_steam_means_the_login_is_invalid(monkeypatch):
+    async def fake_post(self, url, **kwargs):
+        return httpx.Response(400, text="bad request", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    assert verify(callback_params()) is None
+
+
+def test_the_verification_call_has_a_timeout(monkeypatch, steam):
+    seen = []
+    real_init = httpx.AsyncClient.__init__
+
+    def spy(self, *args, **kwargs):
+        seen.append(kwargs.get("timeout"))
+        real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", spy)
+
+    verify(callback_params())
+
+    assert seen == [STEAM_TIMEOUT]
+
+
+def test_the_callback_route_shows_the_steam_unavailable_page_instead_of_a_login_error(client, monkeypatch):
+    async def fake_post(self, url, **kwargs):
+        raise httpx.ConnectTimeout("Steam is down")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    response = client.get(CALLBACK_PATH, params=callback_params())
+
+    assert response.status_code == 503
+    assert "Steam isn't answering" in response.text
+    assert 'href="/auth/steam/login"' in response.text  # a way to retry
+    assert "session" not in response.cookies  # nobody got logged in

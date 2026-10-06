@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">503</span></p>
+    <h1>Steam isn't answering</h1>
+    {# Shown only when our server could not reach Steam to confirm a login (see steam_callback in main.py). #}
+    <p>We couldn't reach Steam to confirm your login. This is usually temporary and not caused by anything on your side.</p>
+    <p>Give it a few minutes and try again. If you were already logged in, your library still works.</p>
+    <a class="btn btn-primary" href="/auth/steam/login">Try again</a>
+    <a class="btn" href="/">Back to the main page</a>
+{% endblock %}
