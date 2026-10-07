@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError, is_steam_outage
+from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError, describe_failure, is_steam_outage
 
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 
@@ -85,7 +85,7 @@ async def verify_login_callback(query_params: dict[str, str], expected_return_to
             response.raise_for_status()
     except httpx.HTTPError as exc:
         if is_steam_outage(exc):
-            raise SteamUnavailableError(str(exc) or type(exc).__name__) from exc
+            raise SteamUnavailableError(describe_failure(exc)) from None
         return None  # any other 4xx: Steam rejected the request, so the login is not valid
 
     if "is_valid:true" not in response.text:

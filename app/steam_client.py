@@ -23,9 +23,32 @@ class SteamUnavailableError(Exception):
 
     This is "try again later", not "the user did something wrong", so callers show a friendly retry message instead of an error page,
     and must not count the attempt against the user (see crud.release_sync_claim).
-    Other failures (e.g. 403 from a bad API key) are deliberately NOT mapped to this:
-    they are our bug or config problem and should surface loudly rather than look like a Steam outage.
+    Other failures (e.g. 401/403 from a bad API key) are deliberately NOT mapped to this:
+    they are our bug or config problem and should surface loudly (as SteamRequestError) rather than look like a Steam outage.
     """
+
+
+class SteamRequestError(Exception):
+    """Steam rejected our request: a wrong or revoked API key (401/403), a malformed request, ...
+
+    This is a bug or misconfiguration on OUR side, so it is not retried and not shown as "Steam is down".
+    It carries only the HTTP status on purpose: httpx's own error text contains the full request URL,
+    and Steam's Web API takes the API key as a query parameter, so letting the original exception propagate would write the key into tracebacks and logs.
+    """
+
+    def __init__(self, status_code: int):
+        super().__init__(f"Steam rejected the request (HTTP {status_code}); check STEAM_API_KEY")
+        self.status_code = status_code
+
+
+def describe_failure(exc: httpx.HTTPError) -> str:
+    """A short, secret-free description of a failed Steam call, safe to put in exception messages and logs.
+
+    Never use str(exc) for these errors: for HTTP status errors it embeds the request URL, API key included.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    return type(exc).__name__
 
 
 def is_steam_outage(exc: httpx.HTTPError) -> bool:
@@ -46,7 +69,9 @@ async def get_owned_games(steamid: str, api_key: str) -> list[Game]:
     """Fetch the list of games a Steam account owns.
 
     Returns an empty list if the profile's game details aren't public, or if the account owns no games.
-    Raises SteamUnavailableError if Steam times out, is unreachable, rate-limits us (429) or fails (5xx).
+    Raises SteamUnavailableError if Steam times out, is unreachable, rate-limits us (429) or fails (5xx),
+    and SteamRequestError for any other HTTP error status (typically a bad API key).
+    Both are raised `from None`: the original httpx exception carries the API key in its URL (see SteamRequestError).
     """
     params = {
         "key": api_key,
@@ -63,10 +88,12 @@ async def get_owned_games(steamid: str, api_key: str) -> list[Game]:
         games_raw = response.json().get("response", {}).get("games", [])
     except httpx.HTTPError as exc:
         if is_steam_outage(exc):
-            raise SteamUnavailableError(str(exc) or type(exc).__name__) from exc
+            raise SteamUnavailableError(describe_failure(exc)) from None
+        if isinstance(exc, httpx.HTTPStatusError):
+            raise SteamRequestError(exc.response.status_code) from None
         raise
-    except ValueError as exc:  # a 200 whose body isn't JSON is unusable either way, so it counts as an outage too
-        raise SteamUnavailableError("Steam returned a non-JSON response") from exc
+    except ValueError:  # a 200 whose body isn't JSON is unusable either way, so it counts as an outage too
+        raise SteamUnavailableError("Steam returned a non-JSON response") from None
 
     return [Game(appid=g["appid"], name=g["name"]) for g in games_raw]
 

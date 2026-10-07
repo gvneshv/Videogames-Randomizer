@@ -2,6 +2,8 @@
 The network is replaced by a stub, so these never touch Steam."""
 
 import asyncio
+import logging
+import traceback
 
 import httpx
 import pytest
@@ -47,8 +49,11 @@ def test_persona_name_is_none_on_any_failure(monkeypatch, kwargs):
 # ---- get_owned_games ---------------------------------------------------------------------------------------------------------------
 
 
-def owned():
-    return asyncio.run(steam_client.get_owned_games("76561198000000000", "key"))
+SECRET = "TOP-SECRET-API-KEY-123"
+
+
+def owned(api_key="key"):
+    return asyncio.run(steam_client.get_owned_games("76561198000000000", api_key))
 
 
 def test_owned_games_are_parsed(monkeypatch):
@@ -91,12 +96,56 @@ def test_a_200_with_a_body_that_is_not_json_counts_as_unavailable(monkeypatch):
         owned()
 
 
-def test_a_rejected_api_key_is_not_disguised_as_a_steam_outage(monkeypatch):
-    """403 means our key/config is wrong.
+@pytest.mark.parametrize("status", [401, 403, 400])
+def test_a_rejected_request_is_not_disguised_as_a_steam_outage(monkeypatch, status):
+    """401/403 mean our API key/config is wrong.
     That must stay a loud error, or it would look like 'Steam is down' forever."""
-    stub_steam(monkeypatch, status=403, payload={})
-    with pytest.raises(httpx.HTTPStatusError):
+    stub_steam(monkeypatch, status=status, payload={})
+
+    with pytest.raises(steam_client.SteamRequestError) as info:
         owned()
+
+    assert info.value.status_code == status
+    assert not isinstance(info.value, steam_client.SteamUnavailableError)
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 500, 503])
+def test_the_api_key_never_appears_in_errors_or_their_tracebacks(monkeypatch, status):
+    """httpx's own message embeds the full URL, and Steam wants the key in the query string.
+    Both our errors must be key-free."""
+    stub_steam(monkeypatch, status=status, payload={})
+
+    with pytest.raises((steam_client.SteamRequestError, steam_client.SteamUnavailableError)) as info:
+        owned(api_key=SECRET)
+
+    full_report = "".join(traceback.format_exception(info.value))  # includes any chained original exception
+    assert SECRET not in full_report
+    assert info.value.__cause__ is None
+
+
+def test_a_transport_failure_message_has_no_key_either(monkeypatch):
+    stub_steam(monkeypatch, error=httpx.ConnectTimeout("timed out"))
+
+    with pytest.raises(steam_client.SteamUnavailableError) as info:
+        owned(api_key=SECRET)
+
+    assert SECRET not in "".join(traceback.format_exception(info.value))
+
+
+def test_the_app_keeps_httpx_from_logging_request_urls(caplog):
+    """httpx logs 'GET <url>' at INFO, key included.
+    Importing the app must silence that, whatever the logging setup."""
+    import app.main  # noqa: F401  (the import is what configures the logger)
+
+    async def call():
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+        async with httpx.AsyncClient(transport=transport) as client:
+            await client.get("https://api.steampowered.com/x", params={"key": SECRET})
+
+    with caplog.at_level(logging.INFO):  # as a deployment with INFO logging would run
+        asyncio.run(call())
+
+    assert SECRET not in caplog.text
 
 
 def test_every_steam_call_has_a_timeout(monkeypatch):

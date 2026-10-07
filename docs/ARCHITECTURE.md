@@ -96,7 +96,9 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
    - *Concurrency cap:* an `asyncio.Semaphore` of `MAX_CONCURRENT_SYNCS` (default 4) **per worker process**. When full, the user
      is told to retry instead of queueing. The cap is checked before the cooldown is claimed, so a "busy" answer costs nothing.
    - *Steam failures:* every Steam call has a 10 s timeout. Timeouts, network errors, 429 and 5xx raise `SteamUnavailableError`;
-     a 403 (bad API key) deliberately does not, so a config bug cannot masquerade as an outage. No automatic retry or backoff
+     a 401/403 (bad API key) deliberately does not: it raises `SteamRequestError`, so a config bug cannot masquerade as an outage.
+     Both errors are raised `from None` and built from the status code only, because httpx's message contains the request URL and
+     therefore the API key; `main.py` also pins the `httpx` logger to WARNING for the same reason (it logs URLs at INFO). No automatic retry or backoff
      in the request path: a user is waiting, so we say "try again" instead. Backoff belongs to the metadata job (slice C).
    - *At login,* an unreachable Steam renders a themed 503 page ("Steam isn't answering") with a retry button, instead of the
      generic login failure. Nginx must not replace this response with its own error page (`proxy_intercept_errors off`).

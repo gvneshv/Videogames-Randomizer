@@ -11,6 +11,7 @@ adds search and select/deselect all to the checklist, and shows the user's Steam
 """
 
 import asyncio
+import logging
 import math
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -41,6 +42,11 @@ templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["site_name"] = settings.site_name
 
 CALLBACK_PATH = "/auth/steam/callback"
+
+# httpx logs every request URL at INFO level, and Steam's Web API carries our API key in the URL's query string,
+# so any deployment that turns INFO logging on (a common default) would write the key to its logs on every sync.
+# WARNING still reports real problems.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # At most this many library syncs run at once in THIS worker process; see Settings.max_concurrent_syncs.
 # Created at import time, which is fine: since Python 3.10 a Semaphore only binds to an event loop when it actually has to wait.
