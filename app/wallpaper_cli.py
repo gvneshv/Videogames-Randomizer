@@ -18,8 +18,8 @@ import sys
 import time
 from pathlib import Path
 
-from app import crud
-from app.db import SessionLocal
+from app.db import crud
+from app.db.session import SessionLocal
 from app.wallpaper_job import NoCoversError, build_wallpaper
 
 

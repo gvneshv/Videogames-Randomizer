@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
-from app.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame
 from app.steam_client import Game as SteamGame
 
 

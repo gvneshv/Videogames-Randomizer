@@ -25,9 +25,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import crud
+from app.db import crud
 from app.config import settings
-from app.db import get_db
+from app.db.session import get_db
 from app.randomizer import pick_random_game
 from app.steam_auth import build_login_redirect_url, verify_login_callback
 from app.steam_client import SteamUnavailableError, get_owned_games, get_persona_name

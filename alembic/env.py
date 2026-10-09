@@ -15,8 +15,8 @@ if config.config_file_name is not None:
 
 # Import our models so Base.metadata knows about all tables,
 # and pull the DB URL from the app's own settings so migrations always target the same database the running app uses (no separate URL to keep in sync).
-from app.db import Base  # noqa: E402
-from app import models  # noqa: E402, F401  (import registers models on Base.metadata)
+from app.db.session import Base  # noqa: E402
+from app.db import models  # noqa: E402, F401  (import registers models on Base.metadata)
 from app.config import settings  # noqa: E402
 
 target_metadata = Base.metadata

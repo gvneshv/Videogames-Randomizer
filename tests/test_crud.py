@@ -3,8 +3,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import crud
-from app.db import Base
+from app.db import crud
+from app.db.session import Base
 from app.steam_client import Game as SteamGame
 
 
@@ -46,7 +46,7 @@ def test_upsert_owned_games_does_not_reset_existing_flags(db):
     crud.get_or_create_user(db, "steam1")
     crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="Half-Life")])
 
-    from app.models import UserGame
+    from app.db.models import UserGame
 
     user_game = db.get(UserGame, ("steam1", 10))
     user_game.included_in_random = False
@@ -69,7 +69,7 @@ def test_upsert_owned_games_does_not_reset_existing_flags(db):
 
 
 def test_get_user_games_included_only_filters_excluded(db):
-    from app.models import UserGame
+    from app.db.models import UserGame
 
     crud.get_or_create_user(db, "steam1")
     crud.upsert_owned_games(
@@ -86,7 +86,7 @@ def test_get_user_games_included_only_filters_excluded(db):
 
 
 def test_get_user_library_returns_flags_sorted_case_insensitively(db):
-    from app.models import UserGame
+    from app.db.models import UserGame
 
     crud.get_or_create_user(db, "steam1")
     crud.upsert_owned_games(
@@ -107,7 +107,7 @@ def test_get_user_library_returns_flags_sorted_case_insensitively(db):
 
 
 def test_set_included_updates_only_the_given_users_rows(db):
-    from app.models import UserGame
+    from app.db.models import UserGame
 
     for steamid in ("steam1", "steam2"):
         crud.get_or_create_user(db, steamid)
@@ -173,7 +173,7 @@ def test_upsert_twice_creates_no_duplicates(db):
 
 
 def test_upsert_follows_a_steam_rename_but_keeps_flags(db):
-    from app.models import Game, UserGame
+    from app.db.models import Game, UserGame
 
     crud.get_or_create_user(db, "steam1")
     crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="Old Name")])
@@ -255,7 +255,7 @@ def test_releasing_a_claim_lets_the_user_retry_at_once(db):
 
 def test_releasing_restores_the_previous_timestamp_not_just_null(db):
     """After a failed fetch the user is back exactly where they were, so an earlier successful fetch is still on record."""
-    from app.models import User
+    from app.db.models import User
 
     crud.claim_sync(db, "steam1", 600, now=T0)
     claim = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=700))
@@ -269,7 +269,7 @@ def test_releasing_restores_the_previous_timestamp_not_just_null(db):
 
 def test_releasing_never_undoes_someone_elses_newer_claim(db):
     """Compare-and-set: a stale release (e.g. a slow failed request) must not reopen a cooldown another request has since taken."""
-    from app.models import User
+    from app.db.models import User
 
     stale = crud.claim_sync(db, "steam1", 600, now=T0)
     newer = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=700))
@@ -282,7 +282,7 @@ def test_releasing_never_undoes_someone_elses_newer_claim(db):
 
 
 def test_releasing_a_refused_claim_does_nothing(db):
-    from app.models import User
+    from app.db.models import User
 
     crud.claim_sync(db, "steam1", 600, now=T0)
     refused = crud.claim_sync(db, "steam1", 600, now=T0 + timedelta(seconds=5))

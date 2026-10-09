@@ -79,7 +79,7 @@ When the app sits behind Nginx, `/static/` can be served directly by Nginx from 
 
 ## Database migrations
 
-Whenever `app/models.py` changes:
+Whenever `app/db/models.py` changes:
 ```
 poetry run alembic revision --autogenerate -m "describe the change"
 poetry run alembic upgrade head

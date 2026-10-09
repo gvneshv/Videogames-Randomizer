@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import steam_auth
 from app.config import settings
-from app.db import Base, get_db
+from app.db.session import Base, get_db
 from app.main import CALLBACK_PATH, app
 from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError
 

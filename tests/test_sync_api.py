@@ -11,10 +11,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import crud, main
-from app.db import Base, get_db
+from app import main
+from app.db import crud
+from app.db.session import Base, get_db
 from app.main import app
-from app.models import User
+from app.db.models import User
 from app.steam_client import Game as SteamGame
 from app.steam_client import SteamUnavailableError
 
