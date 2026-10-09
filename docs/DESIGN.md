@@ -21,7 +21,7 @@ explained clearly. Mitigation is UX, not architecture:
 - Consider a screenshot of what the Steam consent screen looks like, so
   it's not a surprise mid-flow.
 
-**Status:** already implemented as of MVP slice 1 (`app/steam_auth.py`,
+**Status:** already implemented as of MVP slice 1 (`app/steam/auth.py`,
 `app/main.py`). The explainer/landing copy is a frontend-slice task, not
 yet built.
 

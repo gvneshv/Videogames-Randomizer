@@ -15,7 +15,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.db.models import Game, User, UserGame
-from app.steam_client import Game as SteamGame
+from app.steam.client import Game as SteamGame
 
 
 def get_or_create_user(db: Session, steamid: str) -> User:

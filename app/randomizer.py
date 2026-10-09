@@ -9,7 +9,7 @@ import random
 from collections.abc import Sequence
 from typing import TypeVar
 
-# Generic on purpose: callers pass app.models.Game rows (from the DB) while tests and the Steam client use app.steam_client.Game.
+# Generic on purpose: callers pass app.db.models.Game rows (from the DB) while tests and the Steam client use app.steam.client.Game.
 # Two unrelated classes share that name, so annotating a concrete one made type checkers reject the real call in main.py.
 T = TypeVar("T")
 

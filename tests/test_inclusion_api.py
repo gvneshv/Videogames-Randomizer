@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import crud
 from app.db.session import Base, get_db
 from app.main import app
-from app.steam_client import Game as SteamGame
+from app.steam.client import Game as SteamGame
 
 
 @pytest.fixture

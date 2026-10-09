@@ -29,8 +29,8 @@ from app.db import crud
 from app.config import settings
 from app.db.session import get_db
 from app.randomizer import pick_random_game
-from app.steam_auth import build_login_redirect_url, verify_login_callback
-from app.steam_client import SteamUnavailableError, get_owned_games, get_persona_name
+from app.steam.auth import build_login_redirect_url, verify_login_callback
+from app.steam.client import SteamUnavailableError, get_owned_games, get_persona_name
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)

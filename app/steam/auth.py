@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError, describe_failure, is_steam_outage
+from app.steam.client import STEAM_TIMEOUT, SteamUnavailableError, describe_failure, is_steam_outage
 
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 

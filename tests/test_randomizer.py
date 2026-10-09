@@ -1,7 +1,7 @@
 import pytest
 
 from app.randomizer import pick_random_game
-from app.steam_client import Game
+from app.steam.client import Game
 
 
 def test_pick_random_game_returns_one_of_the_games():

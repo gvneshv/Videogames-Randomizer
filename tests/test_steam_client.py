@@ -8,7 +8,7 @@ import traceback
 import httpx
 import pytest
 
-from app import steam_client
+from app.steam import client as steam_client
 
 
 def stub_steam(monkeypatch, *, status=200, payload=None, error=None):

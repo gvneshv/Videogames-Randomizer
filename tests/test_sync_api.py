@@ -16,8 +16,8 @@ from app.db import crud
 from app.db.session import Base, get_db
 from app.main import app
 from app.db.models import User
-from app.steam_client import Game as SteamGame
-from app.steam_client import SteamUnavailableError
+from app.steam.client import Game as SteamGame
+from app.steam.client import SteamUnavailableError
 
 BROWSER = {"accept": "text/html,application/xhtml+xml"}
 

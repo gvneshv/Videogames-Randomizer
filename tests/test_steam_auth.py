@@ -10,11 +10,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import steam_auth
+from app.steam import auth as steam_auth
 from app.config import settings
 from app.db.session import Base, get_db
 from app.main import CALLBACK_PATH, app
-from app.steam_client import STEAM_TIMEOUT, SteamUnavailableError
+from app.steam.client import STEAM_TIMEOUT, SteamUnavailableError
 
 OUR_CALLBACK = f"{settings.app_base_url}{CALLBACK_PATH}"
 STEAMID = "76561198000000000"
