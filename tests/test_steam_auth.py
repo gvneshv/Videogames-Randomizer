@@ -13,7 +13,8 @@ from sqlalchemy.pool import StaticPool
 from app.steam import auth as steam_auth
 from app.config import settings
 from app.db.session import Base, get_db
-from app.main import CALLBACK_PATH, app
+from app.main import app
+from app.routers.auth import CALLBACK_PATH
 from app.steam.client import STEAM_TIMEOUT, SteamUnavailableError
 
 OUR_CALLBACK = f"{settings.app_base_url}{CALLBACK_PATH}"
@@ -120,7 +121,7 @@ def client(steam, monkeypatch):
     async def no_name(steamid, api_key):
         return None
 
-    monkeypatch.setattr("app.main.get_persona_name", no_name)  # the display-name lookup would otherwise try the network
+    monkeypatch.setattr("app.routers.common.get_persona_name", no_name)  # the display-name lookup would otherwise try the network
     yield TestClient(app, follow_redirects=False)
     app.dependency_overrides.clear()
     session.close()

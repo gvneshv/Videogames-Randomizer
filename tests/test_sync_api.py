@@ -1,6 +1,6 @@
 """HTTP-level tests for POST /games/refresh: cooldown, concurrency cap and Steam failures.
 
-Steam is replaced by a stub (`app.main.get_owned_games`), so these never touch the network.
+Steam is replaced by a stub (`app.routers.library.get_owned_games`), so these never touch the network.
 """
 
 import asyncio
@@ -11,7 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import main
+from app.routers import library
 from app.db import crud
 from app.db.session import Base, get_db
 from app.main import app
@@ -48,8 +48,8 @@ def steam(monkeypatch):
     async def no_name(steamid, api_key):
         return None
 
-    monkeypatch.setattr("app.main.get_owned_games", fake_owned)
-    monkeypatch.setattr("app.main.get_persona_name", no_name)
+    monkeypatch.setattr("app.routers.library.get_owned_games", fake_owned)
+    monkeypatch.setattr("app.routers.common.get_persona_name", no_name)
     return state
 
 
@@ -134,7 +134,7 @@ def test_an_unexpected_failure_also_gives_the_cooldown_back(db, steam, login_as)
 def test_when_every_sync_slot_is_taken_the_user_is_told_to_retry_without_touching_steam(client, steam, login_as, monkeypatch):
     login_as(client, "steam1")
     full = asyncio.Semaphore(0)  # no free slot
-    monkeypatch.setattr(main, "_sync_slots", full)
+    monkeypatch.setattr(library, "_sync_slots", full)
 
     response = client.post("/games/refresh")
 
@@ -144,7 +144,7 @@ def test_when_every_sync_slot_is_taken_the_user_is_told_to_retry_without_touchin
 
 def test_a_busy_refusal_does_not_start_the_users_cooldown(client, db, steam, login_as, monkeypatch):
     login_as(client, "steam1")
-    monkeypatch.setattr(main, "_sync_slots", asyncio.Semaphore(0))
+    monkeypatch.setattr(library, "_sync_slots", asyncio.Semaphore(0))
 
     client.post("/games/refresh")
 

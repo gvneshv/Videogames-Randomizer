@@ -22,7 +22,7 @@ explained clearly. Mitigation is UX, not architecture:
   it's not a surprise mid-flow.
 
 **Status:** already implemented as of MVP slice 1 (`app/steam/auth.py`,
-`app/main.py`). The explainer/landing copy is a frontend-slice task, not
+`app/routers/auth.py`). The explainer/landing copy is a frontend-slice task, not
 yet built.
 
 ## Database: one shared DB, not one per user

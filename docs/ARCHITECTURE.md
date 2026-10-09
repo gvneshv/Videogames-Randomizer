@@ -86,7 +86,7 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
    database. If 100 people press "Fetch my games" in the same minute, that is minutes of queued work and a stalled
    server. *Fix:* bulk upsert (`INSERT ... ON CONFLICT`), a per-user cooldown (`users.last_synced_at`, e.g. 10 minutes),
    and a global cap on concurrent syncs.
-   **Implemented** (`crud.upsert_owned_games`, `crud.claim_sync`, `main._sync_slots`):
+   **Implemented** (`db/crud.py: upsert_owned_games, claim_sync`, `routers/library.py: _sync_slots`):
    - *Bulk upsert:* two multi-row `INSERT ... ON CONFLICT` statements per 150 games, in one transaction. Existing rows and the
      user's flags are never rewritten (`DO NOTHING` / a `WHERE name differs` guard).
    - *Cooldown:* `claim_sync` is a single conditional `UPDATE ... WHERE last_synced_at IS NULL OR <= now - cooldown`, so the
@@ -233,3 +233,38 @@ status polling; per-user storage; per-user rate limit; separate worker if memory
 
 **Later** - lists UI, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
+
+## 11. Code layout
+
+```
+app/
+  main.py          builds the app: middleware, static files, routers, the themed 404
+  config.py        settings from environment variables, read once at start-up
+  randomizer.py    picks a game; no I/O
+  routers/         HTTP layer only: read the request, call db/ and steam/, render a template or redirect
+    common.py        Jinja environment and the display-name refresh (needed by more than one router)
+    pages.py         index page, random pick
+    auth.py          sign in / out with Steam
+    library.py       fetch the library (cooldown, concurrency cap), save checklist ticks
+  db/              persistence
+    session.py       engine, session factory, Base, get_db
+    models.py        tables
+    crud.py          queries and writes
+  steam/           everything that talks to Steam
+    client.py        owned games, display name, timeouts, the two error types
+    auth.py          OpenID login URL and assertion check
+  wallpaper/       collage background (not yet wired to the site)
+    engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool
+  templates/  static/
+tests/             flat, roughly one file per area
+```
+
+Rules that keep it from turning back into a flat pile:
+
+- **Direction of imports:** `routers` -> `db`, `steam`, `randomizer`; `db` and `steam` never import `routers`; `wallpaper` imports `db` only in its CLI.
+  `main.py` is wiring only; a new feature gets a new router file instead of growing `main.py`.
+- **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name
+  where it is *used* (e.g. `app.routers.library.get_owned_games`), not where it is defined.
+- **When to split further:** `db/crud.py` into a `db/crud/` package by domain (users, library, lists, metadata) once it passes ~400 lines.
+- **Known wrinkle:** `db/crud.py` imports `steam.client.Game` only as a type for the fetched library. If the db layer should not know about
+  Steam, change `upsert_owned_games` to take plain `(appid, name)` pairs. Not done in the restructure on purpose: it was meant to move files, not change behavior.
