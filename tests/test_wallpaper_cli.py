@@ -1,11 +1,11 @@
-"""The developer CLI (app/wallpaper_cli.py): argument handling and the happy path, with the network job stubbed out."""
+"""The developer CLI (app/wallpaper/cli.py): argument handling and the happy path, with the network job stubbed out."""
 
 import argparse
 import sys
 
 import pytest
 
-from app import wallpaper_cli
+from app.wallpaper import cli as wallpaper_cli
 
 
 def test_parse_size():

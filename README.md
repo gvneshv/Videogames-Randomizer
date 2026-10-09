@@ -53,10 +53,10 @@ The name shown in the header, titles and footer is the `SITE_NAME` setting (defa
 
 ## Wallpaper generator (developer tool for now)
 
-`app/wallpaper.py`, `app/covers.py`, `app/wallpaper_job.py` build a collage background from a list of game covers; it is not connected
+`app/wallpaper/engine.py`, `covers.py` and `job.py` build a collage background from a list of game covers; it is not connected
 to the website yet. Needs Pillow (`poetry add pillow`) and network access to Steam's CDN. Try it on your own library:
 
-    poetry run python -m app.wallpaper_cli --steamid <your SteamID> --size 3840x2160 --out wallpaper.jpg
+    poetry run python -m app.wallpaper.cli --steamid <your SteamID> --size 3840x2160 --out wallpaper.jpg
 
 Details, measurements and open decisions are in `docs/DESIGN.md`.
 

@@ -1,7 +1,7 @@
 """Developer tool: build a wallpaper from the command line, to try the generator on a real library before the web feature exists.
 
-    poetry run python -m app.wallpaper_cli --steamid 7656119... --size 3840x2160 --out wallpaper.jpg
-    poetry run python -m app.wallpaper_cli --appids 220,400,620 --size 1920x1080
+    poetry run python -m app.wallpaper.cli --steamid 7656119... --size 3840x2160 --out wallpaper.jpg
+    poetry run python -m app.wallpaper.cli --appids 220,400,620 --size 1920x1080
 
 --steamid reads that user's games from the app's database (so they must have fetched their library in the app first)
 --appids takes an explicit list.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from app.db import crud
 from app.db.session import SessionLocal
-from app.wallpaper_job import NoCoversError, build_wallpaper
+from app.wallpaper.job import NoCoversError, build_wallpaper
 
 
 def _parse_size(text: str) -> tuple[int, int]:

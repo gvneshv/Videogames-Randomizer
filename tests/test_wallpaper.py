@@ -1,4 +1,4 @@
-"""Tests for the wallpaper renderer (app/wallpaper.py).
+"""Tests for the wallpaper renderer (app/wallpaper/engine.py).
 Uses small synthetic covers;
 no network."""
 
@@ -7,7 +7,7 @@ import random
 import pytest
 from PIL import Image, ImageChops, ImageStat
 
-from app import wallpaper
+from app.wallpaper import engine as wallpaper
 
 
 def make_cover(color, size=(200, 300)):

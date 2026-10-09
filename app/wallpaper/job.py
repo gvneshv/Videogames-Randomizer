@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 
-from app import covers, wallpaper
+from app.wallpaper import covers, engine
 
 
 class NoCoversError(Exception):
@@ -29,12 +29,12 @@ async def build_wallpaper(appids: Sequence[int], width: int, height: int, seed: 
     `width`/`height` are untrusted browser values and are clamped.
     Raises NoCoversError if no cover could be fetched.
     """
-    size = wallpaper.clamp_size(width, height)
-    chosen = covers.pick_appids(appids, wallpaper.slots_needed(*size), seed)
+    size = engine.clamp_size(width, height)
+    chosen = covers.pick_appids(appids, engine.slots_needed(*size), seed)
 
     async with _RENDER_SLOT:
-        images = await covers.fetch_covers(chosen, target_height=round(wallpaper.COVER_HEIGHT * (1 + wallpaper.SIZE_VARIATION)))
+        images = await covers.fetch_covers(chosen, target_height=round(engine.COVER_HEIGHT * (1 + engine.SIZE_VARIATION)))
         if not images:
             raise NoCoversError(f"no cover art could be downloaded for {len(chosen)} chosen games")
-        image = await asyncio.to_thread(wallpaper.render_wallpaper, images, *size, seed)
-        return await asyncio.to_thread(wallpaper.encode_jpeg, image)
+        image = await asyncio.to_thread(engine.render_wallpaper, images, *size, seed)
+        return await asyncio.to_thread(engine.encode_jpeg, image)

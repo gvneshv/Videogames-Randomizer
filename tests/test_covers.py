@@ -1,4 +1,4 @@
-"""Tests for cover downloading (app/covers.py) and the end-to-end job.
+"""Tests for cover downloading (app/wallpaper/covers.py) and the end-to-end job.
 The network is replaced by httpx.MockTransport."""
 
 import asyncio
@@ -8,7 +8,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from app import covers, wallpaper_job
+from app.wallpaper import covers, job as wallpaper_job
 
 
 def jpeg_bytes(size=(600, 900), color=(120, 30, 30)):

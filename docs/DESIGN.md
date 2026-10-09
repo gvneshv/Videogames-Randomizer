@@ -219,12 +219,12 @@ A background generated from the user's own game covers, using a fixed look (rows
 collage tilted -50 degrees, corners darkened) with no user-facing options. The two standalone scripts
 (`download_covers.py`, `make_wallpaper.py`) were reworked into the app:
 
-- `app/wallpaper.py` - pure rendering: `clamp_size`, `slots_needed`, `render_wallpaper`, `encode_jpeg`.
-- `app/covers.py` - appid-based cover download (`pick_appids`, `fetch_covers`).
-- `app/wallpaper_job.py` - `build_wallpaper(appids, width, height, seed) -> JPEG bytes`, the one entry point
+- `app/wallpaper/engine.py` - pure rendering: `clamp_size`, `slots_needed`, `render_wallpaper`, `encode_jpeg`.
+- `app/wallpaper/covers.py` - appid-based cover download (`pick_appids`, `fetch_covers`).
+- `app/wallpaper/job.py` - `build_wallpaper(appids, width, height, seed) -> JPEG bytes`, the one entry point
   the web layer will call; one build at a time per process.
-- `app/wallpaper_cli.py` - developer tool to try it on a real library:
-  `poetry run python -m app.wallpaper_cli --steamid <id> --size 3840x2160 --out wallpaper.jpg`.
+- `app/wallpaper/cli.py` - developer tool to try it on a real library:
+  `poetry run python -m app.wallpaper.cli --steamid <id> --size 3840x2160 --out wallpaper.jpg`.
 
 **What changed versus the original scripts, and why**
 
