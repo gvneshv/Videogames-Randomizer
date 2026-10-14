@@ -29,6 +29,11 @@ class User(Base):
     # When this user's library fetch last started (naive UTC, see crud.claim_sync); NULL = never fetched.
     # It is both the cooldown timestamp and the guard against double-clicks: it is set *before* calling Steam.
     last_synced_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    # Login cookies carry the value this had when they were issued, and are rejected once it has moved on.
+    # Raising it (crud.bump_session_version) therefore signs the user out everywhere at once, which a signed cookie alone cannot do.
+    # Only ever increases.
+    # `server_default` fills existing rows when the column is added to a live table.
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
 
