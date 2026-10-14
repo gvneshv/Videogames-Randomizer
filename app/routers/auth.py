@@ -33,7 +33,7 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
         # 503 (not 200) so monitoring and any cache in front see this as a failure.
         return templates.TemplateResponse(request, "steam_unavailable.html", {"steamid": None}, status_code=503)
     if steamid is None:
-        return RedirectResponse("/?error=login_failed")
+        return RedirectResponse("/?notice=login_failed")
 
     await run_in_threadpool(crud.get_or_create_user, db, steamid)
     await refresh_persona_name(db, steamid)

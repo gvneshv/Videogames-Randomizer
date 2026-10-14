@@ -43,6 +43,11 @@
     <h1>{{ site_name }}</h1>
 
     {% if not steamid %}
+        {# Set by the login callback when Steam's answer could not be verified (via ?notice=login_failed). Shown here, not with the other
+           notices below, because the person is not logged in when it happens. #}
+        {% if notice == "login_failed" %}
+            <p class="error">Steam login didn't go through. Please try again.</p>
+        {% endif %}
         <p>Log in with Steam to fetch your library.</p>
         {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this
            image. Put Valve's approved file at app/static/img/sits_01.png. Until it exists, the alt text is shown as the link text. #}

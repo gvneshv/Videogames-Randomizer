@@ -137,7 +137,7 @@ def test_the_callback_route_logs_in_a_genuine_assertion(client):
 def test_the_callback_route_refuses_a_replayed_assertion(client):
     response = client.get(CALLBACK_PATH, params=callback_params(**{"openid.return_to": "https://evil.example/cb"}))
 
-    assert response.headers["location"] == "/?error=login_failed"
+    assert response.headers["location"] == "/?notice=login_failed"
     assert "session" not in response.cookies  # no login happened
 
 
@@ -195,3 +195,11 @@ def test_the_callback_route_shows_the_steam_unavailable_page_instead_of_a_login_
     assert "Steam isn't answering" in response.text
     assert 'href="/auth/steam/login"' in response.text  # a way to retry
     assert "session" not in response.cookies  # nobody got logged in
+
+
+def test_a_failed_login_is_explained_on_the_page_it_lands_on(client):
+    """The callback redirects a failed login to /?notice=login_failed; before, that redirect target showed nothing at all."""
+    landing = client.get("/?notice=login_failed", headers={"accept": "text/html"}).text
+
+    assert "Steam login didn&#39;t go through" in landing or "Steam login didn't go through" in landing
+    assert 'class="steam-signin"' in landing  # and the way to try again is right there
