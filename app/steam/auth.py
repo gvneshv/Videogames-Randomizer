@@ -11,6 +11,7 @@ We don't pull in a third-party OpenID library since most aren't maintained for O
 Reference: https://steamcommunity.com/dev (Steam Web API overview, links to the OpenID 2.0 spec Steam implements).
 """
 
+import datetime
 import re
 from urllib.parse import urlsplit
 
@@ -22,6 +23,19 @@ STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 
 # openid.claimed_id looks like: https://steamcommunity.com/openid/id/76561198000000000
 _CLAIMED_ID_RE = re.compile(r"^https://steamcommunity\.com/openid/id/(\d+)$")
+
+
+# An assertion is accepted for this long after Steam issued it.
+# A person signing in takes seconds;
+# the rest is slack for slow networks and for Steam's clock and ours not agreeing exactly.
+# It exists so a login URL that leaks later (browser history, a log, a screenshot) is useless,
+# instead of relying only on Steam refusing to confirm the same assertion twice, which we cannot test here.
+NONCE_MAX_AGE = datetime.timedelta(minutes=10)
+# How far in the future an assertion may appear to be, i.e. Steam's clock running ahead of ours.
+NONCE_MAX_CLOCK_SKEW = datetime.timedelta(minutes=2)
+# `openid.response_nonce` is a UTC timestamp in this fixed format followed by random characters, e.g. 2026-10-09T06:30:49Zabc...
+_NONCE_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_NONCE_TIME_LENGTH = 20
 
 
 def build_login_redirect_url(app_base_url: str, callback_path: str) -> str:
@@ -45,11 +59,23 @@ def _same_location(url_a: str, url_b: str) -> bool:
     return (a.scheme, a.netloc.lower(), a.path.rstrip("/")) == (b.scheme, b.netloc.lower(), b.path.rstrip("/"))
 
 
-async def verify_login_callback(query_params: dict[str, str], expected_return_to: str) -> str | None:
+def _nonce_is_fresh(nonce: str, now: datetime.datetime) -> bool:
+    """True if the timestamp at the start of an OpenID response nonce is recent enough (see NONCE_MAX_AGE)."""
+    try:
+        issued = datetime.datetime.strptime(nonce[:_NONCE_TIME_LENGTH], _NONCE_TIME_FORMAT).replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return False
+    return -NONCE_MAX_CLOCK_SKEW <= now - issued <= NONCE_MAX_AGE
+
+
+async def verify_login_callback(
+    query_params: dict[str, str], expected_return_to: str, now: datetime.datetime | None = None
+) -> str | None:
     """Verify a Steam OpenID callback and return the SteamID64, or None if invalid.
 
     `query_params` should be the raw `openid.*` query params from the callback request, unmodified.
     `expected_return_to` is the full callback URL this site sent to Steam in build_login_redirect_url().
+    `now` is injectable for tests; it must be timezone-aware (UTC).
 
     Steam's check_authentication only proves the assertion is genuine, NOT that it was issued for this site.
     Without the return_to checks below, a malicious site could take a genuine assertion from a visitor who signed in there and replay it to our callback,
@@ -61,14 +87,21 @@ async def verify_login_callback(query_params: dict[str, str], expected_return_to
     So we require that:
       - the response is a positive assertion (mode id_res),
       - return_to points at our own callback, and
-      - return_to is among the fields Steam signed - otherwise it could have been altered without invalidating the signature.
+      - return_to is among the fields Steam signed - otherwise it could have been altered without invalidating the signature,
+      - response_nonce is signed too and recent (NONCE_MAX_AGE): a replayed or leaked assertion stops working after a few minutes.
+        This is a time window, not one-time use: within it, we rely on Steam refusing to confirm the same assertion twice
+        (the OpenID spec requires that of the provider; I could not test Steam's behavior from the sandbox, so treat it as an assumption).
+        A table of seen nonces would make it strict; not done, see docs/ARCHITECTURE.md, section 2.
     """
     if query_params.get("openid.mode") != "id_res":
         return None
     if not _same_location(query_params.get("openid.return_to", ""), expected_return_to):
         return None
-    if "return_to" not in query_params.get("openid.signed", "").split(","):
+    signed_fields = query_params.get("openid.signed", "").split(",")
+    if "return_to" not in signed_fields or "response_nonce" not in signed_fields:
         return None
+    if not _nonce_is_fresh(query_params.get("openid.response_nonce", ""), now or datetime.datetime.now(datetime.timezone.utc)):
+        return None  # checked before the network call: a stale assertion costs us nothing
 
     claimed_id = query_params.get("openid.claimed_id", "")
     match = _CLAIMED_ID_RE.match(claimed_id)

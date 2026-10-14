@@ -48,6 +48,23 @@ serve any user; Steam does the identity work.
   but not that it was meant for *our* site, so a malicious site could replay a genuine Steam login from one of its
   visitors to our callback and log in as that visitor. `verify_login_callback` now requires `mode=id_res`, a
   `return_to` that matches our callback, and `return_to` to be among the fields Steam signed. Tested.
+- **The login URL is a one-time proof, and it is written to logs.** The callback's query string holds Steam's signed
+  assertion (`openid.sig`, `openid.response_nonce`, ...), and uvicorn's access log prints the full URL of every request.
+  Anyone who can read the logs could replay that URL against our callback. Three layers now limit this:
+  1. *Not logged:* `app/log_filters.py` replaces the callback's query string with `[redacted]` in uvicorn's access log
+     (checked against a real uvicorn 0.30.6 process: the line shows `/auth/steam/callback?[redacted]`; without the filter the
+     signature is printed). Other requests keep their query strings.
+  2. *Short-lived:* `verify_login_callback` requires `response_nonce` to be signed and its timestamp to be at most 10 minutes old
+     (and at most 2 minutes in the future, for clock skew), checked before calling Steam. If login suddenly fails for everyone, a
+     badly wrong server clock is the first thing to check.
+  3. *Single-use (assumed, not verified):* the OpenID spec says the provider must not confirm the same assertion twice. I could
+     not test Steam's behavior from the sandbox, so a leaked URL is replayable for up to 10 minutes if Steam does not enforce it.
+     The strict fix is a table of seen nonces (insert, and refuse on conflict; delete rows older than the window). Not built:
+     it adds a table and a cleanup job for a risk that layers 1 and 2 already shrink a lot.
+  The callback also answers with 303 See Other instead of Starlette's default 307: after a GET that sets a session, 303 is the
+  conventional "go look at this page" status.
+  **Other places that log URLs:** Nginx (use `$uri` instead of `$request_uri` in the `log_format`, or `access_log off` for this
+  location), and any server that replaces uvicorn's access logger (gunicorn has its own). Part of the Nginx work, section 10, item 6.
 
 ## 3. What a request costs
 
@@ -219,6 +236,7 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 5. Rate limiting: Nginx `limit_req` per IP plus SlowAPI on refresh, randomize, login and (later) wallpaper.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).
+   Do not log the query string of `/auth/steam/callback` (section 2).
 7. CSRF: state-changing POSTs rely on SameSite=Lax cookies; consider an Origin check, and make logout a POST.
 8. Security headers (CSP without inline scripts is already possible; inline `style=` attributes in `index.html` need
    moving to CSS first), plus `X-Content-Type-Options` and `Referrer-Policy`.

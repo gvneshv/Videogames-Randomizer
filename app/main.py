@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
+from app.log_filters import RedactQueryString
 from app.routers import auth, library, pages
 from app.routers.common import templates
 
@@ -20,6 +21,11 @@ from app.routers.common import templates
 # so any deployment that turns INFO logging on (a common default) would write the key to its logs on every sync.
 # WARNING still reports real problems.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# The login callback's query string carries Steam's signed assertion, and uvicorn's access log would write it out in full on every login.
+# If the server is ever run with something other than plain uvicorn (e.g. gunicorn), that server's access log needs the same treatment,
+# and so does Nginx's (log `$uri` instead of `$request_uri`); see docs/ARCHITECTURE.md, section 2.
+logging.getLogger("uvicorn.access").addFilter(RedactQueryString(auth.CALLBACK_PATH))
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
