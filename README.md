@@ -94,6 +94,14 @@ drop + add).
 poetry run pytest
 ```
 
+Before committing, run the whole pre-commit check (tests, type check, migrations apply cleanly and match the models, the app imports):
+
+```
+pwsh scripts/check.ps1
+```
+
+The type-check step needs pyright in the project environment (`poetry add --group dev pyright`); without it that step is skipped with a warning.
+
 Covers the randomizer, all DB/crud logic (idempotent upserts, flag
 preservation on re-sync, included/excluded filtering, batch include/exclude)
 the HTTP endpoints for the library checklist against an in-memory
