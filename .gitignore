@@ -227,3 +227,8 @@ Thumbs.db
 
 # Statics
 /app/static/img/bg.png
+
+# Other
+
+/MANIFEST.txt
+/verify.ps1

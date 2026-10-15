@@ -27,6 +27,25 @@ def get_or_create_user(db: Session, steamid: str) -> User:
     return user
 
 
+def get_session_version(db: Session, steamid: str) -> int | None:
+    """The user's current session version, or None if there is no such user (never logged in, or deleted).
+
+    Selects the column rather than loading the User, so every call reads the database instead of a possibly stale cached object:
+    a revoked session must be noticed on the very next request.
+    """
+    return db.scalar(select(User.session_version).where(User.steamid == steamid))
+
+
+def bump_session_version(db: Session, steamid: str) -> None:
+    """Invalidate every login cookie issued so far for this user ("log out on all devices").
+
+    One atomic `SET session_version = session_version + 1`, so two simultaneous bumps both count and no read-modify-write race exists.
+    Does nothing for an unknown SteamID: this must never create a user.
+    """
+    db.execute(update(User).where(User.steamid == steamid).values(session_version=User.session_version + 1))
+    db.commit()
+
+
 def set_persona_name(db: Session, steamid: str, name: str) -> None:
     """Store the user's current Steam display name (display only, see User.persona_name)."""
     user = get_or_create_user(db, steamid)
