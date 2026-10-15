@@ -11,10 +11,10 @@
     Run it from anywhere: it moves to the project root itself, restores your environment variables afterwards,
     and exits with 0 only if every step that ran passed (a skipped pyright does not fail the run).
 
-    Why the environment variables are handled explicitly: tests/conftest.py fills in test values with `setdefault`,
-    so a real SESSION_SECRET_KEY / STEAM_API_KEY / DATABASE_URL exported in your shell would win over them and cause a wave of confusing failures.
-    The test step therefore runs with those three removed;
-    the migration steps run with throwaway values and a temporary SQLite file, so they can never touch your real gamepicker.db.
+    Environment variables: the test step needs no special handling,
+    because tests/conftest.py forces its own test settings (an in-memory SQLite database among them) whatever your shell or .env contain.
+    The migration steps run with throwaway values and a temporary SQLite file, so they can never touch your real gamepicker.db;
+    your own variables are restored afterwards.
 
 .PARAMETER SkipTypes
     Skip pyright (it is the slowest step).
@@ -56,8 +56,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
 
 $tempDb = $null
 try {
-    # 1. Tests, with no real settings leaking in (see .DESCRIPTION).
-    foreach ($name in $managedVars) { [Environment]::SetEnvironmentVariable($name, $null) }
+    # 1. Tests. conftest.py pins the test settings itself, so nothing from your environment can leak in.
     Invoke-Step 'pytest' { poetry run pytest -q }
 
     # 2. Types.

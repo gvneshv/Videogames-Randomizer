@@ -1,0 +1,32 @@
+"""Guards the test configuration itself.
+
+Collection of the whole suite once failed on a developer machine because a real DATABASE_URL in the shell beat the test value.
+These tests make that class of problem fail loudly and name the cause, instead of 8 modules erroring with an SQLAlchemy message.
+
+The expected values are repeated here on purpose instead of imported from conftest.py:
+a guard that reads its expectations from the thing it guards would pass even if someone emptied that block.
+"""
+
+from app.config import settings
+
+
+def test_settings_use_the_forced_test_environment():
+    """Every forced value must be what the app actually loaded (nothing from the shell or .env leaked in)."""
+    assert settings.steam_api_key == "test-key"
+    assert settings.session_secret_key == "test-secret"
+    assert settings.database_url == "sqlite:///:memory:"
+    assert settings.app_base_url == "http://localhost:8000"
+    assert settings.site_name == "Videogames Randomizer"
+    assert settings.sync_cooldown_seconds == 600
+    assert settings.max_concurrent_syncs == 4
+    assert settings.session_max_age_seconds == 30 * 24 * 60 * 60
+
+
+def test_tests_never_touch_a_real_database():
+    """The suite must run on an in-memory SQLite database, never on the developer's gamepicker.db or a Postgres server."""
+    assert settings.database_url.startswith("sqlite:///:memory:")
+
+
+def test_cookie_is_not_secure_over_plain_http():
+    """Follows from APP_BASE_URL being http://; a Secure cookie would never be sent back by the TestClient."""
+    assert settings.session_https_only is False
