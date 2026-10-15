@@ -122,6 +122,8 @@ a { color: var(--color-accent); }
 .btn:hover:not(:disabled) { background: var(--color-accent); color: var(--color-on-accent); }
 .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* A form that sits in a line of buttons instead of breaking onto its own row. */
+.inline-form { display: inline; }
 
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 

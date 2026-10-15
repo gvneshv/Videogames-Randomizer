@@ -23,6 +23,21 @@ class Settings(BaseSettings):
     # How many library syncs one worker process runs at the same time; further requests are told to retry shortly instead of queueing.
     # The limit is per process (see docs/ARCHITECTURE.md, "Per-process state").
     max_concurrent_syncs: int = 4
+    # How long a login lasts without the person visiting.
+    # The cookie is re-issued on every response, so this is an inactivity limit (30 days from the last visit), not a fixed lifetime.
+    # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.
+    # See also users.session_version for revoking sessions before they expire.
+    session_max_age_seconds: int = 30 * 24 * 60 * 60
+
+    @property
+    def session_https_only(self) -> bool:
+        """Whether the session cookie gets the `Secure` flag (browsers then send it only over HTTPS).
+
+        Derived from APP_BASE_URL instead of being a second setting that could disagree with it: a site served at https:// must use Secure cookies,
+        and plain-http local development (http://localhost:8000) cannot, or the browser would drop the cookie and login would silently never stick.
+        The flag is only an attribute on the Set-Cookie header, so this is correct behind a TLS-terminating proxy too.
+        """
+        return self.app_base_url.lower().startswith("https://")
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

@@ -1,5 +1,7 @@
-"""Ensures app.config.Settings() can be instantiated during test collection without requiring a real .env file -
-Settings is a module-level singleton built at import time, so these must be set before anything imports app.*.
+"""Shared test setup.
+
+`app.config.settings` is a module-level singleton built the moment anything imports `app.*`,
+so the test configuration has to be in the process environment before that happens - hence it lives here, at import time of the first conftest, not in a fixture.
 """
 
 import base64
@@ -9,9 +11,23 @@ import os
 import pytest
 from itsdangerous import TimestampSigner
 
-os.environ.setdefault("STEAM_API_KEY", "test-key")
-os.environ.setdefault("SESSION_SECRET_KEY", "test-secret")
-os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+# Assigned, never `setdefault`: a developer's real shell variables or `.env`
+# (a Postgres DATABASE_URL, a quoted value, an empty one, an https APP_BASE_URL that turns on Secure cookies, a different cooldown)
+# must not be able to change what the tests exercise.
+# With `setdefault` a stray DATABASE_URL made every test module fail at collection with "Could not parse SQLAlchemy URL".
+# Environment variables take precedence over `.env` in pydantic-settings, so forcing them here also shields the tests from that file.
+# Anything a test depends on must be listed; tests/test_environment.py fails if this block and the settings drift apart.
+TEST_ENVIRONMENT = {
+    "STEAM_API_KEY": "test-key",
+    "SESSION_SECRET_KEY": "test-secret",
+    "DATABASE_URL": "sqlite:///:memory:",
+    "APP_BASE_URL": "http://localhost:8000",
+    "SITE_NAME": "Videogames Randomizer",
+    "SYNC_COOLDOWN_SECONDS": "600",
+    "MAX_CONCURRENT_SYNCS": "4",
+    "SESSION_MAX_AGE_SECONDS": str(30 * 24 * 60 * 60),
+}
+os.environ.update(TEST_ENVIRONMENT)
 
 
 @pytest.fixture
@@ -19,11 +35,12 @@ def login_as():
     """Return a function that logs a TestClient in as the given SteamID without a live Steam login.
 
     The app reads the user from a signed session cookie, so this forges that cookie with the test secret, mirroring how Starlette's SessionMiddleware signs it.
+    `version` is the session_version the cookie claims; the user must exist in the database with that same version to count as logged in.
     If Starlette changes its cookie format, this is the one place to update.
     """
 
-    def _login_as(client, steamid: str) -> None:
-        payload = base64.b64encode(json.dumps({"steamid": steamid}).encode("utf-8"))
+    def _login_as(client, steamid: str, version: int = 0) -> None:
+        payload = base64.b64encode(json.dumps({"steamid": steamid, "sv": version}).encode("utf-8"))
         client.cookies.set("session", TimestampSigner("test-secret").sign(payload).decode("utf-8"))
 
     return _login_as

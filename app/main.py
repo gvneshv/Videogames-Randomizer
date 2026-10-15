@@ -28,7 +28,15 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("uvicorn.access").addFilter(RedactQueryString(auth.CALLBACK_PATH))
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=settings.session_secret_key)
+# The cookie is HttpOnly (page scripts cannot read it) and SameSite=Lax (not sent on cross-site POSTs) - both are Starlette's own flags.
+# `max_age` is an inactivity limit, `https_only` follows APP_BASE_URL; see Settings for both.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret_key,
+    max_age=settings.session_max_age_seconds,
+    same_site="lax",
+    https_only=settings.session_https_only,
+)
 # Fonts, CSS and JS.
 # Path is relative to the working directory (like the templates), so run from the project root.
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -46,6 +54,8 @@ async def themed_404(request: Request, exc: StarletteHTTPException):
     Two things deliberately keep the default JSON response: requests that don't ask for HTML (fetch() calls, API clients),
     and missing files under /static (a broken font or script URL should not come back as an HTML page).
     """
+    # The wording of the 404 page only depends on whether a session cookie exists;
+    # it is not a permission check, so it reads the cookie directly instead of going through routers.common.current_steamid (which would cost a database query).
     is_page_miss = exc.status_code == 404 and not request.url.path.startswith("/static/")
     if is_page_miss and "text/html" in request.headers.get("accept", ""):
         return templates.TemplateResponse(request, "404.html", {"steamid": request.session.get("steamid")}, status_code=404)

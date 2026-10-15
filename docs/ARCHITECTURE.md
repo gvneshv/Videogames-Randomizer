@@ -25,7 +25,8 @@ limits, (c) SQLite's single writer, and (d) heavy jobs such as wallpaper generat
    the assertion was issued for our own callback** (see the security note below), then reads the SteamID64 from
    `claimed_id`.
 4. We create the `users` row if it is new and set the session cookie: Starlette's `SessionMiddleware` stores
-   `{"steamid": ...}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`. There is no server-side session store.
+   `{"steamid": ..., "sv": <the user's session_version>}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`.
+   There is no server-side session store; the only server-side state is the one `users.session_version` number.
 
 What an "account" is: a row in `users` keyed by SteamID64. We never see a Steam password and never store tokens.
 
@@ -36,11 +37,25 @@ serve any user; Steam does the identity work.
 
 - **`SESSION_SECRET_KEY` is the master key.** Anyone who has it can forge a cookie for any SteamID. Keep it out of git
   and logs; rotating it logs everyone out.
-- **Sessions can't be revoked individually.** "Log out" only deletes the cookie in that browser; a copied cookie stays
-  valid until it expires. If this ever matters, add a per-user `session_version` column and put it in the cookie.
+- **Revoking sessions: `users.session_version`.** A signature alone can't be revoked, so the cookie also carries the user's
+  `session_version` (`sv`) and `routers/common.py: current_steamid` accepts it only while it equals the database value, one
+  primary-key lookup per request (not measurable against the run-to-run noise of the 2,000-game page benchmark, 18-24 ms).
+  - *Log out* (`POST /logout`) removes the cookie in **this browser only**. A copy of the cookie elsewhere keeps working until it expires.
+  - *Log out on all devices* (`POST /logout/all`) increments the version, which invalidates every cookie issued so far for that user.
+  - A cookie is accepted only if `sv` is an exact integer match **and the user exists**. Cookies from before this feature (no `sv`),
+    forged or mistyped values, and cookies of deleted users all count as logged out and are cleared in the response. The last case
+    matters for the delete-my-data work: a still-signed cookie can no longer re-create a deleted account.
+  - Both logouts are POST (a GET that changes state can be fired by any page that embeds a link or image).
+  - Nothing bumps the version automatically yet. The delete-my-data action should, and so would any future "my account was
+    compromised" flow.
 - **Steam being down means nobody can log in** (people already logged in keep working).
-- **Cookie settings for production:** `https_only=True`, an explicit `max_age`, `same_site="lax"` (the Starlette default,
-  I believe). Not yet configured in `app/main.py`.
+- **Cookie settings (configured in `app/main.py`):** `HttpOnly` and `SameSite=Lax` (both set by Starlette), `Max-Age` from
+  `SESSION_MAX_AGE_SECONDS` (default 30 days), and the `Secure` flag whenever `APP_BASE_URL` starts with `https://`
+  (`Settings.session_https_only`), so there is no second setting to forget in production. `Secure` is only a header attribute, so it works behind
+  a TLS-terminating proxy. Starlette re-issues the cookie on **every** response while the session has data (checked in its source and
+  against a running server), so the 30 days is an **inactivity** limit: someone who visits at least monthly stays signed in.
+  Side effect: every response from the app, including `/static/...`, carries `Set-Cookie`. Serve `/static` from Nginx directly
+  (already the plan, item 6 below), not through the app, or caches will refuse to store those responses.
 - **Authorization rule for every future endpoint:** take the SteamID from the session, never from the request body or
   URL. The existing endpoints already do this (e.g. `set_included` filters by the session's SteamID, so forged appids
   can't touch another user's data).
@@ -70,7 +85,7 @@ serve any user; Steam does the identity work.
 
 | Action | What happens | Cost |
 |---|---|---|
-| Open the page | Read cookie -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
+| Open the page | Read cookie -> check its session version (one primary-key lookup) -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
 | Tick games + Apply | One `POST /games/inclusion`: a single UPDATE for the whole batch | 7 ms for 500 changes (measured) |
 | Pick a game | Read the user's included games, choose one in Python | cheap |
 | Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core; PostgreSQL not yet measured) |
@@ -230,14 +245,15 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 
 1. Test a real Steam login with the new `return_to` verification (see section 2).
 2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
-3. Session hardening: `https_only=True`, explicit `max_age`; strong secret from the environment; `APP_BASE_URL=https://...`;
+3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Still to do: strong secret from
+   the environment; `APP_BASE_URL=https://...` in production (that is what turns on the `Secure` flag);
    run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.
 4. ~~Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.~~ Done (section 5, item 1).
 5. Rate limiting: Nginx `limit_req` per IP plus SlowAPI on refresh, randomize, login and (later) wallpaper.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).
    Do not log the query string of `/auth/steam/callback` (section 2).
-7. CSRF: state-changing POSTs rely on SameSite=Lax cookies; consider an Origin check, and make logout a POST.
+7. CSRF: state-changing POSTs rely on SameSite=Lax cookies; consider an Origin check. (Logout is already a POST.)
 8. Security headers (CSP without inline scripts is already possible; inline `style=` attributes in `index.html` need
    moving to CSS first), plus `X-Content-Type-Options` and `Referrer-Policy`.
 9. Privacy policy, terms, delete-my-data, footer links.

@@ -55,6 +55,9 @@ def steam(monkeypatch):
 
 @pytest.fixture
 def client(db, steam):
+    # A cookie only counts as a login if the user exists in the database (see routers.common.current_steamid),
+    # so create the account the tests log in as, the way a real Steam login would have.
+    crud.get_or_create_user(db, "steam1")
     app.dependency_overrides[get_db] = lambda: db
     yield TestClient(app, follow_redirects=False)
     app.dependency_overrides.clear()
@@ -117,6 +120,7 @@ def test_steam_being_down_shows_a_message_and_does_not_burn_the_cooldown(client,
 
 def test_an_unexpected_failure_also_gives_the_cooldown_back(db, steam, login_as):
     login_as_client = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
+    crud.get_or_create_user(db, "steam1")
     app.dependency_overrides[get_db] = lambda: db
     try:
         login_as(login_as_client, "steam1")

@@ -175,7 +175,8 @@ stacked page (a fixed-height shell is unusable on a phone).
   focus moves to Apply. The browser's native leave-page prompt (which can't be customized) remains only as
   a fallback for closing the tab, reloading or typing a new address. Rendering is plain DOM (no virtualization): revisit only
   if it proves sluggish on very large libraries.
-- **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick / Log out.
+- **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick, and two logout buttons: "Log out" (this
+  browser) and "Log out on all devices" (see docs/ARCHITECTURE.md, section 2). Both are forms that POST, not links.
   Pages without a sidebar (logged out, result, 404) show it as a single centered panel.
 - **Right panel (planned, not built):** user settings (content warnings such as spiders or
   snakes, platform/console availability, ...). The grid only needs one more column when it exists.

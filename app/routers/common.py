@@ -3,18 +3,56 @@
 Kept out of main.py so routers can import them without importing the app itself (main imports the routers, so the reverse would be a circular import).
 """
 
+from typing import Annotated
+
+from fastapi import Depends, Request
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.db import crud
+from app.db.session import get_db
 from app.steam.client import get_persona_name
+
+# Keys of the signed session cookie: who the login is for, and which session_version it was issued under (see current_steamid).
+SESSION_STEAMID_KEY = "steamid"
+SESSION_VERSION_KEY = "sv"
 
 # Path is relative to the working directory, so run the app from the project root (same rule as the /static mount in main.py).
 templates = Jinja2Templates(directory="app/templates")
 # Available in every template as {{ site_name }}; see Settings.site_name.
 templates.env.globals["site_name"] = settings.site_name
+
+
+async def current_steamid(request: Request, db: Session = Depends(get_db)) -> str | None:
+    """The logged-in user's SteamID, or None if the request has no valid login.
+    The one place a login is decided.
+
+    The cookie is signed, so it cannot be forged without SESSION_SECRET_KEY, but a signature alone cannot be *revoked*: a copied cookie stays valid until it expires.
+    So the cookie also carries the user's `session_version` (key "sv") and is accepted only while it equals the value in the database.
+    That one extra primary-key lookup per request is what makes "log out on all devices" work,
+    and it means a user who no longer exists (deleted, or never created) is simply not logged in,
+    instead of being silently re-created by the next endpoint that calls get_or_create_user.
+
+    Every endpoint takes its SteamID from here, never straight from `request.session` (the rule in docs/ARCHITECTURE.md, section 2).
+    A rejected cookie is cleared in the same response so the browser stops sending it.
+    """
+    steamid = request.session.get(SESSION_STEAMID_KEY)
+    if steamid is None:
+        return None
+
+    cookie_version = request.session.get(SESSION_VERSION_KEY)
+    current = await run_in_threadpool(crud.get_session_version, db, steamid) if isinstance(steamid, str) else None
+    # `type(...) is int` (not isinstance) so that a JSON `true` can never pass for version 1.
+    if current is None or type(cookie_version) is not int or cookie_version != current:
+        request.session.clear()
+        return None
+    return steamid
+
+
+# Use as `steamid: CurrentSteamId` in a route signature.
+CurrentSteamId = Annotated[str | None, Depends(current_steamid)]
 
 
 async def refresh_persona_name(db: Session, steamid: str) -> None:

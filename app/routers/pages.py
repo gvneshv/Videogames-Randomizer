@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db import crud
 from app.db.session import get_db
 from app.randomizer import pick_random_game
-from app.routers.common import templates
+from app.routers.common import CurrentSteamId, templates
 
 router = APIRouter()
 
@@ -54,15 +54,13 @@ async def index_context(db: Session, steamid: str | None) -> dict:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def index(request: Request, db: Session = Depends(get_db)):
-    steamid = request.session.get("steamid")
+async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     context = await index_context(db, steamid)
     return templates.TemplateResponse(request, "index.html", {**context, **notice_from_query(request)})
 
 
 @router.post("/randomize", response_class=HTMLResponse)
-async def randomize(request: Request, db: Session = Depends(get_db)):
-    steamid = request.session.get("steamid")
+async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     games = []
     if steamid:
         games = await run_in_threadpool(crud.get_user_games, db, steamid, included_only=True)

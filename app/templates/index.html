@@ -88,7 +88,14 @@
             <button class="btn btn-primary" type="submit">Pick a game for me</button>
         </form>
 
-        <p><a href="/logout">Log out</a></p>
+        {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login; the second button ends
+           every login of this account, including a stolen or forgotten cookie (see users.session_version). #}
+        <form action="/logout" method="post" class="inline-form">
+            <button class="btn" type="submit">Log out</button>
+        </form>
+        <form action="/logout/all" method="post" class="inline-form">
+            <button class="btn" type="submit" title="Signs you out on every browser and device where you are logged in">Log out on all devices</button>
+        </form>
     {% endif %}
 {% endblock %}
 {% block scripts %}
