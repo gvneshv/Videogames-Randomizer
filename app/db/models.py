@@ -14,14 +14,25 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
 
 
+def utcnow() -> datetime.datetime:
+    """Current UTC time as a *naive* datetime, for the `created_at` / `added_at` defaults below.
+
+    The DateTime columns are timezone-naive (`TIMESTAMP WITHOUT TIME ZONE` on PostgreSQL) and hold UTC by convention.
+    The default must therefore be naive too: PostgreSQL silently converts a timezone-aware value into the *session's* time zone before dropping the offset,
+    so an aware UTC default was stored shifted by the server's UTC offset whenever the server was not set to UTC
+    (seen when the app's code ran against a server set to Europe/Kyiv: `created_at` came back 3 hours ahead).
+    SQLite drops the offset without converting, which is why this stayed invisible while SQLite was the only database.
+    Same rule and same value as `crud.utcnow()`, which cannot be imported here because crud imports this module.
+    """
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 class User(Base):
     __tablename__ = "users"
 
     # SteamID64 is already a globally unique natural key; no need for a separate surrogate ID.
     steamid: Mapped[str] = mapped_column(String, primary_key=True)
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc)
-    )
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
     # The account's public display name, for the "Logged in as ..." line.
     # Display only: never used as an identifier, because people can change it at any time.
     # NULL until first fetched (set at login and on every library refresh).
@@ -59,9 +70,7 @@ class UserGame(Base):
     included_in_random: Mapped[bool] = mapped_column(Boolean, default=True)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    added_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc)
-    )
+    added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="games")
     game: Mapped["Game"] = relationship()

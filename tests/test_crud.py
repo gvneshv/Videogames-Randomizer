@@ -1,9 +1,12 @@
+from typing import Any, cast
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
+from app.db.models import User, UserGame
 from app.db.session import Base
 from app.steam.client import Game as SteamGame
 
@@ -212,7 +215,7 @@ def test_two_users_can_own_the_same_game(db):
 
 # ---- sync cooldown ----------------------------------------------------------------------------------------------------------------
 
-from datetime import datetime, timedelta  # noqa: E402  (grouped with the tests that use them)
+from datetime import datetime, timedelta, timezone  # noqa: E402  (grouped with the tests that use them)
 
 T0 = datetime(2026, 10, 6, 12, 0, 0)
 
@@ -338,3 +341,15 @@ def test_the_version_is_read_from_the_database_not_from_a_cached_user(db):
     crud.bump_session_version(db, "steam1")  # the Core UPDATE does not refresh `user`
 
     assert crud.get_session_version(db, "steam1") == 1
+
+
+@pytest.mark.parametrize("column", [User.__table__.c.created_at, UserGame.__table__.c.added_at], ids=["users.created_at", "user_games.added_at"])
+def test_timestamp_defaults_are_naive_utc(column):
+    """The defaults must be naive UTC: PostgreSQL shifts a timezone-aware value by the server's UTC offset on its way into a naive column.
+
+    Reading the stored value back through SQLite cannot catch this (SQLite drops the offset without converting), so the default callable itself is checked. `ColumnDefault.arg` wraps the plain function in one that takes an execution context, which it ignores.
+    """
+    default = cast(Any, column.default)
+    value = default.arg(None)
+    assert value.tzinfo is None
+    assert abs(value - datetime.now(timezone.utc).replace(tzinfo=None)) < timedelta(seconds=5)
