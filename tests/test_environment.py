@@ -20,6 +20,9 @@ def test_settings_use_the_forced_test_environment():
     assert settings.sync_cooldown_seconds == 600
     assert settings.max_concurrent_syncs == 4
     assert settings.session_max_age_seconds == 30 * 24 * 60 * 60
+    assert settings.db_pool_size == 10
+    assert settings.db_max_overflow == 10
+    assert settings.db_pool_timeout_seconds == 10
 
 
 def test_tests_never_touch_a_real_database():

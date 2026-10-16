@@ -17,6 +17,7 @@ itsdangerous = "^2.2"
 sqlalchemy = "^2.0"
 alembic = "^1.13"
 pillow = "^12.3.0"
+psycopg = {version = "^3.2", extras = ["binary"]}
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"

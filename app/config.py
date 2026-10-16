@@ -11,8 +11,21 @@ class Settings(BaseSettings):
     steam_api_key: str
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
-    # Swap for a postgresql+psycopg://... URL later; nothing else needs to change since all DB access goes through SQLAlchemy.
+    # SQLite file for development; `postgresql+psycopg://user:password@host:port/dbname` for production (see .env.example).
+    # Always spell the driver out (`+psycopg`): what a bare `postgresql://` selects depends on the SQLAlchemy version (psycopg2, which is not installed, in 2.0).
     database_url: str = "sqlite:///./gamepicker.db"
+    # Connection pool, used for PostgreSQL only (SQLite needs none).
+    # These are *per worker process*, so the number of connections arriving at PgBouncer (or PostgreSQL itself) is workers x (db_pool_size + db_max_overflow);
+    # keep that below its max_client_conn (or `max_connections`).
+    # Each request runs its DB calls on a thread-pool thread (AnyIO's default: 40 per process), so a pool smaller than that makes threads queue for a connection.
+    # Behind PgBouncer a client connection is cheap (the real server connections are capped by its pool_size), so 20 is generous without being wasteful;
+    # without PgBouncer every one of them is a real PostgreSQL backend, so lower these or raise `max_connections`.
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    # How long a request waits for a free connection before failing.
+    # SQLAlchemy's default is 30 s, far longer than anyone waits for a page, and a stuck request holding a thread for that long makes the pile-up worse;
+    # failing early is kinder.
+    db_pool_timeout_seconds: int = 10
     # Shown in the header, page titles and footer.
     # The project is not allowed to use Valve's trademark in its name, so the final name is still open;
     # changing it is a one-line (or one env var) edit, nothing else hard-codes it.

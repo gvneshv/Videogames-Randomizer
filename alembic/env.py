@@ -15,12 +15,15 @@ if config.config_file_name is not None:
 
 # Import our models so Base.metadata knows about all tables,
 # and pull the DB URL from the app's own settings so migrations always target the same database the running app uses (no separate URL to keep in sync).
-from app.db.session import Base  # noqa: E402
+from app.db.session import Base, connect_args_for  # noqa: E402
 from app.db import models  # noqa: E402, F401  (import registers models on Base.metadata)
 from app.config import settings  # noqa: E402
 
 target_metadata = Base.metadata
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Alembic reads this value through ConfigParser, where "%" starts an interpolation:
+# a URL-encoded character in a password (a password containing "@" is written "%40") would crash with "invalid interpolation syntax".
+# Doubling the "%" is ConfigParser's escape for a literal one.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -63,6 +66,8 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Same driver arguments as the app, so migrations behave identically behind PgBouncer (no prepared statements).
+        connect_args=connect_args_for(settings.database_url),
     )
 
     with connectable.connect() as connection:
