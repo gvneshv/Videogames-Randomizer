@@ -1,0 +1,54 @@
+# Local development databases: PostgreSQL, and PgBouncer in front of it the way production runs.
+#
+#   docker compose up -d                 start both (first start downloads the images)
+#   docker compose ps                    both should say "healthy"
+#   docker compose down                  stop; the data stays in the `pgdata` volume
+#   docker compose down -v               stop AND delete the data
+#
+# The app talks to PgBouncer (port 6432); migrations and the test run talk to PostgreSQL directly (port 5432).
+# See README.md ("Running on PostgreSQL") for the DATABASE_URL values.
+#
+# Everything here is for a developer machine: the credentials are throwaway and both ports are published on 127.0.0.1 only.
+# Production gets real secrets and its own configuration (slice A, next commits).
+
+services:
+  postgres:
+    # Pinned to a major version. PostgreSQL 18 images keep their data in a different directory (/var/lib/postgresql/<major>),
+    # so moving to 18 means changing the volume path below as well, not just this tag.
+    image: postgres:17
+    environment:
+      POSTGRES_USER: gamepicker
+      POSTGRES_PASSWORD: gamepicker
+      POSTGRES_DB: gamepicker
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gamepicker -d gamepicker"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pgbouncer:
+    # Community image; the tag was the newest on Docker Hub when this file was written.
+    # Bump it on purpose, never use `latest`.
+    # Its entrypoint only generates a configuration when none exists, so the two mounted files below are used exactly as written.
+    image: edoburu/pgbouncer:v1.26.0-p0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:6432:6432"
+    volumes:
+      - ./docker/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./docker/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    healthcheck:
+      # Asks PgBouncer (not PostgreSQL) whether it accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

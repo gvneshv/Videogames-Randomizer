@@ -9,6 +9,9 @@
 # Shell scripts run inside Linux containers (Docker, cron) and must keep LF even on Windows.
 *.sh text eol=lf
 
+# Read by PgBouncer inside a Linux container: a CR at the end of a line in userlist.txt would become part of the password.
+docker/pgbouncer/* text eol=lf
+
 *.png binary
 *.jpg binary
 *.jpeg binary
