@@ -88,7 +88,7 @@ serve any user; Steam does the identity work.
 | Open the page | Read cookie -> check its session version (one primary-key lookup) -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
 | Tick games + Apply | One `POST /games/inclusion`: a single UPDATE for the whole batch | 7 ms for 500 changes (measured) |
 | Pick a game | Read the user's included games, choose one in Python | cheap |
-| Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core; PostgreSQL not yet measured) |
+| Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core). On a local PostgreSQL 16 over loopback, no PgBouncer: ~0.24 s first sync, ~0.22 s re-sync (median of 5, measured); a real network adds a round trip per statement, and a sync is two statements per 150 games |
 | 404 page | Render a template | ~1 ms (measured) |
 | (future) wallpaper | Download ~150 covers, render, encode | ~1-3 s CPU and ~255 MB RAM at 4K (measured, excluding download time) |
 
@@ -142,6 +142,20 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
    connections (30 s default timeout). Each uvicorn worker has its own pools, so total connections = workers x pool.
    *Fix:* size the pool deliberately, put PgBouncer in front (check how it interacts with your driver's prepared
    statements in transaction-pooling mode), and watch `max_connections`.
+   **Implemented** (`db/session.py: connect_args_for, pool_options_for`; settings in `config.py`):
+   - *Pool:* per worker process `DB_POOL_SIZE` 10 + `DB_MAX_OVERFLOW` 10, `DB_POOL_TIMEOUT_SECONDS` 10 (a request fails after 10 s instead of
+     SQLAlchemy's 30 s; a request stuck that long only makes the pile-up worse), and `pool_pre_ping` on, so the first request after a
+     PgBouncer or PostgreSQL restart does not fail on a dead connection. The rule: workers x (size + overflow) must stay below PgBouncer's
+     `max_client_conn` (200 in the dev compose file). What decides how many *PostgreSQL* connections exist is PgBouncer's `default_pool_size`,
+     not these numbers; without PgBouncer, every pooled connection is a PostgreSQL backend and the total must fit `max_connections`.
+     SQLite gets none of these options.
+   - *Prepared statements:* psycopg 3 prepares a query on the server after its 5th use, on one server connection. Behind transaction pooling
+     the next transaction can run on another connection, where that statement does not exist. `prepare_threshold=None` turns the automatic
+     preparing off; the app and Alembic both use it (`connect_args_for`). Checked against a live server: by default the connection held 1
+     prepared statement after 8 identical queries, with the setting 0. psycopg's documentation describes another route from 3.2 on
+     (PgBouncer 1.22+ with `max_prepared_statements` above 0, and libpq 17+); it needs three versions to line up, so it is not used.
+   - **Not verified:** anything that goes through a running PgBouncer. The sandbox where this was written had a PostgreSQL server but no
+     Docker and no PgBouncer. `docker compose up` and a login/sync/pick through port 6432 is the first thing to try.
 4. **Steam's limits.** I believe the Web API key is limited to roughly 100,000 calls per day, and that the Store API
    (`appdetails`) is rate-limited much harder (commonly reported around 200 requests per 5 minutes per IP) and
    undocumented. **Verify both.** Consequences: never call the Store API per user request; fetch metadata in a
@@ -164,9 +178,17 @@ list above, which are about *throughput*, not correctness.
 ## 6. SQLite vs PostgreSQL
 
 Keep SQLite for local development. Use PostgreSQL (behind PgBouncer) for the hosted app: concurrent writers,
-`INSERT ... ON CONFLICT`, JSONB, real backups and replication. No code changes are needed for the move beyond
-configuration, but run the test suite against Postgres once (CI or a local container) because SQLite is more forgiving
-about types and locking.
+`INSERT ... ON CONFLICT`, JSONB, real backups and replication. `DATABASE_URL` selects the database (`postgresql+psycopg://...`);
+README.md, "Running on PostgreSQL", has the commands.
+
+SQLite is more forgiving about types, time zones and locking, so the move did turn up two problems that SQLite had hidden, both fixed:
+timestamp defaults were timezone-aware and PostgreSQL shifted them by the server's UTC offset (`created_at` came back 3 hours ahead on a
+server set to Europe/Kyiv), and Alembic crashed on a database URL with a URL-encoded password (`%40`), because Alembic's config reader treats `%` specially.
+Run the suite on PostgreSQL after changing models, migrations or `db/crud.py`: `pytest -p tests.pg_shim` (it works in its own `<name>_test` database).
+
+What was run, on **PostgreSQL 16** (the server available where this was written; the dev compose file pins 17, which has not been tried):
+all tests pass with the server's time zone set to Europe/Kyiv; `alembic upgrade head`, `downgrade base`, `upgrade head` again and `alembic check`
+are clean; and exactly one of 8 simultaneous `claim_sync` calls is granted (the same result as on SQLite). Not run: PgBouncer (section 5, item 3).
 
 ## 7. Where cover images live
 
@@ -245,6 +267,10 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 
 1. Test a real Steam login with the new `return_to` verification (see section 2).
 2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
+   Code, pool settings and a development `docker-compose.yml` exist (section 5, item 3; section 6). Still open here: the production PgBouncer
+   configuration (real credentials, TLS, `max_client_conn`/`default_pool_size` for the real worker count), backups, and the deploy step.
+   Run migrations against PostgreSQL directly rather than through PgBouncer (my recommendation: schema changes are administration work, and it
+   avoids PgBouncer's transaction-mode limits); migrating through PgBouncer has not been tried.
 3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Still to do: strong secret from
    the environment; `APP_BASE_URL=https://...` in production (that is what turns on the `Secure` flag);
    run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.

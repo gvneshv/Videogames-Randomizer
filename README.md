@@ -17,7 +17,7 @@ slices to build next.
    - `SESSION_SECRET_KEY` — generate with:
      `python -c "import secrets; print(secrets.token_hex(32))"`
    - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
-   - `DATABASE_URL` — leave unset to use a local SQLite file.
+   - `DATABASE_URL` — leave unset to use a local SQLite file, or see "Running on PostgreSQL" below.
 3. Install dependencies:
    ```
    poetry install
@@ -31,6 +31,37 @@ slices to build next.
    poetry run uvicorn app.main:app --reload
    ```
 6. Open http://localhost:8000, click "Log in through Steam".
+
+## Running on PostgreSQL
+
+SQLite is enough for development. Production uses PostgreSQL behind PgBouncer, and `docker-compose.yml` starts the same pair locally
+(needs Docker; the ports are published on 127.0.0.1 only and the passwords are throwaway):
+
+```
+docker compose up -d
+docker compose ps        # wait until both say "healthy"
+```
+
+Point the app at PgBouncer (port 6432) in `.env`, and run the migrations against PostgreSQL itself (port 5432), because schema changes are administration work, not traffic:
+
+```
+DATABASE_URL=postgresql+psycopg://gamepicker:gamepicker@localhost:6432/gamepicker
+```
+```
+$env:DATABASE_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+poetry run alembic upgrade head
+Remove-Item Env:DATABASE_URL
+```
+
+To run the whole test suite on PostgreSQL instead of SQLite (use port 5432, not PgBouncer's; it works in a separate `gamepicker_test` database, never in `gamepicker`):
+
+```
+$env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+poetry run pytest -p tests.pg_shim
+Remove-Item Env:PG_TEST_URL
+```
+
+The pool sizes (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`) are explained in `.env.example`.
 
 ## Known limitations (by design, for this slice)
 
