@@ -20,10 +20,12 @@ from app.db import models  # noqa: E402, F401  (import registers models on Base.
 from app.config import settings  # noqa: E402
 
 target_metadata = Base.metadata
+# Migrations may use their own URL (the direct PostgreSQL port instead of PgBouncer's, see Settings.migration_database_url); empty counts as unset.
+migration_url = settings.migration_database_url or settings.database_url
 # Alembic reads this value through ConfigParser, where "%" starts an interpolation:
 # a URL-encoded character in a password (a password containing "@" is written "%40") would crash with "invalid interpolation syntax".
 # Doubling the "%" is ConfigParser's escape for a literal one.
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", migration_url.replace("%", "%%"))
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -67,7 +69,7 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         # Same driver arguments as the app, so migrations behave identically behind PgBouncer (no prepared statements).
-        connect_args=connect_args_for(settings.database_url),
+        connect_args=connect_args_for(migration_url),
     )
 
     with connectable.connect() as connection:

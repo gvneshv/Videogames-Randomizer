@@ -5,7 +5,8 @@ so callers must run them via `starlette.concurrency.run_in_threadpool` rather th
 otherwise a slow query blocks the whole event loop for every user, not just the one making the request.
 This matters once there's more than one concurrent user, which is the whole point of sitting behind PgBouncer.
 
-Two databases are supported: SQLite (development, tests) and PostgreSQL through psycopg 3 (`postgresql+psycopg://...`, production).
+PostgreSQL through psycopg 3 (`postgresql+psycopg://...`) is the database of development and production alike;
+SQLite is still supported for the test suite and throwaway experiments.
 Everything that differs between them lives in `connect_args_for` and `pool_options_for`, so the rest of the app never asks which one it is talking to.
 """
 

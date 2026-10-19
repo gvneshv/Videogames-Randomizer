@@ -7,7 +7,10 @@ The expected values are repeated here on purpose instead of imported from confte
 a guard that reads its expectations from the thing it guards would pass even if someone emptied that block.
 """
 
-from app.config import settings
+import pytest
+from pydantic import ValidationError
+
+from app.config import Settings, settings
 
 
 def test_settings_use_the_forced_test_environment():
@@ -33,3 +36,10 @@ def test_tests_never_touch_a_real_database():
 def test_cookie_is_not_secure_over_plain_http():
     """Follows from APP_BASE_URL being http://; a Secure cookie would never be sent back by the TestClient."""
     assert settings.session_https_only is False
+
+
+def test_a_missing_database_url_fails_instead_of_falling_back_to_sqlite(monkeypatch):
+    """Development runs on PostgreSQL, so a forgotten DATABASE_URL must be an error, not a silently created SQLite file."""
+    monkeypatch.delenv("DATABASE_URL")
+    with pytest.raises(ValidationError, match="database_url"):
+        Settings(_env_file=None)  # type: ignore[call-arg]

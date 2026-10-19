@@ -11,9 +11,17 @@ class Settings(BaseSettings):
     steam_api_key: str
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
-    # SQLite file for development; `postgresql+psycopg://user:password@host:port/dbname` for production (see .env.example).
+    # `postgresql+psycopg://user:password@host:port/dbname` (see .env.example for the local docker-compose values).
+    # Deliberately has no default: a forgotten value used to mean "quietly create a local SQLite file",
+    # and a developer testing on SQLite while production runs PostgreSQL is how bugs like the timestamp shift (docs/ARCHITECTURE.md, section 6) go unnoticed.
+    # Now a missing value fails at start-up instead.
+    # SQLite (`sqlite:///./gamepicker.db`) still works if you set it yourself; it is the database of the test suite and of throwaway experiments.
     # Always spell the driver out (`+psycopg`): what a bare `postgresql://` selects depends on the SQLAlchemy version (psycopg2, which is not installed, in 2.0).
-    database_url: str = "sqlite:///./gamepicker.db"
+    database_url: str
+    # Optional separate URL for `alembic`, normally the direct PostgreSQL port while `database_url` points at PgBouncer.
+    # Schema changes are administration work: they take locks, run long transactions and benefit from a plain session, none of which suits transaction pooling.
+    # Unset means "use database_url", which is right for SQLite and for a setup without PgBouncer.
+    migration_database_url: str | None = None
     # Connection pool, used for PostgreSQL only (SQLite needs none).
     # These are *per worker process*, so the number of connections arriving at PgBouncer (or PostgreSQL itself) is workers x (db_pool_size + db_max_overflow);
     # keep that below its max_client_conn (or `max_connections`).
@@ -55,6 +63,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
-# Required fields (steam_api_key, session_secret_key) are filled from the environment / .env at runtime, which static type checkers can't see - hence the ignore.
+# Required fields (steam_api_key, session_secret_key, database_url) are filled from the environment / .env at runtime,
+# which static type checkers can't see - hence the ignore.
 # Missing values still fail loudly at startup.
 settings = Settings()  # type: ignore[call-arg]

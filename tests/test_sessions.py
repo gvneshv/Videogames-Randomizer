@@ -376,4 +376,4 @@ def test_the_app_passes_its_cookie_settings_to_the_middleware():
     ],
 )
 def test_the_secure_flag_follows_the_public_address(base_url, secure):
-    assert Settings(steam_api_key="k", session_secret_key="s", app_base_url=base_url).session_https_only is secure
+    assert Settings(steam_api_key="k", session_secret_key="s", database_url="sqlite:///:memory:", app_base_url=base_url).session_https_only is secure
