@@ -1,7 +1,7 @@
 # Videogames Randomizer (MVP slice 4)
 
 Log in with Steam, fetch your owned games, choose which ones may be picked, get one picked at random.
-Games are persisted in a real database (SQLite by default, Postgres-ready).
+Games are persisted in PostgreSQL (behind PgBouncer), in development as well as in production.
 
 ## What this does NOT do yet
 
@@ -10,6 +10,8 @@ slices to build next.
 
 ## Setup
 
+Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the local PostgreSQL).
+
 1. Get a free Steam Web API key: https://steamcommunity.com/dev/apikey
    (requires a Steam account with a phone number attached).
 2. Copy `.env.example` to `.env` and fill in:
@@ -17,51 +19,67 @@ slices to build next.
    - `SESSION_SECRET_KEY` — generate with:
      `python -c "import secrets; print(secrets.token_hex(32))"`
    - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
-   - `DATABASE_URL` — leave unset to use a local SQLite file, or see "Running on PostgreSQL" below.
+   - `DATABASE_URL` / `MIGRATION_DATABASE_URL` — the example values already match `docker-compose.yml`; see "The local database" below.
 3. Install dependencies:
    ```
    poetry install
    ```
-4. Create the database tables:
+4. Start PostgreSQL and PgBouncer (first start downloads the images):
+   ```
+   docker compose up -d --wait
+   ```
+5. Create the database tables (alembic uses `MIGRATION_DATABASE_URL`, the direct PostgreSQL port, if it is set):
    ```
    poetry run alembic upgrade head
    ```
-5. Run it:
+6. Run it:
    ```
    poetry run uvicorn app.main:app --reload
    ```
-6. Open http://localhost:8000, click "Log in through Steam".
+7. Open http://localhost:8000, click "Log in through Steam".
 
-## Running on PostgreSQL
+## The local database
 
-SQLite is enough for development. Production uses PostgreSQL behind PgBouncer, and `docker-compose.yml` starts the same pair locally
-(needs Docker; the ports are published on 127.0.0.1 only and the passwords are throwaway):
+`docker-compose.yml` runs PostgreSQL and, in front of it, PgBouncer in transaction-pooling mode, the way production is meant to run.
+The ports are published on 127.0.0.1 only and the passwords are throwaway.
+
+| What | Port | Used by |
+|---|---|---|
+| PgBouncer | 6432 | the app (`DATABASE_URL`) |
+| PostgreSQL itself | 5432 | `alembic` (`MIGRATION_DATABASE_URL`), the test run, the copy script below |
+
+Schema changes and bulk jobs go to PostgreSQL directly because they are administration work, not traffic.
 
 ```
-docker compose up -d
-docker compose ps        # wait until both say "healthy"
+docker compose ps         # both should say "healthy"
+docker compose logs -f pgbouncer
+docker compose down       # stop; the data stays in the `pgdata` volume
+docker compose down -v    # stop AND delete the data (start from scratch)
 ```
 
-Point the app at PgBouncer (port 6432) in `.env`, and run the migrations against PostgreSQL itself (port 5432), because schema changes are administration work, not traffic:
+PgBouncer's own settings are in `docker/pgbouncer/pgbouncer.ini`. The pool sizes of the app (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`) are explained in `.env.example`.
+
+### Moving an existing SQLite database to PostgreSQL
+
+Only needed once, if you have a `gamepicker.db` with data you want to keep (the library, your included/excluded ticks, the login version).
+If you do not care about the data, skip this: log in again and press "Fetch my games".
 
 ```
-DATABASE_URL=postgresql+psycopg://gamepicker:gamepicker@localhost:6432/gamepicker
-```
-```
-$env:DATABASE_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+docker compose up -d --wait
 poetry run alembic upgrade head
-Remove-Item Env:DATABASE_URL
+poetry run python scripts/copy_sqlite_to_postgres.py --source ./gamepicker.db --target postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker
 ```
 
-To run the whole test suite on PostgreSQL instead of SQLite (use port 5432, not PgBouncer's; it works in a separate `gamepicker_test` database, never in `gamepicker`):
+The script copies every table in one transaction, refuses to write into tables that already have rows, and compares row counts at the end.
+It only reads the SQLite file, so that file stays as a backup. Read the docstring at the top of `scripts/copy_sqlite_to_postgres.py` for the details.
+Then point `DATABASE_URL` in `.env` at PostgreSQL (the example values above) and start the app.
 
-```
-$env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
-poetry run pytest -p tests.pg_shim
-Remove-Item Env:PG_TEST_URL
-```
+### SQLite (optional, for throwaway runs)
 
-The pool sizes (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`) are explained in `.env.example`.
+SQLite still works: set `DATABASE_URL=sqlite:///./gamepicker.db` and run `alembic upgrade head`; no Docker is needed.
+Do not develop on it: it accepts things PostgreSQL rejects (timestamps with time zones were stored wrongly on PostgreSQL for exactly this reason,
+see `docs/ARCHITECTURE.md`, section 6).
+The test suite itself uses in-memory SQLite by default because that is fast; `scripts/check.ps1` runs it on PostgreSQL as well.
 
 ## Known limitations (by design, for this slice)
 
@@ -125,13 +143,23 @@ drop + add).
 poetry run pytest
 ```
 
-Before committing, run the whole pre-commit check (tests, type check, migrations apply cleanly and match the models, the app imports):
+Before committing, run the whole pre-commit check: the tests on SQLite and on PostgreSQL, the type check, migrations that apply to an empty
+PostgreSQL database and match the models, and an import of the app:
 
 ```
 pwsh scripts/check.ps1
 ```
 
+It starts the PostgreSQL container if needed (Docker must be running); `-SkipPostgres` skips everything that needs a server and `-SkipTypes` skips pyright.
 The type-check step needs pyright in the project environment (`poetry add --group dev pyright`); without it that step is skipped with a warning.
+
+To run only the test suite on PostgreSQL (use port 5432, not PgBouncer's; it works in a separate `gamepicker_test` database, never in `gamepicker`):
+
+```
+$env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+poetry run pytest -p tests.pg_shim
+Remove-Item Env:PG_TEST_URL
+```
 
 Covers the randomizer, all DB/crud logic (idempotent upserts, flag
 preservation on re-sync, included/excluded filtering, batch include/exclude)
