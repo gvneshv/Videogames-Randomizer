@@ -59,12 +59,8 @@
             of {{ game_count }} game(s) are in the random pool.
         </p>
 
-        {% if error == "no_games" %}
-            <p class="error">
-                No games loaded yet — click "Fetch my games" first, or your
-                profile's game details may be set to private.
-            </p>
-        {% elif error == "none_included" %}
+        {# error == "no_games" is not an inline message: it opens the "No games fetched yet" dialog (see the scripts block below). #}
+        {% if error == "none_included" %}
             <p class="error">
                 Every game is unticked, so there is nothing to pick from.
                 Tick at least one in your library and press Apply.
@@ -99,6 +95,23 @@
     {% endif %}
 {% endblock %}
 {% block scripts %}
+    {% if steamid and error == "no_games" %}
+        {# Shown when "Pick a game" is pressed before any library was fetched. Same look as the "Changes not applied" dialog below.
+           Rendered with `open` so it is still visible (as a plain box) if the script cannot run; auto-open-dialog.js then reopens it as a
+           real modal, centered, with the page dimmed and focus on the first button. #}
+        <dialog id="no-games-dialog" class="dialog" aria-labelledby="no-games-title" data-auto-open open>
+            <h2 id="no-games-title">No games fetched yet</h2>
+            <p>
+                Your library is empty, so there is nothing to pick from. Press "Fetch my games" to load it from Steam.
+                If it stays empty, check that your Steam profile's game details are set to public.
+            </p>
+            <div class="dialog-actions">
+                <form method="dialog"><button class="btn">Got it</button></form>
+                <form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>
+            </div>
+        </dialog>
+        <script src="/static/js/auto-open-dialog.js" defer></script>
+    {% endif %}
     {% if library %}
         {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away (pick a game,
            fetch games, log out, follow a link) with ticks that haven't been applied. Lives here, at the end of <body>, because a modal

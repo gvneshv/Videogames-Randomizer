@@ -52,7 +52,7 @@
     .library-list { flex: none; max-height: 55dvh; }
 }
 
-/* "Changes not applied" dialog (library.js).
+/* Modal dialogs: "Changes not applied" (opened by library.js) and "No games fetched yet" (opened by auto-open-dialog.js).
  * A native <dialog> is centered and focus-trapped by the browser when shown with showModal(). */
 .dialog {
     width: min(28rem, calc(100vw - 2rem));
@@ -67,3 +67,5 @@
 .dialog h2 { margin-bottom: 0.5rem; }
 .dialog p { margin: 0 0 1rem; }
 .dialog form { margin: 0; text-align: right; }
+/* Several buttons (each in its own form, because one of them posts and one just closes): one row, main action last. */
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }

@@ -2,8 +2,14 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from app.db import crud
+from app.db.session import Base, get_db
 from app.main import app
+from app.steam.client import Game as SteamGame
 
 BROWSER = {"accept": "text/html,application/xhtml+xml"}
 
@@ -69,3 +75,65 @@ def test_footer_is_a_panel_and_the_favicon_is_declared(client):
 
     assert '<footer class="panel site-footer">' in html
     assert '<link rel="icon" type="image/png" href="/static/img/shuffle.png">' in html
+
+
+# ---- "pick a game" with nothing to pick from ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def db_client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_picking_with_an_empty_library_opens_the_no_games_dialog(db, db_client, login_as):
+    crud.get_or_create_user(db, "steam1")
+    login_as(db_client, "steam1")
+
+    html = db_client.post("/randomize").text
+
+    assert '<dialog id="no-games-dialog"' in html
+    assert "No games fetched yet" in html
+    assert 'data-auto-open open>' in html  # visible even without script; auto-open-dialog.js reopens it as a modal
+    assert '<form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>' in html
+    assert '<script src="/static/js/auto-open-dialog.js" defer></script>' in html
+    assert 'class="error"' not in html  # the old inline red line is gone
+
+
+def test_the_no_games_dialog_is_not_shown_when_games_exist_but_all_are_unticked(db, db_client, login_as):
+    crud.get_or_create_user(db, "steam1")
+    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="Half-Life")])
+    crud.set_included(db, "steam1", [10], False)
+    login_as(db_client, "steam1")
+
+    html = db_client.post("/randomize").text
+
+    assert "no-games-dialog" not in html
+    assert "Every game is unticked" in html  # this case keeps its inline message so the library panel stays in view
+
+
+def test_the_no_games_dialog_does_not_appear_on_an_ordinary_visit(db, db_client, login_as):
+    crud.get_or_create_user(db, "steam1")
+    login_as(db_client, "steam1")
+
+    assert "no-games-dialog" not in db_client.get("/").text
+    assert "no-games-dialog" not in db_client.get("/?error=no_games").text  # the page is never driven by a query parameter
+
+
+def test_the_dialog_script_is_served(db_client):
+    response = db_client.get("/static/js/auto-open-dialog.js")
+
+    assert response.status_code == 200
+    assert "showModal" in response.text

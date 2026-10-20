@@ -175,6 +175,10 @@ stacked page (a fixed-height shell is unusable on a phone).
   focus moves to Apply. The browser's native leave-page prompt (which can't be customized) remains only as
   a fallback for closing the tab, reloading or typing a new address. Rendering is plain DOM (no virtualization): revisit only
   if it proves sluggish on very large libraries.
+- **"No games fetched yet" dialog:** pressing "Pick a game" with an empty library opens the same kind of dialog as "Changes not applied"
+  (centered, page dimmed) with a "Got it" button and a primary "Fetch my games" button, instead of an inline red line. The server renders it
+  with `open`, and `auto-open-dialog.js` reopens it as a real modal, so the message is still visible without script. "Every game is unticked"
+  stays an inline message because the library panel, where the fix is, must remain visible beside it.
 - **Main panel:** site title, user line (Steam display name), pool counter, Fetch / Pick, and two logout buttons: "Log out" (this
   browser) and "Log out on all devices" (see docs/ARCHITECTURE.md, section 2). Both are forms that POST, not links.
   Pages without a sidebar (logged out, result, 404) show it as a single centered panel.
