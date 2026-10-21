@@ -72,7 +72,8 @@ try {
     Invoke-Step 'pytest (SQLite)' { poetry run pytest -q }
 
     # The direct PostgreSQL port of the compose stack, with its throwaway development credentials.
-    $pgUrl = if ($env:CHECK_PG_URL) { $env:CHECK_PG_URL } else { 'postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker' }
+    # 127.0.0.1, not `localhost`: on Windows `localhost` tries IPv6 first, which Docker does not serve, and each new connection waits ~2 s for the refusal.
+    $pgUrl = if ($env:CHECK_PG_URL) { $env:CHECK_PG_URL } else { 'postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker' }
     $pgReady = $false
     if ($SkipPostgres) {
         Add-Result 'pytest (PostgreSQL)' 'skipped (-SkipPostgres)'

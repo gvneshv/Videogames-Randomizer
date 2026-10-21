@@ -3,7 +3,7 @@
     # 1. Create the tables in PostgreSQL with the migrations (the copy never creates or alters tables).
     poetry run alembic upgrade head
     # 2. Copy the rows.
-    poetry run python scripts/copy_sqlite_to_postgres.py --source ./gamepicker.db --target postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker
+    poetry run python scripts/copy_sqlite_to_postgres.py --source ./gamepicker.db --target postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker
 
 Use the direct PostgreSQL port, not PgBouncer's: this is a bulk administrative job, not request traffic.
 
@@ -108,7 +108,7 @@ def copy_database(source: Engine, target: Engine) -> dict[str, int]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--source", required=True, help="SQLite file path (./gamepicker.db) or a full SQLAlchemy URL")
-    parser.add_argument("--target", required=True, help="PostgreSQL URL, e.g. postgresql+psycopg://user:password@localhost:5432/gamepicker")
+    parser.add_argument("--target", required=True, help="PostgreSQL URL, e.g. postgresql+psycopg://user:password@127.0.0.1:5432/gamepicker")
     args = parser.parse_args(argv)
 
     source_url = args.source if "://" in args.source else f"sqlite:///{args.source}"

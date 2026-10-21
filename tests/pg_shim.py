@@ -1,6 +1,6 @@
 """Opt-in pytest plugin: run the whole suite on a real PostgreSQL server instead of in-memory SQLite.
 
-    $env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+    $env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker"
     poetry run pytest -p tests.pg_shim
 
 Use the *direct* PostgreSQL port, not PgBouncer's: the plugin creates a database and drops a schema, which is administration work.
@@ -78,7 +78,7 @@ def pytest_configure(config):
     global _test_url
     raw = os.environ.get("PG_TEST_URL")
     if not raw:
-        raise pytest.UsageError("tests.pg_shim needs PG_TEST_URL, e.g. postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker")
+        raise pytest.UsageError("tests.pg_shim needs PG_TEST_URL, e.g. postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker")
     base_url = make_url(raw)
     if base_url.get_backend_name() != "postgresql":
         raise pytest.UsageError(f"PG_TEST_URL must be a PostgreSQL URL, got {base_url.get_backend_name()!r}")

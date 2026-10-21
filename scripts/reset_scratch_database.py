@@ -1,7 +1,7 @@
 """Create an empty scratch database next to a PostgreSQL database and print its URL.
 
-    python scripts/reset_scratch_database.py postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker
-    -> postgresql+psycopg://gamepicker:***@localhost:5432/gamepicker_check   (the real password is printed, see below)
+    python scripts/reset_scratch_database.py postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker
+    -> postgresql+psycopg://gamepicker:***@127.0.0.1:5432/gamepicker_check   (the real password is printed, see below)
 
 `scripts/check.ps1` uses it to run `alembic upgrade head` and `alembic check` on a database nobody cares about,
 so a broken migration can never leave the development database half-migrated.
