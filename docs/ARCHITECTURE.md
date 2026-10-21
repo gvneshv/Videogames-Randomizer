@@ -280,6 +280,17 @@ a "delete my data" action (delete the user's rows and wallpaper; foreign keys wi
 statement); a retention rule for inactive users; and a short note that the session and theme cookies/localStorage are
 functional only (no tracking or ads exist today). Revisit if analytics, ads or donations are added.
 
+**Valve's rules (kept from the old design notes; review against Valve's current terms before launch):**
+
+- Valve's terms do not allow "Steam" in the product name, so the name is a placeholder: **Videogames Randomizer**.
+  It lives in one setting (`site_name` in `app/config.py`, override with the `SITE_NAME` env var) and every template reads it,
+  so renaming is a one-line change. Copy elsewhere still says "Steam" where it names the service being connected to; check that wording too.
+- The login button must be Valve's official "Sign in through Steam" image, unaltered (no resizing, recoloring or filters).
+  Valve offers two sizes: `sits_01.png` (longer, narrower, the full "Sign in through Steam" text) and `sits_02.png` (shorter, broader).
+  We use `sits_01.png`, saved as `app/static/img/sits_01.png`; no CSS may target it. The file must be downloaded from Valve itself.
+- The footer disclaimer wording is ours, not Valve's.
+- Cover art from Valve's CDN: whether storing copies is allowed is an open question (section 7); today nothing is stored.
+
 ## 10. Action list
 
 **Before a public launch**
