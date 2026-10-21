@@ -191,6 +191,11 @@ a missing value fails at start-up instead of quietly creating a SQLite file. `MI
 PostgreSQL port while the app goes through PgBouncer. README.md, "The local database", has the commands, including the one-off copy of an old
 SQLite file (`scripts/copy_sqlite_to_postgres.py`: one transaction, refuses a non-empty target, compares row counts).
 
+Use `127.0.0.1`, not `localhost`, in the database URLs on Windows: `localhost` resolves to `::1` first, Docker's published ports answer only on IPv4,
+and each connection attempt paid a refused connect (~2.0 s, **measured** on the owner's machine). With `localhost`, `alembic current` took 63.6 s and a
+new SQLAlchemy engine ~130 s before its first query; with `127.0.0.1`, `alembic current` took 2.9 s (1.5 s of that is Python and Poetry starting). Why the
+first connection of an engine multiplied the 2 s into ~130 s is not understood; the fix was verified, the mechanism was not.
+
 SQLite still works if you set it yourself, and the default test run uses it in memory because it is fast. It is more forgiving about types,
 time zones and locking, so the move did turn up two problems that SQLite had hidden, both fixed:
 timestamp defaults were timezone-aware and PostgreSQL shifted them by the server's UTC offset (`created_at` came back 3 hours ahead on a

@@ -8,7 +8,8 @@ Derived from the standalone download_covers.py. What changed for the app:
 - Covers are fetched concurrently (bounded) and only as many as the wallpaper needs, instead of everything in a list.
 - Nothing is written to disk. Each cover is decoded, shrunk to the size the collage uses and kept in memory only for the duration of one render;
   the caller persists only the finished wallpaper.
-  (Whether stored copies of cover art would be allowed is an open legal question - see docs/DESIGN.md - and not caching also avoids having to answer it.)
+  (Whether stored copies of cover art would be allowed is an open legal question - see docs/ARCHITECTURE.md,
+  section 7 - and not caching also avoids having to answer it.)
 - Images are decoded and resized in worker threads so the event loop keeps serving other users.
 """
 

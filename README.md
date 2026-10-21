@@ -20,6 +20,7 @@ Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the loc
      `python -c "import secrets; print(secrets.token_hex(32))"`
    - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
    - `DATABASE_URL` / `MIGRATION_DATABASE_URL` — the example values already match `docker-compose.yml`; see "The local database" below.
+     Keep `127.0.0.1` as the database host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s (alembic and the tests became minutes slower).
 3. Install dependencies:
    ```
    poetry install
@@ -67,7 +68,7 @@ If you do not care about the data, skip this: log in again and press "Fetch my g
 ```
 docker compose up -d --wait
 poetry run alembic upgrade head
-poetry run python scripts/copy_sqlite_to_postgres.py --source ./gamepicker.db --target postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker
+poetry run python scripts/copy_sqlite_to_postgres.py --source ./gamepicker.db --target postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker
 ```
 
 The script copies every table in one transaction, refuses to write into tables that already have rows, and compares row counts at the end.
@@ -107,17 +108,15 @@ to the website yet. Needs Pillow (`poetry add pillow`) and network access to Ste
 
     poetry run python -m app.wallpaper.cli --steamid <your SteamID> --size 3840x2160 --out wallpaper.jpg
 
-Details, measurements and open decisions are in `docs/DESIGN.md`.
-
 ## Frontend assets
 
 Everything the browser loads from `/static` lives in `app/static/` (the app must be started from the project root, since the path is relative):
 
 - `css/themes.css` - the three color themes (`midnight`, `console`, `neon`) as CSS custom properties.
-  Colors and contrast measurements are documented in `docs/DESIGN.md`; change both together.
+  Colors and contrast measurements are documented in `docs/DESIGN.md` (the color palettes); change both together.
 - `css/app.css`, `css/library.css` - layout and components; they contain no literal colors.
 - `js/theme.js` - dark-mode switch (saved in `localStorage`, falls back to the OS light/dark preference).
-- `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme (see `docs/DESIGN.md`).
+- `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme.
 - `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
 - `img/` - images you add yourself: `bg.png` (page background), `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
@@ -156,7 +155,7 @@ The type-check step needs pyright in the project environment (`poetry add --grou
 To run only the test suite on PostgreSQL (use port 5432, not PgBouncer's; it works in a separate `gamepicker_test` database, never in `gamepicker`):
 
 ```
-$env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@localhost:5432/gamepicker"
+$env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker"
 poetry run pytest -p tests.pg_shim
 Remove-Item Env:PG_TEST_URL
 ```
