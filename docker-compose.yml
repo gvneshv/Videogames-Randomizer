@@ -6,7 +6,7 @@
 #   docker compose down -v               stop AND delete the data
 #
 # The app talks to PgBouncer (port 6432); migrations and the test run talk to PostgreSQL directly (port 5432).
-# See README.md ("Running on PostgreSQL") for the DATABASE_URL values.
+# See README.md ("The local database") for the DATABASE_URL values.
 #
 # Everything here is for a developer machine: the credentials are throwaway and both ports are published on 127.0.0.1 only.
 # Production gets real secrets and its own configuration (slice A, next commits).

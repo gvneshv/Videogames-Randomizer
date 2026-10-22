@@ -56,6 +56,14 @@ serve any user; Steam does the identity work.
   against a running server), so the 30 days is an **inactivity** limit: someone who visits at least monthly stays signed in.
   Side effect: every response from the app, including `/static/...`, carries `Set-Cookie`. Serve `/static` from Nginx directly
   (already the plan, item 6 below), not through the app, or caches will refuse to store those responses.
+- **Cross-site requests: SameSite=Lax plus an Origin check.** A browser attaches `Origin` to a cross-origin POST,
+  so `OriginCheckMiddleware` (`app/security.py`) answers 403 to any POST/PUT/PATCH/DELETE
+  whose `Origin` is not the origin of `APP_BASE_URL`, including the literal `null`. A request with **no** `Origin` passes: that is a non-browser
+  client or a very old browser, and for those SameSite=Lax stays the protection. The check stops other *websites* from driving a visitor's browser;
+  it does not stop scripts and curl, which can send any header, and it is not a login check. Two consequences: behind Nginx `APP_BASE_URL` must be
+  the public `https://` address (it already has to be, for the `Secure` flag and the login callback), and in development the site must be opened at
+  exactly `APP_BASE_URL`, because `http://127.0.0.1:8000` against `http://localhost:8000` is another origin and every POST then gets this 403.
+  Not built: a per-form CSRF token. With Origin plus SameSite=Lax it would only add protection for a browser that sends neither.
 - **Authorization rule for every future endpoint:** take the SteamID from the session, never from the request body or
   URL. The existing endpoints already do this (e.g. `set_included` filters by the session's SteamID, so forged appids
   can't touch another user's data).
@@ -254,6 +262,15 @@ created_at, consented_at)` or columns on `users`. It is derived data: if the vol
 
 - `users` (exists) + `last_synced_at`.
 - `user_games` (exists): `included_in_random`, `completed`.
+- **Missing and hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
+  e.g. `availability`) with three states: `visible` (the default), `missing` (a sync no longer finds the game in the Steam library; the row is marked,
+  never deleted) and `hidden` (the user deliberately hid it). Both non-default states keep `included_in_random`, `completed` and list memberships.
+  The randomizer and the main list skip them. A `missing` game that shows up again in a later sync turns `visible` by itself; a `hidden` one stays
+  hidden, because that was the user's own decision. **Open points to settle before building:**
+  1. One column cannot remember "hidden *and* gone from Steam": if the sync marks a hidden game `missing`, the hide is lost when the game returns.
+     Either the sync never touches `hidden` rows, or the two facts get two columns.
+  2. A private profile makes `GetOwnedGames` return zero games (README, "Known limitations"). A sync must not read an empty answer as "everything
+     was removed"; decide what counts as a trustworthy answer before marking anything `missing`.
 - `lists(id, steamid FK, name, created_at)` and `list_games(list_id FK, appid)`, with caps (e.g. 20 lists per user) and
   `ON DELETE CASCADE`. "Completed" can stay the `completed` flag; "Never played" is a filter on playtime, which means
   storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
@@ -309,11 +326,19 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).
    Do not log the query string of `/auth/steam/callback` (section 2).
-7. CSRF: state-changing POSTs rely on SameSite=Lax cookies; consider an Origin check. (Logout is already a POST.)
-8. Security headers (CSP without inline scripts is already possible; inline `style=` attributes in `index.html` need
-   moving to CSS first), plus `X-Content-Type-Options` and `Referrer-Policy`.
+   Keep `/healthz` off the public internet (internal network or the Docker healthcheck only): each call runs a database query, so an open
+   endpoint is a cheap way to use up connections. Add HSTS here (it only means something over HTTPS, and TLS ends in Nginx), and
+   `X-Content-Type-Options: nosniff` for `/static` once Nginx serves those files itself (the app's own headers then no longer reach them).
+7. ~~CSRF: Origin check on state-changing requests.~~ Done (section 2).
+8. ~~Security headers: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.~~ Done (`app/security.py`; the policy allows only our own
+   origin and no inline scripts or styles, so the three inline `style=` attributes became the existing `inline-form` class).
+   `tests/test_security.py` scans the templates and scripts, so a change the policy would block fails the test run. **Not checked in a real browser:**
+   the policy was checked against the templates and the HTTP responses only, so open every page once with the devtools console visible and look for
+   "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
+   use an inline `style=` attribute.
 9. Privacy policy, terms, delete-my-data, footer links.
-10. Health check, structured logs, error alerting, and a **load test** of the deployed setup.
+10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
+    the response). Still open: structured logs, error alerting, and a **load test** of the deployed setup.
 
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
 with status and backoff; HTML sanitizing; hotlink decision implemented.
@@ -321,7 +346,7 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 **Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
-**Later** - lists UI, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - lists UI, missing/hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout
@@ -330,12 +355,14 @@ limits must be exact across workers.
 app/
   main.py          builds the app: middleware, static files, routers, the themed 404
   config.py        settings from environment variables, read once at start-up
+  security.py      middleware: security headers (CSP, ...) and the cross-origin check
   randomizer.py    picks a game; no I/O
   routers/         HTTP layer only: read the request, call db/ and steam/, render a template or redirect
     common.py        Jinja environment and the display-name refresh (needed by more than one router)
     pages.py         index page, random pick
     auth.py          sign in / out with Steam
     library.py       fetch the library (cooldown, concurrency cap), save checklist ticks
+    health.py        /healthz for Docker and monitors
   db/              persistence
     session.py       engine, session factory, Base, get_db
     models.py        tables

@@ -38,6 +38,8 @@ Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the loc
    poetry run uvicorn app.main:app --reload
    ```
 7. Open http://localhost:8000, click "Log in through Steam".
+   Open the site at exactly the address in `APP_BASE_URL`: POST requests (Fetch, Randomize, Apply, log out) are refused with a 403 when the browser's
+   origin differs, so `http://127.0.0.1:8000` does not work while `APP_BASE_URL` says `localhost`.
 
 ## The local database
 
