@@ -25,7 +25,10 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 /* One switch for the background: the attribute that turns the image on is the same one themes.css uses to make the header text readable over it.
- * To use a different image (e.g. a user's generated collage), override --bg-image inline on <html>. */
+ * To use a different image (e.g. a user's generated collage),
+ * set --bg-image on <html> from a script with `document.documentElement.style.setProperty("--bg-image", ...)`, or serve a stylesheet that sets it.
+ * NOT a `style="..."` attribute in the markup:
+ * the Content-Security-Policy (app/security.py) blocks inline styles, and the image itself must come from our own origin (`img-src 'self'`). */
 :root[data-bg="image"] { --bg-image: url("/static/img/bg.png"); }
 
 /* Author rules like `display: flex` would otherwise silently override the hidden attribute. */

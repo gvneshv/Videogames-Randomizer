@@ -1,6 +1,6 @@
 """Application wiring: builds the FastAPI app, installs middleware, mounts static files and includes the routers.
 
-The routes themselves live in `app/routers/` (auth, pages, library); only app-wide behaviour (the themed 404) stays here.
+The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404) stays here.
 Run from the project root (`uvicorn app.main:app`): /static and the templates use paths relative to the working directory.
 """
 
@@ -14,8 +14,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.log_filters import RedactQueryString
-from app.routers import auth, library, pages
+from app.routers import auth, health, library, pages
 from app.routers.common import templates
+from app.security import OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
 
 # httpx logs every request URL at INFO level, and Steam's Web API carries our API key in the URL's query string,
 # so any deployment that turns INFO logging on (a common default) would write the key to its logs on every sync.
@@ -37,6 +38,11 @@ app.add_middleware(
     same_site="lax",
     https_only=settings.session_https_only,
 )
+# Starlette runs the middleware added LAST first, so the order here is: security headers
+# (outermost, so that even the origin check's 403 carries them) -> origin check -> session.
+# See app/security.py for what each one does and does not protect against.
+app.add_middleware(OriginCheckMiddleware, allowed_origin=origin_of(settings.app_base_url))
+app.add_middleware(SecurityHeadersMiddleware)
 # Fonts, CSS and JS.
 # Path is relative to the working directory (like the templates), so run from the project root.
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -44,6 +50,7 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(library.router)
+app.include_router(health.router)
 
 
 @app.exception_handler(StarletteHTTPException)
