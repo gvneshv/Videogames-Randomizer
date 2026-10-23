@@ -1,6 +1,6 @@
 """Application wiring: builds the FastAPI app, installs middleware, mounts static files and includes the routers.
 
-The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404) stays here.
+The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404 and 429 pages) stays here.
 Run from the project root (`uvicorn app.main:app`): /static and the templates use paths relative to the working directory.
 """
 
@@ -8,12 +8,15 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.log_filters import RedactQueryString
+from app.ratelimit import limiter
 from app.routers import auth, health, library, pages
 from app.routers.common import templates
 from app.security import OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
@@ -29,6 +32,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("uvicorn.access").addFilter(RedactQueryString(auth.CALLBACK_PATH))
 
 app = FastAPI()
+# SlowAPI looks the limiter up here; the limits themselves are decorators on the routes (see app/ratelimit.py).
+app.state.limiter = limiter
 # The cookie is HttpOnly (page scripts cannot read it) and SameSite=Lax (not sent on cross-site POSTs) - both are Starlette's own flags.
 # `max_age` is an inactivity limit, `https_only` follows APP_BASE_URL; see Settings for both.
 app.add_middleware(
@@ -67,3 +72,18 @@ async def themed_404(request: Request, exc: StarletteHTTPException):
     if is_page_miss and "text/html" in request.headers.get("accept", ""):
         return templates.TemplateResponse(request, "404.html", {"steamid": request.session.get("steamid")}, status_code=404)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def too_many_requests(request: Request, exc: RateLimitExceeded):
+    """Answer a request that hit a rate limit with a 429: a themed page for people, JSON for everything else.
+
+    Registered for this exact class because RateLimitExceeded is a subclass of Starlette's HTTPException,
+    and Starlette picks the most specific handler, so `themed_404` above never sees it.
+    `Retry-After` is the length of the limit's window, an upper bound on the wait (the counter may reset sooner).
+    """
+    assert exc.limit is not None  # always set by RateLimitExceeded.__init__; SlowAPI only declares it as `limit = None` on the class
+    headers = {"Retry-After": str(exc.limit.limit.get_expiry())}
+    if "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "rate_limited.html", status_code=429, headers=headers)
+    return JSONResponse({"detail": "Too many requests"}, status_code=429, headers=headers)

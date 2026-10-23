@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db
+from app.ratelimit import AUTH_LIMIT, limiter
 from app.routers.common import SESSION_STEAMID_KEY, SESSION_VERSION_KEY, CurrentSteamId, refresh_persona_name, templates
 from app.steam.auth import build_login_redirect_url, verify_login_callback
 from app.steam.client import SteamUnavailableError
@@ -19,12 +20,14 @@ CALLBACK_PATH = "/auth/steam/callback"
 
 
 @router.get("/auth/steam/login")
-async def login():
+@limiter.limit(AUTH_LIMIT)
+async def login(request: Request):  # `request` is required by the rate-limit decorator
     redirect_url = build_login_redirect_url(settings.app_base_url, CALLBACK_PATH)
     return RedirectResponse(redirect_url)
 
 
 @router.get(CALLBACK_PATH)
+@limiter.limit(AUTH_LIMIT)
 async def steam_callback(request: Request, db: Session = Depends(get_db)):
     try:
         steamid = await verify_login_callback(dict(request.query_params), f"{settings.app_base_url}{CALLBACK_PATH}")

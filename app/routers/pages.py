@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db import crud
 from app.db.session import get_db
 from app.randomizer import pick_random_game
+from app.ratelimit import RANDOMIZE_LIMIT, limiter
 from app.routers.common import CurrentSteamId, templates
 
 router = APIRouter()
@@ -60,6 +61,7 @@ async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends
 
 
 @router.post("/randomize", response_class=HTMLResponse)
+@limiter.limit(RANDOMIZE_LIMIT)
 async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     games = []
     if steamid:

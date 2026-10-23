@@ -1,0 +1,47 @@
+"""Per-client rate limits (SlowAPI), applied as decorators on the few routes that cost us something.
+
+What it is for: a person or script pressing a button in a loop must not be able to make us call Steam, write to the database or burn CPU without bound.
+What it is not: a replacement for Nginx's `limit_req` (the coarse front line, docs/ARCHITECTURE.md section 10, item 5), and not a login check.
+
+Three facts decide how far to trust these numbers:
+
+- **The counters live in this worker process's memory** (SlowAPI's default).
+  With N workers a limit of 10/minute is really up to 10 x N per minute, and a restart empties the counters.
+  That is fine for "stop the loop", which is the goal here.
+  It is not an exact quota; exact per-user limits across workers would need a shared store such as Redis (docs/ARCHITECTURE.md, section 5, item 7).
+- **The client is identified by IP address**, taken from `request.client.host`.
+  Behind Nginx that is Nginx's own address unless uvicorn runs with `--proxy-headers --forwarded-allow-ips <the Nginx address>`,
+  which makes uvicorn replace it with the real client from `X-Forwarded-For`.
+  Do that, and trust ONLY the proxy's address:
+  with `*`, or with the app port reachable from the internet, anyone can send their own `X-Forwarded-For` and pick a fresh bucket on every request.
+  Without it, everybody shares one bucket and the first busy minute locks everyone out.
+  Uvicorn's default already trusts 127.0.0.1, so local development needs nothing.
+- **People behind one address share a bucket** (a university, an office, mobile carriers' NAT).
+  The numbers below are deliberately generous for that reason: a person using the site normally never gets near them.
+
+To limit a route:
+put `@limiter.limit(...)` BELOW the `@router.<method>(...)` line, and give the function a `request: Request` parameter, which SlowAPI needs to find the client.
+Above the route decorator it still runs, but the route has already been registered without the limit, so nothing is limited and nothing complains.
+tests/test_ratelimit.py fails in that case, which is the reason every limited route has a test there.
+
+SlowAPI itself reads `RATELIMIT_ENABLED` (and a few other `RATELIMIT_*` keys) from the environment or `.env`.
+`RATELIMIT_ENABLED=false` is how a load test switches the limiter off (docs/ARCHITECTURE.md, section 10, item 10); never leave it set in production.
+tests/conftest.py pins it to `true`, so a leftover value in a developer's shell cannot silently disable the tests below.
+"""
+
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+# Starting the Steam sign-in, and the callback Steam sends the browser back to.
+# The callback matters more than it looks: every request to it makes our server call Steam to check the assertion, so it is an outbound-traffic amplifier.
+AUTH_LIMIT = "10/minute"
+
+# "Fetch my games" already has a per-user 10-minute cooldown (`claim_sync`).
+# This limit sits in front of it, so that a flood of presses does not even reach the database write that claims the cooldown.
+REFRESH_LIMIT = "5/minute"
+
+# Cheap, but it reads the user's whole library.
+# Nobody legitimately presses "Pick a random game" more often than every couple of seconds.
+RANDOMIZE_LIMIT = "30/minute"
+
+limiter = Limiter(key_func=get_remote_address)

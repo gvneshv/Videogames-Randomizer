@@ -29,8 +29,21 @@ TEST_ENVIRONMENT = {
     "DB_POOL_SIZE": "10",
     "DB_MAX_OVERFLOW": "10",
     "DB_POOL_TIMEOUT_SECONDS": "10",
+    # Read by SlowAPI itself, not by Settings (see app/ratelimit.py).
+    # Pinned because it is exactly what a developer sets in the shell for a load test and then forgets, which would turn every rate-limit test into a silent pass.
+    "RATELIMIT_ENABLED": "true",
 }
 os.environ.update(TEST_ENVIRONMENT)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Start every test with empty rate-limit counters.
+    They live in process memory and the TestClient always arrives from the same address,
+    so without this, tests that press Randomize or Fetch would eat into each other's budget depending on run order."""
+    from app.ratelimit import limiter  # imported here: it needs the environment above to be in place first
+
+    limiter.reset()
 
 
 @pytest.fixture

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">429</span></p>
+    <h1>Slow down a little</h1>
+    {# Shown instead of the requested page when a rate limit is hit (see too_many_requests in main.py). #}
+    <p>You've made a lot of requests in a short time, so this one was not carried out.</p>
+    <p>Wait a minute and try again. Nothing was lost.</p>
+    <a class="btn btn-primary" href="/">Back to the main page</a>
+{% endblock %}

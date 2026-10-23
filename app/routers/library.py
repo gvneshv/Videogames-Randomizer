@@ -8,7 +8,7 @@ Slice 3 added the library checklist: POST /games/inclusion saves a batch of tick
 import asyncio
 import math
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db
+from app.ratelimit import REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, get_owned_games
 
@@ -37,11 +38,13 @@ class InclusionChanges(BaseModel):
 
 
 @router.post("/games/refresh")
-async def refresh_games(steamid: CurrentSteamId, db: Session = Depends(get_db)):
+@limiter.limit(REFRESH_LIMIT)
+async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):  # `request`: see app/ratelimit.py
     """Fetch the user's library from Steam and merge it into the DB.
 
     Guarded three ways, because this is the one expensive endpoint (see docs/ARCHITECTURE.md, section 5):
     a per-process cap on simultaneous syncs, a per-user cooldown, and Steam failures that don't burn the user's cooldown.
+    A per-IP rate limit (app/ratelimit.py) sits in front of all three.
     Every outcome redirects back to the index page; the reason is carried in `?notice=` and shown there.
     """
     if steamid is None:
