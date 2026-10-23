@@ -321,8 +321,15 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
 3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Still to do: strong secret from
    the environment; `APP_BASE_URL=https://...` in production (that is what turns on the `Secure` flag);
    run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.
+   Trust **only** the proxy's address, never `*`: the rate limits (item 5) identify people by that IP, so a spoofable `X-Forwarded-For` lets anyone pick a new bucket per request.
+   The app's own port must not be reachable from outside the Docker network.
 4. ~~Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.~~ Done (section 5, item 1).
-5. Rate limiting: Nginx `limit_req` per IP plus SlowAPI on refresh, randomize, login and (later) wallpaper.
+5. Rate limiting: ~~SlowAPI per client IP on login, the login callback, refresh and randomize~~ done (`app/ratelimit.py`: 10, 10, 5 and 30 requests per minute).
+   A request over the limit is refused before the route runs and answered with 429, a themed page for browsers and JSON with `Retry-After` otherwise.
+   The counters are in each worker's memory (section 5, item 7), and people behind one address share a budget, so the numbers are generous on purpose.
+   Still to do: Nginx `limit_req` per IP as the coarse front line, SlowAPI on the wallpaper endpoint once it exists, and the proxy flags from item 3 in the real run command (without them every visitor shares one bucket).
+   Not limited today, so decide on purpose: `POST /games/inclusion` (one UPDATE) and the two logout endpoints.
+   A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).
    Do not log the query string of `/auth/steam/callback` (section 2).
@@ -356,6 +363,7 @@ app/
   main.py          builds the app: middleware, static files, routers, the themed 404
   config.py        settings from environment variables, read once at start-up
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
+  ratelimit.py     the SlowAPI limiter and the per-route budgets
   randomizer.py    picks a game; no I/O
   routers/         HTTP layer only: read the request, call db/ and steam/, render a template or redirect
     common.py        Jinja environment and the display-name refresh (needed by more than one router)

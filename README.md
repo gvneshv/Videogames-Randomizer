@@ -89,9 +89,11 @@ The test suite itself uses in-memory SQLite by default because that is fast; `sc
 - **Private/friends-only profiles return zero games.** Steam's
   `GetOwnedGames` endpoint only returns data if the account's "game details"
   privacy setting is Public. There's no API-level way around this.
-- **No rate limiting yet** on `/games/refresh` — add this (SlowAPI, already
-  in your stack) before this is public-facing, so a user can't hammer the
-  Steam API by mashing the button.
+- **Rate limits are per IP address and per worker process.** Login, its
+  callback, `/games/refresh` and `/randomize` answer 429 when pressed too
+  often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
+  run with `--proxy-headers --forwarded-allow-ips <Nginx address>`, or every
+  visitor looks like the same address.
 - **Games are keyed by Steam appid, not name** — this is deliberate, since
   it's what actually distinguishes a remaster/remake from the original when
   they share a display name.
