@@ -90,8 +90,8 @@ The test suite itself uses in-memory SQLite by default because that is fast; `sc
   `GetOwnedGames` endpoint only returns data if the account's "game details"
   privacy setting is Public. There's no API-level way around this.
 - **Rate limits are per IP address and per worker process.** Login, its
-  callback, `/games/refresh` and `/randomize` answer 429 when pressed too
-  often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
+  callback, `/games/refresh`, `/randomize` and the library's Apply button
+  answer 429 when pressed too often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
   run with `--proxy-headers --forwarded-allow-ips <Nginx address>`, or every
   visitor looks like the same address.
 - **Games are keyed by Steam appid, not name** — this is deliberate, since
@@ -121,6 +121,8 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `css/app.css`, `css/library.css` - layout and components; they contain no literal colors.
 - `js/theme.js` - dark-mode switch (saved in `localStorage`, falls back to the OS light/dark preference).
 - `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme.
+- `js/auto-open-dialog.js` - opens the server-rendered message dialog as a modal. Every message on the site is a dialog with a "Got it" button, built with the
+  `alert` macro in `app/templates/_dialogs.html`; add new messages the same way, not as inline text.
 - `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
 - `img/` - images you add yourself: `bg.png` (page background), `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.

@@ -324,11 +324,13 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
    Trust **only** the proxy's address, never `*`: the rate limits (item 5) identify people by that IP, so a spoofable `X-Forwarded-For` lets anyone pick a new bucket per request.
    The app's own port must not be reachable from outside the Docker network.
 4. ~~Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.~~ Done (section 5, item 1).
-5. Rate limiting: ~~SlowAPI per client IP on login, the login callback, refresh and randomize~~ done (`app/ratelimit.py`: 10, 10, 5 and 30 requests per minute).
+5. Rate limiting: ~~SlowAPI per client IP on login, the login callback, refresh, randomize and Apply (`POST /games/inclusion`)~~ done (`app/ratelimit.py`: 10, 10, 5, 30 and 30 requests per minute).
+   A "request" is one press of the button, whatever it carries: Apply sends all pending ticks in one request, so the budget counts presses, not games.
    A request over the limit is refused before the route runs and answered with 429, a themed page for browsers and JSON with `Retry-After` otherwise.
    The counters are in each worker's memory (section 5, item 7), and people behind one address share a budget, so the numbers are generous on purpose.
    Still to do: Nginx `limit_req` per IP as the coarse front line, SlowAPI on the wallpaper endpoint once it exists, and the proxy flags from item 3 in the real run command (without them every visitor shares one bucket).
-   Not limited today, so decide on purpose: `POST /games/inclusion` (one UPDATE) and the two logout endpoints.
+   Not limited today, on purpose: the two logout endpoints (each is one cookie clear or one UPDATE, and a person who is signing out is not an abuse case).
+   When Apply is refused, `library.js` shows the "couldn't save" dialog and keeps the ticks pending, so nothing is lost.
    A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
    is down; keep the app's own themed 404 (it knows whether the user is logged in).
@@ -388,6 +390,12 @@ Rules that keep it from turning back into a flat pile:
 
 - **Direction of imports:** `routers` -> `db`, `steam`, `randomizer`; `db` and `steam` never import `routers`; `wallpaper` imports `db` only in its CLI.
   `main.py` is wiring only; a new feature gets a new router file instead of growing `main.py`.
+- **Messages to the person are dialogs.** Every notice, error and refusal is a modal `<dialog>` with a "Got it" button, built with the `alert` macro in
+  `templates/_dialogs.html`; never an inline paragraph above the buttons and never a one-off style. The server renders it with `open` and
+  `static/js/auto-open-dialog.js` turns it into a real modal (and removes `?notice=` from the address once it is dismissed, so a reload does not repeat it);
+  dialogs that a script opens after a click (the save-error dialog in `library.js`) use the same macro with `auto_open=false`.
+  The status line next to Apply is for progress only (saving, saved, unsaved). Whole-page errors (404, 429, "Steam isn't answering" at login) stay pages.
+  `tests/test_alerts.py` fails if a template gets an inline message paragraph.
 - **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name
   where it is *used* (e.g. `app.routers.library.get_owned_games`), not where it is defined.
 - **When to split further:** `db/crud.py` into a `db/crud/` package by domain (users, library, lists, metadata) once it passes ~400 lines.
