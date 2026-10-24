@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db
-from app.ratelimit import REFRESH_LIMIT, limiter
+from app.ratelimit import INCLUSION_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, get_owned_games
 
@@ -78,7 +78,8 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
 
 
 @router.post("/games/inclusion")
-async def update_inclusion(changes: InclusionChanges, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+@limiter.limit(INCLUSION_LIMIT)
+async def update_inclusion(request: Request, changes: InclusionChanges, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     """Apply a batch of include/exclude changes for the logged-in user.
 
     Returns the new pool size so the page can refresh its counter from the source of truth instead of guessing.

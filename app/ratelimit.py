@@ -40,6 +40,11 @@ AUTH_LIMIT = "10/minute"
 # This limit sits in front of it, so that a flood of presses does not even reach the database write that claims the cooldown.
 REFRESH_LIMIT = "5/minute"
 
+# "Apply" in the library checklist: one request per press, whatever the number of ticked games.
+# Cheap (a single UPDATE), but nobody applies changes more than a few times a minute,
+# and the fetch() has to be told "no" somewhere too: library.js shows a dialog on 429.
+INCLUSION_LIMIT = "30/minute"
+
 # Cheap, but it reads the user's whole library.
 # Nobody legitimately presses "Pick a random game" more often than every couple of seconds.
 RANDOMIZE_LIMIT = "30/minute"

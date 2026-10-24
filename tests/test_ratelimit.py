@@ -49,17 +49,18 @@ def exhaust_randomize(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "budget"),
+    ("method", "path", "budget", "kwargs"),
     [
-        ("GET", "/auth/steam/login", 10),
-        ("GET", CALLBACK_PATH, 10),
-        ("POST", "/games/refresh", 5),
-        ("POST", "/randomize", 30),
+        ("GET", "/auth/steam/login", 10, {}),
+        ("GET", CALLBACK_PATH, 10, {}),
+        ("POST", "/games/refresh", 5, {}),
+        ("POST", "/randomize", 30, {}),
+        ("POST", "/games/inclusion", 30, {"json": {"include": []}}),
     ],
-    ids=["login", "login-callback", "refresh", "randomize"],
+    ids=["login", "login-callback", "refresh", "randomize", "apply-ticks"],
 )
-def test_a_route_allows_exactly_its_budget_per_minute_and_then_answers_429(client, method, path, budget):
-    statuses = press(client, method, path, budget + 1)
+def test_a_route_allows_exactly_its_budget_per_minute_and_then_answers_429(client, method, path, budget, kwargs):
+    statuses = press(client, method, path, budget + 1, **kwargs)
 
     assert 429 not in statuses[:budget]
     assert statuses[budget] == 429
