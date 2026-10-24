@@ -8,8 +8,9 @@
     {% if library %}
         {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
         <aside class="panel library-panel library" aria-labelledby="library-title"
-               data-saving="Saving…" data-saved="Saved" data-error="Couldn't save your changes. Try again."
+               data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked; press Apply to try again."
                data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
+               data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
                data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected">
             <h2 id="library-title">Your library</h2>
             <input type="search" id="library-search" class="search" placeholder="Search your games…"
@@ -42,12 +43,8 @@
 {% block content %}
     <h1>{{ site_name }}</h1>
 
+    {# Messages (failed login, "nothing to pick from", fetch outcomes) are dialogs, rendered in the scripts block at the end of this page. #}
     {% if not steamid %}
-        {# Set by the login callback when Steam's answer could not be verified (via ?notice=login_failed). Shown here, not with the other
-           notices below, because the person is not logged in when it happens. #}
-        {% if notice == "login_failed" %}
-            <p class="error">Steam login didn't go through. Please try again.</p>
-        {% endif %}
         <p>Log in with Steam to fetch your library.</p>
         {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this
            image. Put Valve's approved file at app/static/img/sits_01.png. Until it exists, the alt text is shown as the link text. #}
@@ -58,23 +55,6 @@
             <span class="badge" id="pool-count">{{ included_count }}</span>
             of {{ game_count }} game(s) are in the random pool.
         </p>
-
-        {# error == "no_games" is not an inline message: it opens the "No games fetched yet" dialog (see the scripts block below). #}
-        {% if error == "none_included" %}
-            <p class="error">
-                Every game is unticked, so there is nothing to pick from.
-                Tick at least one in your library and press Apply.
-            </p>
-        {% endif %}
-
-        {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. Cooldown and busy are not errors, so they use the quiet style. #}
-        {% if notice == "sync_cooldown" %}
-            <p class="hint">You fetched your library a moment ago. You can fetch it again in about {{ wait_minutes }} min.</p>
-        {% elif notice == "sync_busy" %}
-            <p class="hint">We're busy right now. Please try fetching your library again in a minute.</p>
-        {% elif notice == "steam_unavailable" %}
-            <p class="error">Steam isn't answering right now, so your library wasn't updated. Nothing was lost; try again in a few minutes.</p>
-        {% endif %}
 
         <form action="/games/refresh" method="post" class="inline-form">
             <button class="btn" type="submit">Fetch my games</button>
@@ -95,23 +75,40 @@
     {% endif %}
 {% endblock %}
 {% block scripts %}
-    {% if steamid and error == "no_games" %}
-        {# Shown when "Pick a game" is pressed before any library was fetched. Same look as the "Changes not applied" dialog below.
-           Rendered with `open` so it is still visible (as a plain box) if the script cannot run; auto-open-dialog.js then reopens it as a
-           real modal, centered, with the page dimmed and focus on the first button. #}
-        <dialog id="no-games-dialog" class="dialog" aria-labelledby="no-games-title" data-auto-open open>
-            <h2 id="no-games-title">No games fetched yet</h2>
-            <p>
-                Your library is empty, so there is nothing to pick from. Press "Fetch my games" to load it from Steam.
-                If it stays empty, check that your Steam profile's game details are set to public.
-            </p>
-            <div class="dialog-actions">
-                <form method="dialog"><button class="btn">Got it</button></form>
-                <form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>
-            </div>
-        </dialog>
-        <script src="/static/js/auto-open-dialog.js" defer></script>
+    {% from "_dialogs.html" import alert %}
+    {# Every message to the person is a dialog built with the `alert` macro (see _dialogs.html); auto-open-dialog.js opens it as a modal.
+       At most one is rendered per page: `error` comes from a POST to /randomize, `notice` from a redirect (`?notice=`, whitelisted in
+       routers/pages.py), and those two never happen together.
+       A logged-out visitor can only see the failed-login message; the others describe the library, which they don't have. #}
+    {% if not steamid %}
+        {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
+        {% if notice == "login_failed" %}
+            {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
+        {% endif %}
+    {% elif error == "no_games" %}
+        {# "Pick a game" was pressed before any library was fetched. #}
+        {% call alert("no-games-dialog", "No games fetched yet", fetch_button=true) %}
+            Your library is empty, so there is nothing to pick from. Press "Fetch my games" to load it from Steam.
+            If it stays empty, check that your Steam profile's game details are set to public.
+        {% endcall %}
+    {% elif error == "none_included" %}
+        {# The library is on the page behind the dialog, so the person can fix this without going anywhere. #}
+        {% call alert("none-included-dialog", "Nothing to pick from") %}
+            Every game is unticked, so there is nothing to pick from. Tick at least one in your library and press Apply.
+        {% endcall %}
+    {% elif notice == "sync_cooldown" %}
+        {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. #}
+        {% call alert("sync-cooldown-dialog", "Too soon to fetch again") %}
+            You fetched your library a moment ago. You can fetch it again in about {{ wait_minutes }} min.
+        {% endcall %}
+    {% elif notice == "sync_busy" %}
+        {% call alert("sync-busy-dialog", "We're busy right now") %}Please try fetching your library again in a minute.{% endcall %}
+    {% elif notice == "steam_unavailable" %}
+        {% call alert("steam-unavailable-dialog", "Steam isn't answering") %}
+            Steam isn't answering right now, so your library wasn't updated. Nothing was lost; try again in a few minutes.
+        {% endcall %}
     {% endif %}
+    <script src="/static/js/auto-open-dialog.js" defer></script>
     {% if library %}
         {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away (pick a game,
            fetch games, log out, follow a link) with ticks that haven't been applied. Lives here, at the end of <body>, because a modal
@@ -124,6 +121,9 @@
             </p>
             <form method="dialog"><button class="btn btn-primary" id="unsaved-ok">Got it</button></form>
         </dialog>
+        {# Opened by library.js when Apply fails (the server said no, the session expired, too many presses, or the network is down).
+           The sentence comes from the data-* strings on the library panel and is filled in by the script. #}
+        {% call alert("save-error-dialog", "Couldn't save your changes", auto_open=false) %}<span id="save-error-text"></span>{% endcall %}
         <script src="/static/js/library.js" defer></script>
     {% endif %}
 {% endblock %}

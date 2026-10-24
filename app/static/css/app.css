@@ -178,9 +178,6 @@ a { color: var(--color-accent); }
     font: 0.9rem var(--font-body);
 }
 
-/* Error text is never color-only: the message itself says what went wrong (and templates may add an icon/label). */
-.error { color: var(--color-error); font-weight: 600; }
-
 /* Pixel-font badge for short numeric labels only. */
 .badge {
     display: inline-block;

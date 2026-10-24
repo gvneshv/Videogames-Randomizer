@@ -1,0 +1,23 @@
+{#
+   The one pattern for every message the site shows a person: a modal <dialog> with a title, a sentence or two, and a "Got it" button.
+   Not an inline paragraph above the buttons, and not a one-off style per message. New messages use this macro.
+
+   - `auto_open=true` (the default): the server decides to show it when the page loads (a `?notice=` redirect, a refused action).
+     It is rendered with `open`, so it is still visible as a plain box if the script cannot run;
+     auto-open-dialog.js then reopens it as a real modal (centered, page dimmed, focus inside).
+   - `auto_open=false`: rendered closed, for dialogs a script opens in response to something the person did (library.js).
+   - `fetch_button=true`: adds a "Fetch my games" button next to "Got it" (used when the library is empty).
+   - The body is the call block: {% call alert("some-id", "Title") %}Text.{% endcall %}
+
+   Underscore prefix: a partial that is imported by other templates, never rendered on its own.
+#}
+{% macro alert(id, title, auto_open=true, fetch_button=false) -%}
+<dialog id="{{ id }}" class="dialog" aria-labelledby="{{ id }}-title"{% if auto_open %} data-auto-open open{% endif %}>
+    <h2 id="{{ id }}-title">{{ title }}</h2>
+    <p>{{ caller() }}</p>
+    <div class="dialog-actions">
+        <form method="dialog"><button class="btn{% if not fetch_button %} btn-primary{% endif %}">Got it</button></form>
+        {% if fetch_button %}<form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>{% endif %}
+    </div>
+</dialog>
+{%- endmacro %}

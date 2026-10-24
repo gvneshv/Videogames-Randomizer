@@ -4,6 +4,7 @@
  * Two different numbers are shown, on purpose: the live "N of M selected" readout (every ticked game, saved or not) and,
  * in the status line, "Unsaved changes" while ticks differ from what is saved.
  * The Apply button itself carries no number.
+ * The status line is for progress only (saving, saved, unsaved); anything that went wrong is a dialog, like every other message on the site.
  *
  * Design notes for contributors:
  * - "Pending" is derived from the DOM, not tracked in a separate structure:
@@ -55,7 +56,7 @@
   var message = {
     kind: "",
     text: "",
-  }; /* kind: "saving" | "saved" | "error" | "" */
+  }; /* kind: "saving" | "saved" | "" */
 
   /* Rows and their lowercased names, computed once: filtering then needs no DOM reads, which keeps typing smooth with thousands of games. */
   var rows = Array.prototype.map.call(list.children, function (li) {
@@ -81,20 +82,17 @@
   }
 
   /* One place decides what the status line says, from the current state:
-   * saving/error messages win, then "Unsaved changes" while anything is pending, then the last "Saved". */
+   * "Saving…" wins, then "Unsaved changes" while anything is pending, then the last "Saved". */
   function renderStatus() {
     var text = "";
-    var isError = false;
-    if (message.kind === "saving" || message.kind === "error") {
+    if (message.kind === "saving") {
       text = message.text;
-      isError = message.kind === "error";
     } else if (pendingBoxes().length) {
       text = section.dataset.pending;
     } else if (message.kind === "saved") {
       text = message.text;
     }
     status.textContent = text;
-    status.classList.toggle("is-error", isError);
   }
 
   function setMessage(kind, text) {
@@ -183,11 +181,15 @@
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
-        setMessage(
-          "error",
+        /* 401: the login ran out. 429: too many presses (see app/ratelimit.py).
+         * Anything else: the server refused or failed. */
+        setMessage("", "");
+        showSaveError(
           response.status === 401
             ? section.dataset.expired
-            : section.dataset.error,
+            : response.status === 429
+              ? section.dataset.rateLimited
+              : section.dataset.error,
         );
         return;
       }
@@ -200,10 +202,9 @@
       }
       setMessage("saved", section.dataset.saved);
     } catch (err) {
-      setMessage(
-        "error",
-        section.dataset.error,
-      ); /* Network failure: changes stay pending so the user can retry. */
+      /* Network failure: changes stay pending so the user can retry. */
+      setMessage("", "");
+      showSaveError(section.dataset.error);
     } finally {
       busy = false;
       refreshButton();
@@ -225,6 +226,22 @@
 
   /* Leaving with unapplied changes would silently discard them. */
   var dialog = document.getElementById("unsaved-dialog");
+  var errorDialog = document.getElementById("save-error-dialog");
+  var errorText = document.getElementById("save-error-text");
+
+  /* Apply failed: say so in a dialog (the same pattern as every other message), and leave the ticks pending so nothing is lost. */
+  function showSaveError(text) {
+    if (
+      errorDialog &&
+      errorText &&
+      typeof errorDialog.showModal === "function"
+    ) {
+      errorText.textContent = text;
+      errorDialog.showModal();
+    } else {
+      window.alert(text); /* Very old browsers without <dialog>. */
+    }
+  }
 
   function showUnsavedDialog() {
     if (dialog && typeof dialog.showModal === "function") {
@@ -236,12 +253,14 @@
     }
   }
 
-  if (dialog) {
-    /* After "Got it", put focus on Apply: it is the obvious next step. */
-    dialog.addEventListener("close", function () {
-      applyBtn.focus();
-    });
-  }
+  /* After "Got it", put focus on Apply: it is the obvious next step. */
+  [dialog, errorDialog].forEach(function (d) {
+    if (d) {
+      d.addEventListener("close", function () {
+        applyBtn.focus();
+      });
+    }
+  });
 
   /* If anything is unapplied, cancel the navigation and explain instead.
    * Returns true when it did. */

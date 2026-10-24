@@ -27,7 +27,6 @@
 .library-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; min-height: 1.5rem; margin: 0.2rem 0 0.4rem; font-size: 0.9rem; }
 .selected-count { font-weight: 600; }
 .status { color: var(--color-muted); }
-.status.is-error { color: var(--color-error); font-weight: 600; }
 
 .library-list {
     flex: 1;
@@ -52,7 +51,8 @@
     .library-list { flex: none; max-height: 55dvh; }
 }
 
-/* Modal dialogs: "Changes not applied" (opened by library.js) and "No games fetched yet" (opened by auto-open-dialog.js).
+/* Modal dialogs: the one pattern for every message on the site (see templates/_dialogs.html).
+ * Opened by auto-open-dialog.js (messages the server decides to show) or by library.js (things that went wrong after a click).
  * A native <dialog> is centered and focus-trapped by the browser when shown with showModal(). */
 .dialog {
     width: min(28rem, calc(100vw - 2rem));

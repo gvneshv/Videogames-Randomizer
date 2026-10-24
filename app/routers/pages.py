@@ -17,7 +17,8 @@ from app.routers.common import CurrentSteamId, templates
 
 router = APIRouter()
 
-# One-line messages shown on the index page, selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
+# Messages shown as a dialog on the index page (templates/index.html),
+# selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
 # (see routers/library.py and routers/auth.py).
 # A whitelist (never echoing the parameter back) so a crafted link can only ever show one of our own messages.
 NOTICES = {"sync_cooldown", "sync_busy", "steam_unavailable", "login_failed"}
