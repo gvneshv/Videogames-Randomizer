@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">405</span></p>
+    <h1>That address can't be opened directly</h1>
+    {# Typing or bookmarking the address of a button's action (log out, fetch, pick a game) sends a GET to a route that only accepts POST. #}
+    <p>This address does something when a button on the site is pressed, so it can't be opened from the address bar or a bookmark.</p>
+    <a class="btn btn-primary" href="/">Back to the main page</a>
+{% endblock %}

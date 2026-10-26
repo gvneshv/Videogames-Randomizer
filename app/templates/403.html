@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">403</span></p>
+    <h1>Request refused</h1>
+    {# Sent by OriginCheckMiddleware (app/security.py) when a form or button was submitted from a page that is not ours. #}
+    <p>This request came from a different website or address than this site, so it was not carried out.</p>
+    <p>If you pressed a button on this site, open the site again at its usual address and retry. Nothing was changed.</p>
+    <a class="btn btn-primary" href="/">Back to the main page</a>
+{% endblock %}

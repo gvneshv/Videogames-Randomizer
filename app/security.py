@@ -16,8 +16,11 @@ What each one is for, and what it is deliberately NOT:
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import PlainTextResponse
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.routers.common import templates
 
 # The policy is deliberately strict because the pages need so little:
 # our own CSS, JS, fonts and images, same-origin fetch() for the library checklist, and no inline scripts or styles anywhere.
@@ -115,11 +118,22 @@ class OriginCheckMiddleware:
         self.app = app
         self.allowed_origin = allowed_origin
 
+    @staticmethod
+    def refusal(scope: Scope) -> Response:
+        """The 403 itself: a themed page for a browser navigation (a form posted from the wrong address), plain text for anything else.
+
+        This runs before the session and the routes, so the page is rendered from the scope alone (`403.html` needs nothing else).
+        The security headers are added on the way out by `SecurityHeadersMiddleware`, which wraps this middleware.
+        """
+        if "text/html" in Headers(scope=scope).get("accept", ""):
+            return templates.TemplateResponse(Request(scope), "403.html", status_code=403)
+        return PlainTextResponse("Cross-origin request refused.", status_code=403)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["method"] in UNSAFE_METHODS:
             origin = Headers(scope=scope).get("origin")
             if origin is not None and origin != self.allowed_origin:
-                refusal = PlainTextResponse("Cross-origin request refused.", status_code=403)
+                refusal = self.refusal(scope)
                 await refusal(scope, receive, send)
                 return
         await self.app(scope, receive, send)

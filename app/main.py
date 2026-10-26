@@ -1,6 +1,7 @@
 """Application wiring: builds the FastAPI app, installs middleware, mounts static files and includes the routers.
 
-The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404, 429 and rejected-Steam-key pages) stays here.
+The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour stays here:
+logging, the middleware stack, and the themed error pages (404, 405, 403, 429, 500, and the rejected-Steam-key 500).
 Run from the project root (`uvicorn app.main:app`): /static and the templates use paths relative to the working directory.
 """
 
@@ -16,10 +17,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.log_filters import RedactQueryString
+from app.logging_setup import configure_logging
 from app.ratelimit import limiter
 from app.routers import auth, health, library, pages
 from app.routers.common import templates
-from app.security import OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
+from app.security import SECURITY_HEADERS, OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
 from app.steam.client import SteamRequestError
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,10 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 # If the server is ever run with something other than plain uvicorn (e.g. gunicorn), that server's access log needs the same treatment,
 # and so does Nginx's (log `$uri` instead of `$request_uri`); see docs/ARCHITECTURE.md, section 2.
 logging.getLogger("uvicorn.access").addFilter(RedactQueryString(auth.CALLBACK_PATH))
+
+# After the filters above on purpose (order does not change what they do, but it keeps "what is redacted" and "where it goes" in reading order).
+# Filters belong to the loggers, so the log file receives the same redacted lines as the terminal.
+configure_logging(settings.log_file, settings.log_level)
 
 app = FastAPI()
 # SlowAPI looks the limiter up here; the limits themselves are decorators on the routes (see app/ratelimit.py).
@@ -61,19 +67,26 @@ app.include_router(library.router)
 app.include_router(health.router)
 
 
+# The statuses that get a themed page when a person navigates to them; anything else keeps FastAPI's default JSON.
+# 401 and 422 are not here: they come from fetch() calls (Apply), which show their own dialog and never navigate to the response.
+# 403 is not here either: the only 403 is the origin check's, which answers from middleware before routing (see OriginCheckMiddleware.refusal).
+THEMED_HTTP_ERRORS = {404: "404.html", 405: "405.html"}
+
+
 @app.exception_handler(StarletteHTTPException)
-async def themed_404(request: Request, exc: StarletteHTTPException):
-    """Show the themed 404 page when a person navigates to a missing page;
+async def themed_http_error(request: Request, exc: StarletteHTTPException):
+    """Show a themed page for the HTTP errors a person can reach by navigating (see THEMED_HTTP_ERRORS);
     everything else keeps FastAPI's default handling.
 
     Two things deliberately keep the default JSON response: requests that don't ask for HTML (fetch() calls, API clients),
-    and missing files under /static (a broken font or script URL should not come back as an HTML page).
+    and anything under /static (a broken font or script URL should not come back as an HTML page).
     """
-    # The wording of the 404 page only depends on whether a session cookie exists;
-    # it is not a permission check, so it reads the cookie directly instead of going through routers.common.current_steamid (which would cost a database query).
-    is_page_miss = exc.status_code == 404 and not request.url.path.startswith("/static/")
-    if is_page_miss and "text/html" in request.headers.get("accept", ""):
-        return templates.TemplateResponse(request, "404.html", {"steamid": request.session.get("steamid")}, status_code=404)
+    template = THEMED_HTTP_ERRORS.get(exc.status_code)
+    if template and not request.url.path.startswith("/static/") and "text/html" in request.headers.get("accept", ""):
+        # The wording of the 404 page only depends on whether a session cookie exists;
+        # it is not a permission check, so it reads the cookie directly instead of going through routers.common.current_steamid (which would cost a database query).
+        context = {"steamid": request.session.get("steamid")}
+        return templates.TemplateResponse(request, template, context, status_code=exc.status_code, headers=exc.headers)
     return await http_exception_handler(request, exc)
 
 
@@ -82,7 +95,7 @@ async def too_many_requests(request: Request, exc: RateLimitExceeded):
     """Answer a request that hit a rate limit with a 429: a themed page for people, JSON for everything else.
 
     Registered for this exact class because RateLimitExceeded is a subclass of Starlette's HTTPException,
-    and Starlette picks the most specific handler, so `themed_404` above never sees it.
+    and Starlette picks the most specific handler, so `themed_http_error` above never sees it.
     `Retry-After` is the length of the limit's window, an upper bound on the wait (the counter may reset sooner).
     """
     assert exc.limit is not None  # always set by RateLimitExceeded.__init__; SlowAPI only declares it as `limit = None` on the class
@@ -107,3 +120,21 @@ async def steam_rejected(request: Request, exc: SteamRequestError):
     if "text/html" in request.headers.get("accept", ""):
         return templates.TemplateResponse(request, "steam_misconfigured.html", status_code=500)
     return JSONResponse({"detail": "Steam is not available to this server right now"}, status_code=500)
+
+
+@app.exception_handler(Exception)
+async def server_error(request: Request, exc: Exception):
+    """The last resort: any error nobody planned for becomes a themed 500 page (people) or a bare JSON 500 (everything else), with nothing about the error in it.
+
+    Starlette runs this handler in `ServerErrorMiddleware`, which sits OUTSIDE every middleware added above.
+    That has three consequences, all handled here instead of discovered in production:
+    - `SecurityHeadersMiddleware` never sees this response, so the headers are added by hand (the CSP matters: the page loads our own CSS and scripts).
+    - The session is not available, so `500.html` must not use it (it does not; the 404 page does, this one is deliberately plainer).
+    - After sending the response, Starlette RE-RAISES `exc`, and uvicorn logs it with the full traceback (logger `uvicorn.error`, which goes to the log file too).
+      So this handler does not log: doing so would write every traceback twice.
+    `Cache-Control: no-store` keeps a proxy or browser from remembering a transient failure as the page's content.
+    """
+    headers = {**SECURITY_HEADERS, "Cache-Control": "no-store"}
+    if "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "500.html", status_code=500, headers=headers)
+    return JSONResponse({"detail": "Internal server error"}, status_code=500, headers=headers)

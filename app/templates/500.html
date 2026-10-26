@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">500</span></p>
+    <h1>Something went wrong on our side</h1>
+    {# Shown for any error nobody planned for (see server_error in main.py). It must not need the session or the database:
+       whatever just failed may be exactly those. Nothing here may print the error itself. #}
+    <p>This is not something you did. The page you asked for could not be shown.</p>
+    <p>Your library and your choices are safe. Please try again in a little while.</p>
+    {# A "Report this problem" button belongs here once there is somewhere to send it. #}
+    <a class="btn btn-primary" href="/">Back to the main page</a>
+{% endblock %}
