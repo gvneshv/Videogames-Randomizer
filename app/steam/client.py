@@ -32,6 +32,7 @@ class SteamRequestError(Exception):
     """Steam rejected our request: a wrong or revoked API key (401/403), a malformed request, ...
 
     This is a bug or misconfiguration on OUR side, so it is not retried and not shown as "Steam is down".
+    The app answers it with its own themed page and an ERROR log line (`steam_rejected` in app/main.py), so the owner finds out.
     It carries only the HTTP status on purpose: httpx's own error text contains the full request URL,
     and Steam's Web API takes the API key as a query parameter, so letting the original exception propagate would write the key into tracebacks and logs.
     """

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">500</span></p>
+    <h1>Something is wrong on our side</h1>
+    {# Shown when Steam refused the server's own request (a wrong or revoked API key; see steam_rejected in main.py).
+       Deliberately vague: it must not name the key or any setting. Unlike steam_unavailable.html this is not temporary,
+       so it does not offer a retry button. #}
+    <p>We couldn't get your library from Steam because Steam refused our request. That is a problem on our side, not something you did.</p>
+    <p>Your library and your choices are safe. Trying again will not help until we have fixed it, so please check back a little later.</p>
+    <a class="btn btn-primary" href="/">Back to the main page</a>
+{% endblock %}

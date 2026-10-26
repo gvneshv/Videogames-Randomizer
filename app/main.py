@@ -1,6 +1,6 @@
 """Application wiring: builds the FastAPI app, installs middleware, mounts static files and includes the routers.
 
-The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404 and 429 pages) stays here.
+The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour (the themed 404, 429 and rejected-Steam-key pages) stays here.
 Run from the project root (`uvicorn app.main:app`): /static and the templates use paths relative to the working directory.
 """
 
@@ -20,6 +20,9 @@ from app.ratelimit import limiter
 from app.routers import auth, health, library, pages
 from app.routers.common import templates
 from app.security import OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
+from app.steam.client import SteamRequestError
+
+logger = logging.getLogger(__name__)
 
 # httpx logs every request URL at INFO level, and Steam's Web API carries our API key in the URL's query string,
 # so any deployment that turns INFO logging on (a common default) would write the key to its logs on every sync.
@@ -87,3 +90,20 @@ async def too_many_requests(request: Request, exc: RateLimitExceeded):
     if "text/html" in request.headers.get("accept", ""):
         return templates.TemplateResponse(request, "rate_limited.html", status_code=429, headers=headers)
     return JSONResponse({"detail": "Too many requests"}, status_code=429, headers=headers)
+
+
+@app.exception_handler(SteamRequestError)
+async def steam_rejected(request: Request, exc: SteamRequestError):
+    """Answer a Steam call that Steam REFUSED (a wrong or revoked STEAM_API_KEY, typically) with a themed page for people and JSON for everything else.
+
+    This is our configuration problem, not the visitor's and not a passing outage, so:
+    - the status is 500 (a monitor must see it; the 503 "Steam isn't answering" page is for outages that fix themselves),
+    - the page says it is on our side and that trying again will not help, and never mentions the key or any setting,
+    - an ERROR line goes to the log, because nobody else will tell the owner the key stopped working.
+    `str(exc)` is safe to log: SteamRequestError carries only the HTTP status, never the request URL (which holds the key).
+    The sync cooldown has already been given back by the route (`refresh_games`), so the person is not locked out of retrying once it is fixed.
+    """
+    logger.error("%s", exc)
+    if "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "steam_misconfigured.html", status_code=500)
+    return JSONResponse({"detail": "Steam is not available to this server right now"}, status_code=500)
