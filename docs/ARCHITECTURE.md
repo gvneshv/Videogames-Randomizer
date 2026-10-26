@@ -271,15 +271,22 @@ created_at, consented_at)` or columns on `users`. It is derived data: if the vol
 
 - `users` (exists) + `last_synced_at`.
 - `user_games` (exists): `included_in_random`, `completed`.
-- **Missing and hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
-  e.g. `availability`) with three states: `visible` (the default), `missing` (a sync no longer finds the game in the Steam library; the row is marked,
-  never deleted) and `hidden` (the user deliberately hid it). Both non-default states keep `included_in_random`, `completed` and list memberships.
-  The randomizer and the main list skip them. A `missing` game that shows up again in a later sync turns `visible` by itself; a `hidden` one stays
-  hidden, because that was the user's own decision. **Open points to settle before building:**
-  1. One column cannot remember "hidden *and* gone from Steam": if the sync marks a hidden game `missing`, the hide is lost when the game returns.
-     Either the sync never touches `hidden` rows, or the two facts get two columns.
-  2. A private profile makes `GetOwnedGames` return zero games (README, "Known limitations"). A sync must not read an empty answer as "everything
-     was removed"; decide what counts as a trustworthy answer before marking anything `missing`.
+- **Hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
+  e.g. `availability`) with two states: `visible` (the default) and `hidden`. A game becomes `hidden` in one of two ways: the user hides it on
+  purpose, or a re-sync no longer finds it in the Steam library. The row is never deleted and keeps `included_in_random`, `completed` and its list
+  memberships, so a game that comes back has lost nothing. The randomizer and the main list skip `hidden` rows.
+  An earlier draft had three states (`visible` / `missing` / `hidden`). It was dropped because telling "hidden by the user" from "gone from Steam"
+  apart needs a second column, and nothing in the UI needs that difference. The price of two states: the table cannot say *who* hid a game, so the
+  sync may only move a game `visible` -> `hidden`, never back. A game that returns to the library stays `hidden` until the user unhides it in the
+  settings. If that ever proves annoying (for example after a refund or a family-sharing change), the fix is a second column that records the origin,
+  not a third state.
+  **Guards.** The sync hides nothing unless both pass:
+  1. *Zero-games guard.* A private profile makes `GetOwnedGames` return zero games (README, "Known limitations"). An empty answer is read as
+     "no information", never as "everything was removed": the sync hides nothing and tells the user why.
+  2. *Threshold guard.* If the sync would hide more than a set share of the user's currently `visible` games, it hides nothing and tells the user,
+     so a partial or glitched answer from Steam cannot empty a library. The share (and whether a small library needs an absolute floor as well) is
+     not decided; choose it once real sync results are available, and keep it as a named setting rather than a literal in the code.
+  Still open: whether the user may override the threshold guard after seeing the warning.
 - `lists(id, steamid FK, name, created_at)` and `list_games(list_id FK, appid)`, with caps (e.g. 20 lists per user) and
   `ON DELETE CASCADE`. "Completed" can stay the `completed` flag; "Never played" is a filter on playtime, which means
   storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
@@ -368,7 +375,7 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 **Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
-**Later** - lists UI, missing/hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout
