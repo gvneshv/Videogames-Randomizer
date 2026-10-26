@@ -58,7 +58,8 @@ serve any user; Steam does the identity work.
   (already the plan, item 6 below), not through the app, or caches will refuse to store those responses.
 - **Cross-site requests: SameSite=Lax plus an Origin check.** A browser attaches `Origin` to a cross-origin POST,
   so `OriginCheckMiddleware` (`app/security.py`) answers 403 to any POST/PUT/PATCH/DELETE
-  whose `Origin` is not the origin of `APP_BASE_URL`, including the literal `null`. A request with **no** `Origin` passes: that is a non-browser
+  whose `Origin` is not the origin of `APP_BASE_URL`, including the literal `null` (a browser gets the themed "Request refused" page, a script gets plain text).
+  A request with **no** `Origin` passes: that is a non-browser
   client or a very old browser, and for those SameSite=Lax stays the protection. The check stops other *websites* from driving a visitor's browser;
   it does not stop scripts and curl, which can send any header, and it is not a login check. Two consequences: behind Nginx `APP_BASE_URL` must be
   the public `https://` address (it already has to be, for the `Secure` flag and the login callback), and in development the site must be opened at
@@ -144,6 +145,10 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
      or JSON for non-browsers, and an **ERROR line in the log**, which is how the owner finds out: watch for it in production.
      The page never mentions the key or any setting and offers no retry, because trying again cannot help until the key is fixed. The sync cooldown is
      given back, so people can fetch at once after the fix. It is a 500 on purpose, unlike the 503 of an outage: monitoring should treat it as our fault.
+   - *Any other unplanned error* becomes a themed 500 page ("Something went wrong on our side") or `{"detail": "Internal server error"}` for non-browsers (`server_error` in `main.py`).
+     Starlette builds that response **outside** the middleware stack, so the handler adds the security headers itself, the page cannot use the session or the
+     database (the failure may be exactly those), and the error text never reaches the response. The traceback is logged once, by uvicorn (`uvicorn.error`).
+     A "Report this problem" button belongs on this page and on the rejected-key page once there is somewhere to send reports (an address, or a form); the templates mark the spot.
    - *At login,* an unreachable Steam renders a themed 503 page ("Steam isn't answering") with a retry button, instead of the
      generic login failure. Nginx must not replace this response with its own error page (`proxy_intercept_errors off`).
 2. **SQLite allows one writer at a time.** Concurrent syncs/Applies queue up and eventually fail with "database is
@@ -337,7 +342,7 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
    When Apply is refused, `library.js` shows the "couldn't save" dialog and keeps the ticks pending, so nothing is lost.
    A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production.
 6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
-   is down; keep the app's own themed 404 (it knows whether the user is logged in).
+   is down; keep the app's own themed 404, 405, 403, 429 and 500 pages (`proxy_intercept_errors off`; the 404 knows whether the user is logged in).
    Do not log the query string of `/auth/steam/callback` (section 2).
    Keep `/healthz` off the public internet (internal network or the Docker healthcheck only): each call runs a database query, so an open
    endpoint is a cheap way to use up connections. Add HSTS here (it only means something over HTTPS, and TLS ends in Nginx), and
@@ -351,7 +356,11 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
    use an inline `style=` attribute.
 9. Privacy policy, terms, delete-my-data, footer links.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
-    the response). Still open: structured logs, error alerting, and a **load test** of the deployed setup.
+    the response). **Logging** done: `app/logging_setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
+    empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
+    Rotation is per process: with several workers on one file, rollovers can collide (and fail on Windows), so give each process its own file or collect the
+    container's console output instead. If the file cannot be opened the app still starts and says so on the console.
+    Still open: structured (JSON) logs, error alerting, and a **load test** of the deployed setup.
 
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
 with status and backoff; HTML sanitizing; hotlink decision implemented.
@@ -366,7 +375,8 @@ limits must be exact across workers.
 
 ```
 app/
-  main.py          builds the app: middleware, static files, routers, the themed 404
+  main.py          builds the app: logging, middleware, static files, routers, the themed error pages
+  logging_setup.py console + rotating log file;  log_filters.py  keeps secrets out of both
   config.py        settings from environment variables, read once at start-up
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
   ratelimit.py     the SlowAPI limiter and the per-route budgets
@@ -398,7 +408,7 @@ Rules that keep it from turning back into a flat pile:
   `templates/_dialogs.html`; never an inline paragraph above the buttons and never a one-off style. The server renders it with `open` and
   `static/js/auto-open-dialog.js` turns it into a real modal (and removes `?notice=` from the address once it is dismissed, so a reload does not repeat it);
   dialogs that a script opens after a click (the save-error dialog in `library.js`) use the same macro with `auto_open=false`.
-  The status line next to Apply is for progress only (saving, saved, unsaved). Whole-page errors (404, 429, "Steam isn't answering" at login) stay pages.
+  The status line next to Apply is for progress only (saving, saved, unsaved). Whole-page errors (404, 405, 403, 429, 500, "Steam isn't answering" at login) stay pages.
   `tests/test_alerts.py` fails if a template gets an inline message paragraph.
 - **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name
   where it is *used* (e.g. `app.routers.library.get_owned_games`), not where it is defined.

@@ -41,6 +41,12 @@ Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the loc
    Open the site at exactly the address in `APP_BASE_URL`: POST requests (Fetch, Randomize, Apply, log out) are refused with a 403 when the browser's
    origin differs, so `http://127.0.0.1:8000` does not work while `APP_BASE_URL` says `localhost`.
 
+## Logs
+
+The app logs to the terminal and to `logs/app.log` (rotated at 5 MB, five old files kept; both paths are git-ignored).
+Search it with `Select-String -Path logs\app.log -Pattern "ERROR"` in PowerShell or `grep ERROR logs/app.log`; an unexpected error shows up as an `ERROR ... Exception in ASGI application` line followed by its traceback.
+Change the place with `LOG_FILE` and the detail with `LOG_LEVEL` in `.env` (see `.env.example`); `LOG_FILE=` with no value switches the file off.
+
 ## The local database
 
 `docker-compose.yml` runs PostgreSQL and, in front of it, PgBouncer in transaction-pooling mode, the way production is meant to run.
