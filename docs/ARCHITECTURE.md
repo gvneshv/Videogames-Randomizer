@@ -140,6 +140,10 @@ roughly 30 requests per second **(estimate)**. At 18 ms for the heaviest page th
      Both errors are raised `from None` and built from the status code only, because httpx's message contains the request URL and
      therefore the API key; `main.py` also pins the `httpx` logger to WARNING for the same reason (it logs URLs at INFO). No automatic retry or backoff
      in the request path: a user is waiting, so we say "try again" instead. Backoff belongs to the metadata job (slice C).
+   - *A rejected key* (`SteamRequestError`, handled by `steam_rejected` in `main.py`) is answered with a themed 500 page ("Something is wrong on our side")
+     or JSON for non-browsers, and an **ERROR line in the log**, which is how the owner finds out: watch for it in production.
+     The page never mentions the key or any setting and offers no retry, because trying again cannot help until the key is fixed. The sync cooldown is
+     given back, so people can fetch at once after the fix. It is a 500 on purpose, unlike the 503 of an outage: monitoring should treat it as our fault.
    - *At login,* an unreachable Steam renders a themed 503 page ("Steam isn't answering") with a retry button, instead of the
      generic login failure. Nginx must not replace this response with its own error page (`proxy_intercept_errors off`).
 2. **SQLite allows one writer at a time.** Concurrent syncs/Applies queue up and eventually fail with "database is
