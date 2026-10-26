@@ -26,6 +26,8 @@ def test_settings_use_the_forced_test_environment():
     assert settings.db_pool_size == 10
     assert settings.db_max_overflow == 10
     assert settings.db_pool_timeout_seconds == 10
+    assert settings.log_file == ""
+    assert settings.log_level == "INFO"
 
 
 def test_tests_never_touch_a_real_database():

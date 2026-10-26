@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.
     # See also users.session_version for revoking sessions before they expire.
     session_max_age_seconds: int = 30 * 24 * 60 * 60
+    # Where the application also writes its log (the terminal keeps getting it too); see app/logging_setup.py.
+    # Relative paths are relative to the working directory, i.e. the project root.
+    # `logs/` and `*.log` are in .gitignore. Set it to an empty value to log to the terminal only.
+    log_file: str = "logs/app.log"
+    # DEBUG, INFO, WARNING or ERROR.
+    # INFO records the app's own events (sync outcomes, errors); uvicorn's access log has its own level and is not affected.
+    log_level: str = "INFO"
 
     @property
     def session_https_only(self) -> bool:

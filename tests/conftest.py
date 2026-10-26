@@ -29,6 +29,9 @@ TEST_ENVIRONMENT = {
     "DB_POOL_SIZE": "10",
     "DB_MAX_OVERFLOW": "10",
     "DB_POOL_TIMEOUT_SECONDS": "10",
+    # No log file during tests; tests that need one call configure_logging() with a path in tmp_path.
+    "LOG_FILE": "",
+    "LOG_LEVEL": "INFO",
     # Read by SlowAPI itself, not by Settings (see app/ratelimit.py).
     # Pinned because it is exactly what a developer sets in the shell for a load test and then forgets, which would turn every rate-limit test into a silent pass.
     "RATELIMIT_ENABLED": "true",
