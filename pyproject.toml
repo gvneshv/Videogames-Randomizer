@@ -19,6 +19,7 @@ alembic = "^1.13"
 pillow = "^12.3.0"
 psycopg = {version = "^3.2", extras = ["binary"]}
 slowapi = "^0.1.10"
+cryptography = "^50.0.2"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
