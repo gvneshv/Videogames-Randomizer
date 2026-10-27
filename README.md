@@ -18,6 +18,9 @@ Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the loc
    - `STEAM_API_KEY` — from step 1.
    - `SESSION_SECRET_KEY` — generate with:
      `python -c "import secrets; print(secrets.token_hex(32))"`
+   - `USER_ID_ENCRYPTION_KEY` — encrypts the account IDs in the database; generate with:
+     `poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+     (the app will not start without a valid one; keep a backup of it, because losing it makes every stored ID unreadable).
    - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
    - `DATABASE_URL` / `MIGRATION_DATABASE_URL` — the example values already match `docker-compose.yml`; see "The local database" below.
      Keep `127.0.0.1` as the database host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s (alembic and the tests became minutes slower).
@@ -106,6 +109,18 @@ The test suite itself uses in-memory SQLite by default because that is fast; `sc
 - **Re-syncing your library preserves your flags.** Running "Fetch my
   games" again never resets `completed` or `included_in_random` on games
   you already have — only newly-purchased games get the defaults.
+
+## Deleting a user's data (GDPR)
+
+Every user has an account ID (shown only to them; see `docs/ARCHITECTURE.md`, section 9) that proves the request comes from the account's owner.
+With the ID the person sends, run from the project root with the app's `.env`:
+
+```
+poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
+```
+
+It shows what it found, asks for confirmation (`--yes` skips that) and removes the user, their games and their wallpaper.
+Never delete by SteamID or display name: both are public. The command does not touch backups. Exit code 0 means deleted; if it reports a failure part-way, run it again.
 
 ## Site name
 

@@ -108,7 +108,7 @@ serve any user; Steam does the identity work.
 | Browser cookie | Signed `{steamid}` | the only credential |
 | Browser localStorage | `theme`, `unlockedThemes` | per browser, never sent to the server |
 | DB, **global** (shared by everyone) | `games`: appid + name (+ future metadata, genres, content flags) | one row per game ever seen, however many users own it |
-| DB, **per user** | `users` (steamid, persona_name, created_at), `user_games` (steamid, appid, included_in_random, completed, added_at), future lists | scoped by SteamID |
+| DB, **per user** | `users` (steamid, persona_name, created_at, encrypted account ID), `user_games` (steamid, appid, included_in_random, completed, added_at), future lists | scoped by SteamID |
 | Disk (future) | one wallpaper JPEG per user | regenerable, so it needs no backup |
 | Nowhere | passwords, e-mail, Steam tokens, cover art copies | |
 
@@ -269,7 +269,7 @@ created_at, consented_at)` or columns on `users`. It is derived data: if the vol
 
 **Per user (always filtered by SteamID)**
 
-- `users` (exists) + `last_synced_at`.
+- `users` (exists) + `last_synced_at`, `session_version`, `persona_name` and `account_id_encrypted` (the account ID, section 9).
 - `user_games` (exists): `included_in_random`, `completed`.
 - **Hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
   e.g. `availability`) with two states: `visible` (the default) and `hidden`. A game becomes `hidden` in one of two ways: the user hides it on
@@ -309,9 +309,33 @@ per creature:
 Not having passwords removes a lot of obligations, but not all. We store a SteamID, a display name and a list of games
 tied to them, which is probably personal data under GDPR-style laws (**not legal advice**). Practically that means:
 a privacy policy that says exactly what is stored and which third parties see visitors (Valve's CDN, if hotlinking);
-a "delete my data" action (delete the user's rows and wallpaper; foreign keys with `ON DELETE CASCADE` make this one
-statement); a retention rule for inactive users; and a short note that the session and theme cookies/localStorage are
-functional only (no tracking or ads exist today). Revisit if analytics, ads or donations are added.
+a "delete my data" action (the user's rows and wallpaper; see "Account ID and deleting an account" below); a retention rule for inactive users;
+and a short note that the session and theme cookies/localStorage are functional only (no tracking or ads exist today).
+Revisit if analytics, ads or donations are added.
+
+**Account ID and deleting an account.** A SteamID and a display name are public, so a deletion request that quotes only those proves nothing:
+anyone could have anyone else's data erased. Every user therefore gets an ID of our own (`app/account_id.py`: 20 characters, about 100 bits,
+shown as `K7M2P-XQ4RT-9HWNB-3DFZC`, no look-alike characters). It is shown only to its owner while signed in, and the privacy policy has to say that it
+is what a deletion request must quote when the person can no longer sign in (Steam trouble, a banned or removed Steam account).
+
+- *Stored encrypted, not hashed:* the owner must be able to read it again later. `users.account_id_encrypted` holds a Fernet token made with
+  `USER_ID_ENCRYPTION_KEY`, which is separate from `SESSION_SECRET_KEY`: rotating the cookie secret only signs people out, while losing this key makes every
+  stored ID unreadable (they could only be re-issued, which defeats the "I already have my ID" promise). Back the key up apart from the database backups.
+  A database dump alone does not reveal the IDs; whoever has the app's environment has the key too.
+- *Issued at sign-in* (`crud.ensure_account_id`, a conditional UPDATE so two simultaneous first sign-ins cannot overwrite each other), which is also how accounts
+  from before the column existed get theirs. A user who has never signed in since has no ID, and so cannot use this route; that is why the migration leaves
+  the column empty instead of backfilling (it would need the key at migration time).
+- *Lookup is linear:* Fernet tokens are random, so the database cannot be asked which row holds an ID; `crud.find_steamid_by_account_id` decrypts and compares each
+  (constant time). That is fine for a manual, rare request; if it must ever be fast, add a keyed-hash (HMAC) column to search on.
+  An unreadable token (wrong key) is an error, never "not found": with a wrong key every ID would look unknown.
+- *The command:* `python -m app.delete_account --account-id ...` (`app/delete_account.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
+  "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
+  The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
+  **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
+- *Not done yet:* showing the ID in the account settings, deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), the policy text,
+  a retention rule, and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
+  user until they expire; the policy must state that period.
+- The ID is never logged, and the command does not echo it back.
 
 **Valve's rules (kept from the old design notes; review against Valve's current terms before launch):**
 
@@ -361,7 +385,8 @@ functional only (no tracking or ads exist today). Revisit if analytics, ads or d
    the policy was checked against the templates and the HTTP responses only, so open every page once with the devtools console visible and look for
    "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
    use an inline `style=` attribute.
-9. Privacy policy, terms, delete-my-data, footer links.
+9. Privacy policy, terms, footer links. Delete-my-data: the account ID and the deletion command exist (section 9); still to do: show the ID in the settings,
+   self-delete there, the policy text, and the key backup in the deployment notes.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
     the response). **Logging** done: `app/logging_setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
     empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
@@ -385,6 +410,7 @@ app/
   main.py          builds the app: logging, middleware, static files, routers, the themed error pages
   logging_setup.py console + rotating log file;  log_filters.py  keeps secrets out of both
   config.py        settings from environment variables, read once at start-up
+  account_id.py    the account ID: make, encrypt, decrypt, compare;  delete_account.py  the GDPR deletion command
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
   ratelimit.py     the SlowAPI limiter and the per-route budgets
   randomizer.py    picks a game; no I/O
@@ -402,7 +428,7 @@ app/
     client.py        owned games, display name, timeouts, the two error types
     auth.py          OpenID login URL and assertion check
   wallpaper/       collage background (not yet wired to the site)
-    engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool
+    engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool;  storage.py  the file path per user
   templates/  static/
 tests/             flat, roughly one file per area
 ```
