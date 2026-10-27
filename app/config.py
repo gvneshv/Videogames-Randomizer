@@ -4,6 +4,8 @@ All values are sourced from environment variables (or a local .env file during d
 See .env.example for the full list and where to obtain each one.
 """
 
+from cryptography.fernet import Fernet
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +13,12 @@ class Settings(BaseSettings):
     steam_api_key: str
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
+    # Fernet key that encrypts every user's account ID in the database (see app/account_id.py for what that ID is for).
+    # Deliberately NOT derived from SESSION_SECRET_KEY: rotating the cookie secret (cheap, just logs everyone out) must not make every stored ID unreadable,
+    # and a leak of one key must not hand over the other.
+    # There is no default, so a forgotten value fails at start-up; a wrong one would otherwise only show up when the first person signs in.
+    # Losing this key makes every stored ID unreadable for good (the IDs could then only be re-issued), so keep a backup of it that is separate from the database backups.
+    user_id_encryption_key: str
     # `postgresql+psycopg://user:password@host:port/dbname` (see .env.example for the local docker-compose values).
     # Deliberately has no default: a forgotten value used to mean "quietly create a local SQLite file",
     # and a developer testing on SQLite while production runs PostgreSQL is how bugs like the timestamp shift (docs/ARCHITECTURE.md, section 6) go unnoticed.
@@ -56,6 +64,23 @@ class Settings(BaseSettings):
     # DEBUG, INFO, WARNING or ERROR.
     # INFO records the app's own events (sync outcomes, errors); uvicorn's access log has its own level and is not affected.
     log_level: str = "INFO"
+    # Root of the files the app stores for users (today: wallpapers, in `<media_dir>/wallpapers/<steamid>.jpg`; see app/wallpaper/storage.py).
+    # Relative paths are relative to the working directory, i.e. the project root; `media/` is in .gitignore.
+    # In Docker this is a volume, and the account-deletion command must see the same one as the app.
+    media_dir: str = "media"
+
+    @field_validator("user_id_encryption_key")
+    @classmethod
+    def _key_must_be_a_fernet_key(cls, value: str) -> str:
+        """Refuse a malformed key at start-up (32 random bytes, URL-safe base64), naming the setting and how to make a valid one."""
+        try:
+            Fernet(value)
+        except ValueError:
+            raise ValueError(
+                "must be a Fernet key (44 characters of URL-safe base64); generate one with: "
+                'python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+            ) from None
+        return value
 
     @property
     def session_https_only(self) -> bool:
@@ -70,7 +95,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
-# Required fields (steam_api_key, session_secret_key, database_url) are filled from the environment / .env at runtime,
+# Required fields (steam_api_key, session_secret_key, user_id_encryption_key, database_url) are filled from the environment / .env at runtime,
 # which static type checkers can't see - hence the ignore.
 # Missing values still fail loudly at startup.
 settings = Settings()  # type: ignore[call-arg]

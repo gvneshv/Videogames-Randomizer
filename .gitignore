@@ -210,6 +210,9 @@ data/
  
 # Log files
 logs/
+
+# Files the app stores for users (wallpapers); MEDIA_DIR
+media/
  
 # Python
 __pycache__/

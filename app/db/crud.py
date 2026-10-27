@@ -9,11 +9,12 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from app import account_id
 from app.db.models import Game, User, UserGame
 from app.steam.client import Game as SteamGame
 
@@ -44,6 +45,51 @@ def bump_session_version(db: Session, steamid: str) -> None:
     """
     db.execute(update(User).where(User.steamid == steamid).values(session_version=User.session_version + 1))
     db.commit()
+
+
+def ensure_account_id(db: Session, steamid: str) -> None:
+    """Give the user an account ID (app/account_id.py) if they do not have one yet.
+    Does nothing otherwise, and never replaces an existing ID.
+
+    Called at every sign-in, so the common case (already issued) is one cheap SELECT.
+    The write is a conditional UPDATE ("only where still NULL"), the same pattern as claim_sync:
+    two sign-ins of a brand-new user at the same moment cannot overwrite each other's ID, which would leave the first one shown to the person wrong.
+    Does nothing for an unknown SteamID: this must never create a user.
+    """
+    if db.scalar(select(User.account_id_encrypted).where(User.steamid == steamid)) is not None:
+        return
+    stmt = (
+        update(User)
+        .where(User.steamid == steamid, User.account_id_encrypted.is_(None))
+        .values(account_id_encrypted=account_id.encrypt(account_id.new_account_id()))
+    )
+    db.execute(stmt)
+    db.commit()
+
+
+def get_account_id(db: Session, steamid: str) -> str | None:
+    """The user's account ID in readable form, or None if there is no such user or none was issued yet.
+    Raises InvalidToken if the stored value cannot be decrypted with the current key (see account_id.decrypt)."""
+    token = db.scalar(select(User.account_id_encrypted).where(User.steamid == steamid))
+    return account_id.decrypt(token) if token else None
+
+
+def find_steamid_by_account_id(db: Session, typed: str) -> str | None:
+    """The SteamID of the user whose account ID is `typed` (any case, with or without hyphens), or None if nobody has it.
+
+    A stored token is random, so the database cannot be asked "which row has this ID";
+    every token is decrypted and compared instead.
+    That is linear in the number of users, which is fine for the rare, manual deletion request this serves, and keeps the stored form a plain Fernet token.
+    If it ever has to be fast, add a keyed hash (HMAC) column to search on instead.
+    Raises InvalidToken on a token the current key cannot read, rather than answering "not found": with a wrong key *every* ID would look unknown.
+    """
+    rows = db.execute(select(User.steamid, User.account_id_encrypted)).yield_per(500)
+    for steamid, token in rows:
+        if token is None:  # no ID issued yet (signed up before account IDs, and has not signed in since)
+            continue
+        if account_id.matches(account_id.decrypt(token), typed):
+            return steamid
+    return None
 
 
 def set_persona_name(db: Session, steamid: str, name: str) -> None:
@@ -254,3 +300,20 @@ def count_included(db: Session, steamid: str) -> int:
         UserGame.steamid == steamid, UserGame.included_in_random.is_(True)
     )
     return db.scalar(stmt) or 0
+
+
+def delete_user(db: Session, steamid: str) -> int | None:
+    """Delete the user and everything that is theirs.
+    Returns how many games they had, or None if there was no such user.
+
+    The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
+    There is no ON DELETE CASCADE on `user_games.steamid` (the migrations never added one), so the children go first, then the user;
+    PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
+    Files are not this function's business (see app/delete_account.py for the wallpaper).
+    """
+    if db.get(User, steamid) is None:
+        return None
+    removed = db.execute(delete(UserGame).where(UserGame.steamid == steamid))
+    db.execute(delete(User).where(User.steamid == steamid))
+    db.commit()
+    return cast(CursorResult, removed).rowcount
