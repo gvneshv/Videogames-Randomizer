@@ -17,6 +17,7 @@ def test_settings_use_the_forced_test_environment():
     """Every forced value must be what the app actually loaded (nothing from the shell or .env leaked in)."""
     assert settings.steam_api_key == "test-key"
     assert settings.session_secret_key == "test-secret"
+    assert settings.user_id_encryption_key == "dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk="
     assert settings.database_url == "sqlite:///:memory:"
     assert settings.app_base_url == "http://localhost:8000"
     assert settings.site_name == "Videogames Randomizer"
@@ -44,4 +45,19 @@ def test_a_missing_database_url_fails_instead_of_falling_back_to_sqlite(monkeypa
     """Development runs on PostgreSQL, so a forgotten DATABASE_URL must be an error, not a silently created SQLite file."""
     monkeypatch.delenv("DATABASE_URL")
     with pytest.raises(ValidationError, match="database_url"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_a_missing_encryption_key_fails_at_start_up(monkeypatch):
+    """Without the key nobody could ever read the stored account IDs back, so the app must not start without it."""
+    monkeypatch.delenv("USER_ID_ENCRYPTION_KEY")
+    with pytest.raises(ValidationError, match="user_id_encryption_key"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("bad", ["", "not-a-key", "dGVzdA==", "x" * 44])
+def test_a_malformed_encryption_key_fails_at_start_up_with_the_fix_in_the_message(monkeypatch, bad):
+    """A typo must be caught when the server starts, not when the first person signs in."""
+    monkeypatch.setenv("USER_ID_ENCRYPTION_KEY", bad)
+    with pytest.raises(ValidationError, match="Fernet key"):
         Settings(_env_file=None)  # type: ignore[call-arg]

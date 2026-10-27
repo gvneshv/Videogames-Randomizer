@@ -20,6 +20,8 @@ from itsdangerous import TimestampSigner
 TEST_ENVIRONMENT = {
     "STEAM_API_KEY": "test-key",
     "SESSION_SECRET_KEY": "test-secret",
+    # A valid Fernet key (32 bytes, URL-safe base64) that protects nothing: it only exists so the tests can encrypt and decrypt account IDs.
+    "USER_ID_ENCRYPTION_KEY": "dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk=",
     "DATABASE_URL": "sqlite:///:memory:",
     "APP_BASE_URL": "http://localhost:8000",
     "SITE_NAME": "Videogames Randomizer",

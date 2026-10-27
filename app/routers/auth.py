@@ -39,6 +39,7 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse("/?notice=login_failed", status_code=303)
 
     await run_in_threadpool(crud.get_or_create_user, db, steamid)
+    await run_in_threadpool(crud.ensure_account_id, db, steamid)  # also how users who signed up before account IDs existed get theirs
     session_version = await run_in_threadpool(crud.get_session_version, db, steamid)
     if session_version is None:  # the user vanished between the two statements (deleted at this very moment): no login
         return RedirectResponse("/?notice=login_failed", status_code=303)

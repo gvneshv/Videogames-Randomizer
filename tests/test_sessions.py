@@ -313,6 +313,17 @@ def test_signing_in_creates_the_account_the_first_time(device, steam_says_valid,
     assert is_signed_in(client)
 
 
+def test_signing_in_issues_the_account_id_and_keeps_it_on_later_sign_ins(device, steam_says_valid, db):
+    assert crud.get_account_id(db, STEAMID) is None  # an account from before IDs existed
+
+    device().get(CALLBACK_PATH, params=genuine_callback())
+    first = crud.get_account_id(db, STEAMID)
+    device().get(CALLBACK_PATH, params=genuine_callback())
+
+    assert first is not None
+    assert crud.get_account_id(db, STEAMID) == first
+
+
 def test_signing_in_replaces_whatever_the_session_held_before(device, steam_says_valid, db):
     other = "76561198000000001"
     crud.get_or_create_user(db, other)
@@ -376,4 +387,11 @@ def test_the_app_passes_its_cookie_settings_to_the_middleware():
     ],
 )
 def test_the_secure_flag_follows_the_public_address(base_url, secure):
-    assert Settings(steam_api_key="k", session_secret_key="s", database_url="sqlite:///:memory:", app_base_url=base_url).session_https_only is secure
+    built = Settings(
+        steam_api_key="k",
+        session_secret_key="s",
+        user_id_encryption_key=settings.user_id_encryption_key,
+        database_url="sqlite:///:memory:",
+        app_base_url=base_url,
+    )
+    assert built.session_https_only is secure

@@ -47,7 +47,7 @@ $ErrorActionPreference = 'Stop'
 # The script lives in <root>/scripts, and `poetry run` and the relative paths in the app both expect the project root.
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-$managedVars = 'SESSION_SECRET_KEY', 'STEAM_API_KEY', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'PG_TEST_URL'
+$managedVars = 'SESSION_SECRET_KEY', 'USER_ID_ENCRYPTION_KEY', 'STEAM_API_KEY', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'PG_TEST_URL'
 $savedEnv = @{}
 foreach ($name in $managedVars) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -118,6 +118,7 @@ try {
     # 4 and 5.
     # Throwaway settings, and a database that is not yours.
     $env:SESSION_SECRET_KEY = 'check-only-secret'
+    $env:USER_ID_ENCRYPTION_KEY = 'dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk='   # a valid Fernet key that protects nothing; the settings refuse to load without one
     $env:STEAM_API_KEY = 'check-only-key'
     $env:MIGRATION_DATABASE_URL = $null   # a value from your .env/shell must not redirect the migrations
 
