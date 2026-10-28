@@ -47,24 +47,31 @@ def bump_session_version(db: Session, steamid: str) -> None:
     db.commit()
 
 
-def ensure_account_id(db: Session, steamid: str) -> None:
-    """Give the user an account ID (app/account_id.py) if they do not have one yet.
-    Does nothing otherwise, and never replaces an existing ID.
+def ensure_account_id(db: Session, steamid: str) -> str | None:
+    """Give the user an account ID (app/account_id.py) if they do not have one yet, and return it in readable form.
+    An existing ID is returned as it is and never replaced.
+    Returns None for an unknown SteamID.
+    Raises InvalidToken if the stored value cannot be decrypted with the current key (see account_id.decrypt).
 
-    Called at every sign-in, so the common case (already issued) is one cheap SELECT.
+    Called at every sign-in and whenever the index page is shown
+    (which is how a session that was already open when the column was added gets its ID without signing in again),
+    so the common case, an ID that exists, is one cheap SELECT.
     The write is a conditional UPDATE ("only where still NULL"), the same pattern as claim_sync:
     two sign-ins of a brand-new user at the same moment cannot overwrite each other's ID, which would leave the first one shown to the person wrong.
     Does nothing for an unknown SteamID: this must never create a user.
     """
-    if db.scalar(select(User.account_id_encrypted).where(User.steamid == steamid)) is not None:
-        return
-    stmt = (
-        update(User)
-        .where(User.steamid == steamid, User.account_id_encrypted.is_(None))
-        .values(account_id_encrypted=account_id.encrypt(account_id.new_account_id()))
-    )
-    db.execute(stmt)
-    db.commit()
+    token = db.scalar(select(User.account_id_encrypted).where(User.steamid == steamid))
+    if token is None:
+        stmt = (
+            update(User)
+            .where(User.steamid == steamid, User.account_id_encrypted.is_(None))
+            .values(account_id_encrypted=account_id.encrypt(account_id.new_account_id()))
+        )
+        db.execute(stmt)
+        db.commit()
+        # Read it back instead of using what we just wrote: if another request won the race, its ID is the one that is stored.
+        token = db.scalar(select(User.account_id_encrypted).where(User.steamid == steamid))
+    return account_id.decrypt(token) if token else None
 
 
 def get_account_id(db: Session, steamid: str) -> str | None:

@@ -4,6 +4,9 @@ Slice 4 made the index a panel layout: the library list beside the main panel, w
 and the user's Steam display name instead of the raw SteamID.
 """
 
+import logging
+
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
@@ -16,6 +19,7 @@ from app.ratelimit import RANDOMIZE_LIMIT, limiter
 from app.routers.common import CurrentSteamId, templates
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Messages shown as a dialog on the index page (templates/index.html),
 # selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
@@ -43,22 +47,46 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     """
     library = []
     display_name = None
+    account_id = None
     if steamid:
         library = await run_in_threadpool(crud.get_user_library, db, steamid)
         display_name = await run_in_threadpool(crud.get_persona_name, db, steamid)
+        try:
+            account_id = await run_in_threadpool(crud.ensure_account_id, db, steamid)
+        except InvalidToken:
+            # A key that cannot read the stored IDs is the operator's problem, and it must not take the whole page down with it:
+            # the page simply shows no ID, and this line is the signal.
+            # The ID itself (and the SteamID) stay out of the log.
+            logger.error("A stored account ID cannot be decrypted: is USER_ID_ENCRYPTION_KEY the key the data was written with?")
     return {
         "steamid": steamid,
         "display_name": display_name,
+        # The signed-in user's own ID, shown only to them (see app/account_id.py).
+        # None when it cannot be shown.
+        "account_id": account_id,
         "library": library,
         "game_count": len(library),
         "included_count": sum(1 for _, included in library if included),
     }
 
 
+def render_index(request: Request, context: dict):
+    """Render index.html.
+    A page that carries the account ID must not be kept by the browser or any cache in front of the app.
+
+    The ID is a secret (it is what a deletion request has to quote), so it is never allowed into a cache that someone else could read later,
+    such as the browser's back/forward cache on a shared computer.
+    """
+    response = templates.TemplateResponse(request, "index.html", context)
+    if context.get("account_id"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     context = await index_context(db, steamid)
-    return templates.TemplateResponse(request, "index.html", {**context, **notice_from_query(request)})
+    return render_index(request, {**context, **notice_from_query(request)})
 
 
 @router.post("/randomize", response_class=HTMLResponse)
@@ -73,7 +101,7 @@ async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Dep
         # "no_games": nothing synced yet.
         # "none_included": games exist but every one is unticked.
         error = "none_included" if context["game_count"] else "no_games"
-        return templates.TemplateResponse(request, "index.html", {**context, "error": error})
+        return render_index(request, {**context, "error": error})
 
     chosen = pick_random_game(games)
     return templates.TemplateResponse(request, "result.html", {"game": chosen})

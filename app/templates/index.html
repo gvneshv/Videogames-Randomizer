@@ -51,6 +51,24 @@
         <a class="steam-signin" href="/auth/steam/login"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></a>
     {% else %}
         <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
+
+        {# The account ID (app/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
+           A <button> so the keyboard and screen readers can use it; account-id.js copies it on click and shows the message in #account-id-tip.
+           The messages are data-* attributes so the text stays in the template (translatable). Without script it is still readable and selectable. #}
+        {% if account_id %}
+            <div class="account-id">
+                <p id="account-id-label" class="account-id-label">Your account ID</p>
+                <span class="account-id-wrap">
+                    <button type="button" id="account-id" class="account-id-value" aria-labelledby="account-id-label account-id"
+                            aria-describedby="account-id-hint" title="Click to copy"
+                            data-copied="Copied!" data-copy-failed="Couldn't copy. Select it and copy it by hand.">{{ account_id }}</button>
+                    <span id="account-id-tip" class="account-id-tip" role="status" aria-live="polite"></span>
+                </span>
+                <p id="account-id-hint" class="account-id-note">
+                    Click it to copy. Keep it private: it proves this account is yours if you ever ask us to delete it and cannot sign in.
+                </p>
+            </div>
+        {% endif %}
         <p>
             <span class="badge" id="pool-count">{{ included_count }}</span>
             of {{ game_count }} game(s) are in the random pool.
@@ -109,6 +127,7 @@
         {% endcall %}
     {% endif %}
     <script src="/static/js/auto-open-dialog.js" defer></script>
+    {% if account_id %}<script src="/static/js/account-id.js" defer></script>{% endif %}
     {% if library %}
         {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away (pick a game,
            fetch games, log out, follow a link) with ticks that haven't been applied. Lives here, at the end of <body>, because a modal
