@@ -332,10 +332,33 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
-- *Not done yet:* showing the ID in the account settings, deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), the policy text,
-  a retention rule, and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
+- *Shown to its owner* on the main page (`templates/index.html`, `static/js/account-id.js`): an accent-filled "ticket" in the theme's own colors; a click copies it and a message shows over it for two seconds
+  (the clipboard API where the page is on HTTPS, a text-selection fallback otherwise). Checked in a real browser in all three themes and at 320-1280 px. The page that carries it is sent with
+  `Cache-Control: no-store` (`routers/pages.py: render_index`) so the browser and any cache keep it out of the back/forward cache and shared caches. The index page also issues the ID
+  when it is missing (sessions that predate the column), and if the key cannot read the stored token the page still renders, without the ID, and logs an error (never the ID or the SteamID).
+- *Not done yet:* the account settings page (the ID is on the main page until then), deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), a retention rule for inactive users, and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
   user until they expire; the policy must state that period.
 - The ID is never logged, and the command does not echo it back.
+
+**Privacy Policy and Terms of Service** (`/privacy`, `/tos`; `routers/legal.py`, `templates/privacy.html`, `templates/tos.html`, linked from the footer of every page, in a new tab so the
+"unsaved changes" dialog does not fire). They describe the service as it is today and list what is planned in one place (policy section 12), so a feature going live is a visible edit.
+`LEGAL_UPDATED` in `routers/legal.py` is the date shown; change it with every substantive edit. `CONTACT_EMAIL` and `RELEASE_STAGE` are settings (`.env.example`).
+`tests/test_legal.py` keeps the policy honest: it fails when a database column or table, the session cookie, or a browser-storage key changes without the policy being reread,
+and when a template loads anything from another site or a script sets a cookie. **Written by an AI assistant from how the code behaves; it is not legal advice. Have a lawyer who knows
+the laws of your country and of your users read both pages before a public launch.**
+
+*Promises the policy makes that the deployment has to keep* (each one is a to-do until it is true):
+
+1. Web-server and application logs are kept at most **30 days** (Nginx/Docker log rotation, step 5), and the access log must not contain the Steam callback's query string (section 10, item 6).
+2. Backups keep deleted data for at most **30 days** (set the backup retention to match), and a restore must be followed by re-running the deletions that happened since.
+3. Deletion requests are answered within **30 days**.
+4. Inactive accounts are **not** deleted today and the policy says so; it promises 30 days' notice, here, before that ever starts. The app records no last-visit time (only `last_synced_at`),
+   so the retention rule needs a new column first.
+5. `CONTACT_EMAIL` is set before launch (without it the pages point to the author's GitHub profile, which is a poor channel for private requests).
+6. The hosting provider is described only generically ("a hosting provider ... may be outside your country"); name it and its region if that matters to the people the service is for.
+
+*Open legal points, not decided in the text:* governing law and jurisdiction (the terms do not name any), the operator's legal name and country (the pages say only "an individual who goes by gvneshv"),
+the minimum age (13, Steam's own, or higher where the local age of digital consent is higher), whether Valve's Steam Web API terms need anything on the pages, and the Ukrainian translation.
 
 **Valve's rules (kept from the old design notes; review against Valve's current terms before launch):**
 
@@ -385,8 +408,8 @@ is what a deletion request must quote when the person can no longer sign in (Ste
    the policy was checked against the templates and the HTTP responses only, so open every page once with the devtools console visible and look for
    "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
    use an inline `style=` attribute.
-9. Privacy policy, terms, footer links. Delete-my-data: the account ID and the deletion command exist (section 9); still to do: show the ID in the settings,
-   self-delete there, the policy text, and the key backup in the deployment notes.
+9. ~~Privacy policy, terms, footer links.~~ Done (section 9): `/privacy`, `/tos`, the footer, and the guard tests. Delete-my-data: the account ID, its display with click-to-copy and the deletion command exist;
+   still to do: self-delete in a settings page, the six promises listed in section 9 (log and backup retention above all), a lawyer's review, and the key backup in the deployment notes.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
     the response). **Logging** done: `app/logging_setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
     empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
@@ -420,6 +443,7 @@ app/
     auth.py          sign in / out with Steam
     library.py       fetch the library (cooldown, concurrency cap), save checklist ticks
     health.py        /healthz for Docker and monitors
+    legal.py         /tos and /privacy (templates only; the text is in templates/tos.html and privacy.html)
   db/              persistence
     session.py       engine, session factory, Base, get_db
     models.py        tables

@@ -48,6 +48,9 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   red. Errors must never rely on color alone: the message text itself says what
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
+- The **account ID** is the one thing that must not be missed, so it is the only element drawn as a solid accent block with a dashed `--color-on-accent` edge (on-accent on accent passes AA in all
+  three themes, table above). The message that appears over it when copied uses the inverse pair (`--color-bg` text on a `--color-text` background; 17.4 / 11.7 / 15.7), so it never blends into
+  the ID or the panel. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
 
 ## Source list
 

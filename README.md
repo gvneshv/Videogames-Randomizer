@@ -22,6 +22,7 @@ Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the loc
      `poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
      (the app will not start without a valid one; keep a backup of it, because losing it makes every stored ID unreadable).
    - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
+   - `CONTACT_EMAIL` — optional while developing, but set it before launch: it is the address the privacy policy and the terms give for questions and deletion requests.
    - `DATABASE_URL` / `MIGRATION_DATABASE_URL` — the example values already match `docker-compose.yml`; see "The local database" below.
      Keep `127.0.0.1` as the database host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s (alembic and the tests became minutes slower).
 3. Install dependencies:
@@ -121,6 +122,12 @@ poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
 
 It shows what it found, asks for confirmation (`--yes` skips that) and removes the user, their games and their wallpaper.
 Never delete by SteamID or display name: both are public. The command does not touch backups. Exit code 0 means deleted; if it reports a failure part-way, run it again.
+
+## Privacy Policy and Terms of Service
+
+`/privacy` and `/tos` are linked from the footer of every page. The text is in `app/templates/privacy.html` and `tos.html`; change the date in `app/routers/legal.py` when you change it in a way a reader would care about.
+`tests/test_legal.py` fails when the stored data, the cookie or the browser storage change without the policy being reread. The pages are a draft written from how the code behaves, not legal advice:
+see `docs/ARCHITECTURE.md`, section 9, for the promises they make that the deployment must keep and for the points that are still open. `RELEASE_STAGE` (default "Private Beta") is the label in the footer.
 
 ## Site name
 
