@@ -52,12 +52,25 @@
     </div>
 
     <footer class="panel site-footer">
+        {# First line: who, release stage, and the two legal pages. They open in a new tab on purpose: a person with unapplied ticks in the library
+           would otherwise get the "changes not applied" dialog (library.js leaves target="_blank" links alone). "2026" is the year of first publication.
+           The hidden text tells screen readers about the new tab. #}
+        <p class="site-footer-links">
+            <span>{{ site_name }} &copy; 2026 <a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv<span class="visually-hidden"> (opens in a new tab)</span></a></span>
+            {% if release_stage %}
+                <span class="site-footer-sep" aria-hidden="true">|</span>
+                <span>{{ release_stage }}</span>
+            {% endif %}
+            <span class="site-footer-sep" aria-hidden="true">|</span>
+            <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a>
+            <span class="site-footer-sep" aria-hidden="true">|</span>
+            <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>
+        </p>
         {# Wording is ours, not Valve's - check it against Valve's current terms before launch. #}
         <p>
             {{ site_name }} is an independent project. It is not affiliated with, endorsed by, or sponsored by Valve Corporation.
             Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.
         </p>
-        <p><a href="https://github.com/gvneshv" rel="noopener">Made by gvneshv</a></p>
     </footer>
 </div>
 

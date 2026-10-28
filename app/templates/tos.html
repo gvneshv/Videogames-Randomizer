@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_legal.html" import contact with context %}
+{% block workspace_class %} legal-page{% endblock %}
+{% block content %}
+<article class="legal">
+    {# Plain-language terms for a small personal project in beta. Not a substitute for a lawyer's review before a real launch (see docs/ARCHITECTURE.md, section 9). #}
+    <h1>Terms of Service</h1>
+    <p class="legal-updated">Last updated: {{ updated }}</p>
+
+    <p>
+        These terms are the agreement between you and the person who runs {{ site_name }} ("we", "us"; see the <a href="/privacy#who">Privacy Policy</a> for who that is).
+        By signing in or using the site you agree to them. If you do not agree, please do not use it.
+    </p>
+
+    <nav class="legal-contents" aria-label="Contents">
+        <strong>Contents</strong>
+        <ol>
+            <li><a href="#service">The service</a></li>
+            <li><a href="#eligibility">Who can use it</a></li>
+            <li><a href="#account">Your account</a></li>
+            <li><a href="#use">Acceptable use</a></li>
+            <li><a href="#third-parties">Steam, Valve and other people's content</a></li>
+            <li><a href="#ours">Our rights</a></li>
+            <li><a href="#beta">Beta, availability and changes</a></li>
+            <li><a href="#ending">Suspending and ending your use</a></li>
+            <li><a href="#warranty">No warranty</a></li>
+            <li><a href="#liability">Limit of liability</a></li>
+            <li><a href="#terms-changes">Changes to these terms</a></li>
+            <li><a href="#general">General</a></li>
+        </ol>
+    </nav>
+
+    <h2 id="service">1. The service</h2>
+    <p>
+        {{ site_name }} lets you sign in with your Steam account, fetch the list of games you own, choose which of them may be picked, and pick one at random.
+        More is planned (game details, lists, wallpapers and so on, as listed in the <a href="/privacy#planned">Privacy Policy</a>), and may arrive, change or never ship.
+        The service is provided free of charge and as a hobby project.
+    </p>
+    <p class="legal-note">
+        {{ site_name }} is an independent project. It is not affiliated with, endorsed by, or sponsored by Valve Corporation. Steam and the Steam logo are trademarks
+        and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.
+    </p>
+
+    <h2 id="eligibility">2. Who can use it</h2>
+    <p>
+        You must be at least 13 years old, which is Steam's own minimum, and old enough under the law where you live to agree to these terms and to the use of your data as described in the Privacy Policy.
+        You must also be allowed to use Steam; the service works only through a Steam account.
+    </p>
+
+    <h2 id="account">3. Your account</h2>
+    <ul>
+        <li>There is no separate password. You sign in on Steam's own page, and Steam tells us which account you are. Your Steam account stays yours and is governed by Valve's terms.</li>
+        <li>
+            Each account has an <strong>account ID</strong>, shown to you on the main page. Keep it private. Whoever holds it can ask us to delete your account, and we will act on a request that quotes it.
+            Please save it: if you can no longer sign in, it is the only way to prove the account is yours (see the <a href="/privacy#delete">Privacy Policy</a>).
+        </li>
+        <li>You are responsible for what happens under your account. If you think someone else has access, use "Log out on all devices" and contact us.</li>
+        <li>One person, one account. Do not use another person's account.</li>
+    </ul>
+
+    <h2 id="use">4. Acceptable use</h2>
+    <p>Please do not:</p>
+    <ul>
+        <li>use the service in a way that breaks the law or other people's rights;</li>
+        <li>try to access another person's account or data, or to find or guess account IDs;</li>
+        <li>bypass or test our protections, including the limits on how often you can use a feature, or probe the service for weaknesses without our written permission (if you find a security problem, please tell us at {{ contact() }});</li>
+        <li>send automated, bulk or excessive requests, scrape the site, or run load tests against it;</li>
+        <li>interfere with the service or the servers it runs on, or put an unreasonable burden on Steam's web service through it;</li>
+        <li>copy or resell the service, or use it to build a competing database of Steam users or libraries.</li>
+    </ul>
+
+    <h2 id="third-parties">5. Steam, Valve and other people's content</h2>
+    <ul>
+        <li>The service depends on Steam. Your library is fetched from Steam's web service and is only available if your profile's game details are public. We do not control Steam, and it may be unavailable, slow or wrong, which can make the service unavailable or inaccurate.</li>
+        <li>Game names, cover images and other material about games belong to their owners (publishers, developers, Valve), and are shown to help you identify your games. They are not licensed to you by us.</li>
+        <li>Your use of Steam remains subject to Valve's terms. Nothing here changes them.</li>
+    </ul>
+
+    <h2 id="ours">6. Our rights</h2>
+    <p>
+        We keep all rights in the service itself, including its design, text and software, except where it is third-party material (above) or where a separate licence says otherwise.
+        You get a personal, non-exclusive right to use the service for its intended purpose, which we may withdraw under section 8.
+        You keep your rights in your own choices and data; we use them only as described in the Privacy Policy.
+    </p>
+    <p>
+        If wallpapers or similar things generated from your library become available, they are for your own personal use. They contain images that belong to others (section 5),
+        so you may not sell them or use them commercially.
+    </p>
+
+    <h2 id="beta">7. Beta, availability and changes</h2>
+    <p>
+        {% if release_stage %}The service is in {{ release_stage }}. {% endif %}We may change it, pause it or shut it down at any time, with or without notice.
+        We try to keep it running and to keep your data safe, but we do not promise uptime, and data may be lost or reset during development.
+        Your list of games always lives on Steam too, so you can fetch it again.
+    </p>
+
+    <h2 id="ending">8. Suspending and ending your use</h2>
+    <p>
+        You can stop at any time, and you can have your account and data deleted as described in the <a href="/privacy#delete">Privacy Policy</a>.
+        We may limit, suspend or remove access, with or without notice, if you break these terms, if we must by law, or to protect the service or other people.
+        If we end the service as a whole, we will try to give notice first, and will delete the data.
+    </p>
+
+    <h2 id="warranty">9. No warranty</h2>
+    <p>
+        The service is provided "as is" and "as available". As far as the law allows, we give no promise that it will be accurate, complete, uninterrupted, secure, or suitable for any purpose,
+        including that the game it picks will be one you enjoy.
+    </p>
+
+    <h2 id="liability">10. Limit of liability</h2>
+    <p>
+        As far as the law allows, we are not liable for any indirect or consequential loss, lost profits or lost data, or for anything that results from Steam, your hosting or network, or other third parties.
+        Our total liability for any claim relating to the service is limited to the maximum extent the law allows. Nothing in these terms limits liability that cannot be limited by law,
+        for example for fraud, or for death or personal injury caused by negligence, and nothing takes away rights that the law gives you as a consumer.
+    </p>
+
+    <h2 id="terms-changes">11. Changes to these terms</h2>
+    <p>
+        We may update these terms, and will show the date of the latest version above. If a change is significant, we will make that prominent on this site.
+        Using the service after a change means you accept it; if you do not, stop using it and have your account deleted.
+    </p>
+
+    <h2 id="general">12. General</h2>
+    <ul>
+        <li>These terms and the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> are the whole agreement between you and us about the service.</li>
+        <li>If a part of these terms turns out to be unenforceable, the rest stays in force.</li>
+        <li>If we do not enforce a part straight away, that does not mean we have given it up.</li>
+        <li>Questions, requests and complaints: {{ contact() }}.</li>
+    </ul>
+</article>
+{% endblock %}

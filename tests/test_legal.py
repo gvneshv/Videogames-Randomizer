@@ -1,0 +1,216 @@
+"""The Terms of Service, the Privacy Policy and the footer that links to them (routers/legal.py, templates/tos.html, privacy.html, base.html).
+
+Some tests here are guards, not features: they fail when the data the app stores,
+the cookie it sets or the browser storage it uses changes without the privacy policy being looked at again.
+A policy that is out of date is worse than none, so a red test here means "go and read templates/privacy.html".
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import crud
+from app.db.models import Game, User, UserGame
+from app.db.session import Base, get_db
+from app.main import app
+from app.routers.common import templates
+from app.routers.legal import LEGAL_UPDATED
+
+BROWSER = {"accept": "text/html"}
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def db_client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def _text(client, path) -> str:
+    response = client.get(path, headers=BROWSER)
+    assert response.status_code == 200
+    return response.text
+
+
+# ---- the pages ------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("path", "title"), [("/tos", "Terms of Service"), ("/privacy", "Privacy Policy")])
+def test_a_visitor_who_is_not_signed_in_can_read_both_pages(client, path, title):
+    response = client.get(path, headers=BROWSER)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert f"<h1>{title}</h1>" in response.text
+    assert f"Last updated: {LEGAL_UPDATED}" in response.text
+    assert "content-security-policy" in response.headers  # like every other page
+
+
+@pytest.mark.parametrize("path", ["/tos", "/privacy"])
+def test_the_pages_keep_the_valve_disclaimer(client, path):
+    assert "not affiliated with, endorsed by, or sponsored by Valve Corporation" in _text(client, path)
+
+
+def test_the_pages_link_to_each_other(client):
+    assert 'href="/privacy' in _text(client, "/tos")
+    assert 'href="/tos"' in _text(client, "/privacy")
+
+
+@pytest.mark.parametrize("path", ["/tos", "/privacy"])
+def test_every_contents_link_points_at_a_heading_that_exists(client, path):
+    html = _text(client, path)
+    targets = re.findall(r'<li><a href="#([a-z-]+)">', html)
+    assert len(targets) >= 10
+    for target in targets:
+        assert f'id="{target}"' in html, f"the contents list links to #{target}, which does not exist"
+
+
+@pytest.mark.parametrize("path", ["/tos", "/privacy"])
+def test_the_contact_address_is_shown_when_configured(client, path):
+    assert '<a href="mailto:privacy@example.test">privacy@example.test</a>' in _text(client, path)
+
+
+@pytest.mark.parametrize("path", ["/tos", "/privacy"])
+def test_without_an_address_the_pages_say_where_to_look_instead_of_leaving_a_hole(client, path, monkeypatch):
+    monkeypatch.setitem(templates.env.globals, "contact_email", "")
+
+    html = _text(client, path)
+
+    assert "mailto:" not in html
+    assert "contact details on" in html and "https://github.com/gvneshv" in html
+    assert "do not post private details" in html
+
+
+def test_a_page_that_is_not_there_is_still_the_themed_404(client):
+    assert client.get("/terms", headers=BROWSER).status_code == 404
+
+
+# ---- the footer -----------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/", "/tos", "/privacy", "/no-such-page"])
+def test_every_page_has_the_footer_with_both_links_opening_in_a_new_tab(client, path):
+    html = client.get(path, headers=BROWSER).text
+
+    assert '<footer class="panel site-footer">' in html
+    for href, label in (("/tos", "Terms of Service"), ("/privacy", "Privacy Policy")):
+        assert f'<a href="{href}" target="_blank" rel="noopener">{label}<span class="visually-hidden"> (opens in a new tab)</span></a>' in html
+    assert "Videogames Randomizer &copy; 2026" in html
+    assert "<span>Private Beta</span>" in html
+
+
+def test_the_author_link_in_the_footer_opens_safely(client):
+    assert '<a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv' in _text(client, "/")
+
+
+def test_clearing_the_release_stage_removes_it_and_its_separator(client, monkeypatch):
+    with_stage = _text(client, "/")
+    monkeypatch.setitem(templates.env.globals, "release_stage", "")
+
+    without = _text(client, "/")
+
+    assert "Private Beta" in with_stage and "Private Beta" not in without
+    assert with_stage.count('class="site-footer-sep"') == 3 and without.count('class="site-footer-sep"') == 2
+
+
+def test_the_footer_links_do_not_trigger_the_unsaved_changes_dialog():
+    """library.js intercepts link clicks, but leaves target="_blank" alone; the footer relies on that."""
+    script = (PROJECT_ROOT / "app" / "static" / "js" / "library.js").read_text(encoding="utf-8")
+    assert 'link.target === "_blank"' in script
+
+
+def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_client, login_as):
+    crud.get_or_create_user(db, "1")
+    crud.ensure_account_id(db, "1")
+    login_as(db_client, "1")
+
+    for path in ("/tos", "/privacy"):
+        assert "account-id" not in _text(db_client, path)
+
+
+# ---- guards: the policy has to follow the data ----------------------------------------------------------------------------------------
+
+# What the app stores per user today, and the privacy policy's table (section 3) that accounts for it.
+# Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
+EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "session_version", "account_id_encrypted"}
+EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "added_at"}
+EXPECTED_GAME_COLUMNS = {"appid", "name"}  # shared by everyone, holds nothing personal
+
+
+def test_the_columns_the_policy_describes_are_the_columns_that_exist():
+    assert {c.name for c in User.__table__.columns} == EXPECTED_USER_COLUMNS, "users changed: update the 'What we collect' table in templates/privacy.html"
+    assert {c.name for c in UserGame.__table__.columns} == EXPECTED_USER_GAME_COLUMNS, "user_games changed: update templates/privacy.html"
+    assert {c.name for c in Game.__table__.columns} == EXPECTED_GAME_COLUMNS, "games changed: it is described as holding nothing personal; check that is still true"
+    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games"}, "a new table: add it to templates/privacy.html"
+
+
+def test_the_policy_names_what_each_stored_thing_is(client):
+    html = _text(client, "/privacy")
+    for phrase in (
+        "SteamID",
+        "Steam display name",
+        "Your game library",
+        "Your choices on each game",
+        "Account ID",
+        "Technical account details",
+        "IP address",
+    ):
+        assert phrase in html, f"templates/privacy.html no longer mentions: {phrase}"
+
+
+def test_the_policy_lists_the_session_cookie_by_its_real_name_and_flags(db, db_client, login_as):
+    crud.get_or_create_user(db, "1")
+    login_as(db_client, "1")
+    cookies = [h for h in db_client.get("/", headers=BROWSER).headers.get_list("set-cookie") if not h.startswith("session=null")]
+    names = {h.split("=", 1)[0] for h in cookies}
+    assert names == {"session"}, f"the app sets a cookie the policy does not list: {names}"
+    assert "httponly" in cookies[0].lower() and "samesite=lax" in cookies[0].lower()
+
+    html = _text(db_client, "/privacy")
+    assert "<code>session</code>" in html
+    assert "cannot be read by scripts" in html  # the HttpOnly flag asserted just above
+    assert "30 days after your last visit" in html  # SESSION_MAX_AGE_SECONDS default, see test_environment
+
+
+def test_the_policy_lists_every_browser_storage_key_the_scripts_use(client):
+    html = _text(client, "/privacy")
+    keys = set()
+    for script in (PROJECT_ROOT / "app" / "static" / "js").glob("*.js"):
+        source = script.read_text(encoding="utf-8")
+        keys |= set(re.findall(r'(?:THEME_KEY|UNLOCK_KEY|[A-Z_]+_KEY)\s*=\s*"([^"]+)"', source))
+        keys |= set(re.findall(r'(?:localStorage|sessionStorage)\.(?:get|set|remove)Item\(\s*"([^"]+)"', source))
+    assert keys == {"theme", "unlockedThemes"}, f"scripts use storage keys the policy does not list: {keys}"
+    for key in keys:
+        assert f"<code>{key}</code>" in html
+
+
+def test_the_scripts_set_no_cookies_and_load_nothing_from_other_sites():
+    """The policy says there are no tracking cookies and no third-party scripts."""
+    for script in (PROJECT_ROOT / "app" / "static" / "js").glob("*.js"):
+        assert "document.cookie" not in script.read_text(encoding="utf-8"), script.name
+    for template in (PROJECT_ROOT / "app" / "templates").glob("*.html"):
+        source = re.sub(r"\{#.*?#\}", "", template.read_text(encoding="utf-8"), flags=re.DOTALL)
+        for tag in re.findall(r"<(?:script|link|img|iframe)\b[^>]*>", source):
+            assert not re.search(r'(?:src|href)\s*=\s*"(?:https?:)?//', tag), f"{template.name} loads something from another site: {tag}"

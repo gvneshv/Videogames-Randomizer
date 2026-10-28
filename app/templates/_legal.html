@@ -1,0 +1,10 @@
+{#
+   Pieces shared by the two legal pages. Underscore prefix: imported by other templates, never rendered on its own.
+
+   contact(): how to reach us. The address comes from the CONTACT_EMAIL setting; without one the author's GitHub profile is named instead.
+   A public issue is not a place for a private request, so the fallback says so.
+   Import it `with context`: a macro imported without it is cached with the settings as they were the first time, and cannot see `contact_email` change.
+#}
+{% macro contact() -%}
+{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}the contact details on <a href="https://github.com/gvneshv" target="_blank" rel="noopener">the author's GitHub profile</a> (please do not post private details, such as your account ID, in a public issue){% endif %}
+{%- endmacro %}

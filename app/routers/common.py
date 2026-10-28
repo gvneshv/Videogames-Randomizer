@@ -23,6 +23,9 @@ SESSION_VERSION_KEY = "sv"
 templates = Jinja2Templates(directory="app/templates")
 # Available in every template as {{ site_name }}; see Settings.site_name.
 templates.env.globals["site_name"] = settings.site_name
+# Also global: the footer (every page) and the legal pages read these; see Settings.contact_email and Settings.release_stage.
+templates.env.globals["contact_email"] = settings.contact_email
+templates.env.globals["release_stage"] = settings.release_stage
 
 
 async def current_steamid(request: Request, db: Session = Depends(get_db)) -> str | None:

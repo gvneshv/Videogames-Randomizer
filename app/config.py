@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     # The project is not allowed to use Valve's trademark in its name, so the final name is still open;
     # changing it is a one-line (or one env var) edit, nothing else hard-codes it.
     site_name: str = "Videogames Randomizer"
+    # Where people can reach us about their data (deletion, access, questions); shown in the privacy policy and the terms.
+    # Optional so the app starts without it, but set it before launch: a privacy policy that says how to reach us has to be right about it.
+    # Empty means the two pages point to the author's GitHub profile instead, which is a fallback, not a good contact channel for private requests.
+    contact_email: str = ""
+    # The release stage shown in the footer; empty hides it. Change it (or clear it) in .env when the beta ends.
+    release_stage: str = "Private Beta"
     # Minimum time between two "Fetch my games" calls to Steam for the same user.
     # Re-fetching only matters right after buying something, so 10 minutes costs users nothing but caps what one person (or a script pressing the button) can make us do.
     sync_cooldown_seconds: int = 600

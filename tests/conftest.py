@@ -25,6 +25,8 @@ TEST_ENVIRONMENT = {
     "DATABASE_URL": "sqlite:///:memory:",
     "APP_BASE_URL": "http://localhost:8000",
     "SITE_NAME": "Videogames Randomizer",
+    "CONTACT_EMAIL": "privacy@example.test",
+    "RELEASE_STAGE": "Private Beta",
     "SYNC_COOLDOWN_SECONDS": "600",
     "MAX_CONCURRENT_SYNCS": "4",
     "SESSION_MAX_AGE_SECONDS": str(30 * 24 * 60 * 60),

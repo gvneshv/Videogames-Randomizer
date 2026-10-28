@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% from "_legal.html" import contact with context %}
+{% block workspace_class %} legal-page{% endblock %}
+{% block content %}
+<article class="legal">
+    {# Everything in here must stay true to what the app does: see the note at the top of routers/legal.py and tests/test_legal.py.
+       Sentences about the future say "planned" and are collected in section 12, so a feature that goes live is a visible edit to this page. #}
+    <h1>Privacy Policy</h1>
+    <p class="legal-updated">Last updated: {{ updated }}</p>
+
+    <p>
+        {{ site_name }} helps you pick a game to play from your Steam library. This page explains what personal data it handles, why, who else sees it,
+        how long it is kept, and how to have it deleted. It is written to be read, not skimmed past: if something here surprises you, please tell us.
+    </p>
+
+    <nav class="legal-contents" aria-label="Contents">
+        <strong>Contents</strong>
+        <ol>
+            <li><a href="#who">Who we are</a></li>
+            <li><a href="#short">The short version</a></li>
+            <li><a href="#collect">What we collect, and why</a></li>
+            <li><a href="#not-collected">What we do not collect</a></li>
+            <li><a href="#sharing">Who else is involved</a></li>
+            <li><a href="#cookies">Cookies and browser storage</a></li>
+            <li><a href="#retention">How long we keep it</a></li>
+            <li><a href="#delete">Deleting your data and your account ID</a></li>
+            <li><a href="#rights">Your rights</a></li>
+            <li><a href="#security">How we protect it</a></li>
+            <li><a href="#children">Children</a></li>
+            <li><a href="#planned">Planned features</a></li>
+            <li><a href="#changes">Changes to this policy</a></li>
+        </ol>
+    </nav>
+
+    <h2 id="who">1. Who we are</h2>
+    <p>
+        {{ site_name }} is a personal project run by an individual who goes by <a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv</a> on GitHub
+        ("we", "us"). We are the controller of the personal data described here, which means we decide why and how it is used.
+        You can reach us at {{ contact() }}. The service is still being built{% if release_stage %} ({{ release_stage }}){% endif %}, so some things described below are planned and not live yet; those are marked as such.
+    </p>
+    <p>
+        We are not Valve Corporation and are not affiliated with, endorsed by, or sponsored by Valve. Steam is a service run by Valve, under Valve's own terms and privacy policy.
+    </p>
+
+    <h2 id="short">2. The short version</h2>
+    <ul>
+        <li>You sign in with Steam. We never see your Steam password; Steam only tells us your public SteamID.</li>
+        <li>We store your SteamID, your Steam display name, your game library as Steam reports it, the choices you make about those games, and an account ID of our own.</li>
+        <li>We use it only to run the service for you. There is no advertising, no analytics, no tracking, and we do not sell or rent data.</li>
+        <li>You can have everything deleted. Your account ID is how you prove the account is yours if you can no longer sign in.</li>
+    </ul>
+
+    <h2 id="collect">3. What we collect, and why</h2>
+    <p>
+        The first six rows are the data that is stored with your account. The last two are technical data that every website produces.
+        "Legal basis" refers to the GDPR and similar laws: <em>service</em> means we need it to give you the service you asked for;
+        <em>security</em> means our legitimate interest in keeping the service working and safe.
+    </p>
+    <div class="legal-table">
+        <table>
+            <thead>
+                <tr><th scope="col">Data</th><th scope="col">Where it comes from</th><th scope="col">What we use it for</th><th scope="col">Legal basis</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row">SteamID (the 17-digit number of your Steam account)</th>
+                    <td>Steam, when you sign in</td>
+                    <td>To know which account is yours, to keep your data separate from everyone else's, and to ask Steam for your library</td>
+                    <td>Service</td>
+                </tr>
+                <tr>
+                    <th scope="row">Steam display name</th>
+                    <td>Steam, at sign-in and whenever you refresh your library</td>
+                    <td>Only to show "Logged in as ..." to you. It is public on Steam and can change; we never use it to identify you</td>
+                    <td>Service</td>
+                </tr>
+                <tr>
+                    <th scope="row">Your game library (each game's Steam number and name)</th>
+                    <td>Steam, when you press "Fetch my games". Steam only returns it if your profile's game details are set to public</td>
+                    <td>To show your library and pick a game for you. The list is shown to you only; there are no public profiles</td>
+                    <td>Service</td>
+                </tr>
+                <tr>
+                    <th scope="row">Your choices on each game (in the random pool or not, completed or not, when the game was added)</th>
+                    <td>You</td>
+                    <td>To remember your selection and use it when picking</td>
+                    <td>Service</td>
+                </tr>
+                <tr>
+                    <th scope="row">Account ID</th>
+                    <td>Generated by us the first time you sign in or visit the main page after the feature was added</td>
+                    <td>To prove that a deletion request comes from the owner of the account (section 8). It is stored encrypted, and shown only to you while you are signed in</td>
+                    <td>Service, and security</td>
+                </tr>
+                <tr>
+                    <th scope="row">Technical account details (when the account was created, when you last fetched your library, a sign-in version number)</th>
+                    <td>Us</td>
+                    <td>To limit how often the library can be fetched from Steam, and to sign you out of all devices when you ask</td>
+                    <td>Service, and security</td>
+                </tr>
+                <tr>
+                    <th scope="row">IP address, time, the address requested, the response status, and (in the web server's log) your browser's identification string</th>
+                    <td>Your browser, with every request</td>
+                    <td>To keep the service running and safe: finding errors, blocking abuse, and limiting how many requests one address can make per minute</td>
+                    <td>Security</td>
+                </tr>
+                <tr>
+                    <th scope="row">Request counters per IP address</th>
+                    <td>Us</td>
+                    <td>The rate limits. They are kept in the server's memory for about a minute and are never written to the database</td>
+                    <td>Security</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p>
+        Our application log records events such as errors and the outcome of a library fetch. By design it contains no SteamIDs, account IDs or cookies,
+        and the Steam sign-in's one-time details are removed from the access log.
+    </p>
+
+    <h2 id="not-collected">4. What we do not collect</h2>
+    <ul>
+        <li>Passwords, your Steam login details, or any Steam session or token. Signing in is done on Steam's own page.</li>
+        <li>Email addresses, names, phone numbers, postal addresses or payment details. We have no way to email you.</li>
+        <li>Your friends, chat, purchases, payment history, or anything about your Steam account beyond what is listed above.</li>
+        <li>Analytics, advertising or tracking data, and no tracking cookies or third-party scripts.</li>
+    </ul>
+    <p>We do not sell, rent or trade personal data, do not build profiles of you, and do not make decisions about you by automated means beyond picking a random game.</p>
+
+    <h2 id="sharing">5. Who else is involved</h2>
+    <ul>
+        <li>
+            <strong>Steam (Valve Corporation, United States).</strong> You are sent to Steam's page to sign in, and we then ask Steam's web service for your public display name and your game library,
+            using your SteamID. Steam's own privacy policy applies to what Steam does with that. Your visit to Steam's pages is between you and Steam.
+        </li>
+        <li>
+            <strong>Our hosting provider.</strong> The service and its backups run on a server operated by a hosting provider on our behalf. It stores the data described above and
+            can technically access it; it may not use it for its own purposes. The server may be outside your country.
+        </li>
+        <li>
+            <strong>Valve's content network (planned).</strong> When game cover images are shown, your browser will load them directly from Valve's servers, so Valve will see your IP address
+            and the fact that you requested those images. We do not store the images.
+        </li>
+        <li>
+            <strong>GitHub.</strong> The footer links to the author's GitHub profile. Nothing from GitHub is loaded on our pages; if you follow the link, GitHub's policy applies.
+        </li>
+        <li><strong>Authorities.</strong> We disclose data if the law requires it, and only what the law requires.</li>
+    </ul>
+
+    <h2 id="cookies">6. Cookies and browser storage</h2>
+    <p>We use only what the site needs to work. That is why there is no cookie banner: nothing here is optional or used for tracking.</p>
+    <div class="legal-table">
+        <table>
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">What it holds</th><th scope="col">How long</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row"><code>session</code></th>
+                    <td>Cookie, sent to our server</td>
+                    <td>That you are signed in: your SteamID and your sign-in version number, <em>signed</em> so it cannot be altered (it is not encrypted, so your SteamID is readable inside it). It cannot be read by scripts on the page, is only sent to this site, and is marked Secure so browsers send it only over HTTPS</td>
+                    <td>30 days after your last visit, or until you sign out</td>
+                </tr>
+                <tr>
+                    <th scope="row"><code>theme</code></th>
+                    <td>Browser storage (localStorage), never sent to us</td>
+                    <td>Which colour theme you picked</td>
+                    <td>Until you clear your browser data</td>
+                </tr>
+                <tr>
+                    <th scope="row"><code>unlockedThemes</code></th>
+                    <td>Browser storage (localStorage), never sent to us</td>
+                    <td>Which extra themes you have unlocked</td>
+                    <td>Until you clear your browser data</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p>
+        "Log out" removes the cookie from the browser you are using. "Log out on all devices" also cancels every other copy of it, which is useful if you used a shared computer.
+    </p>
+
+    <h2 id="retention">7. How long we keep it</h2>
+    <ul>
+        <li><strong>Account data</strong> (everything in the first six rows of section 3): until you ask for it to be deleted.</li>
+        <li>
+            <strong>Inactive accounts:</strong> we do not currently delete accounts automatically, because we do not record when you last visited. We intend to introduce a period after which
+            accounts that have not been used are deleted. Before we ever do, we will state the period here, at least 30 days in advance.
+        </li>
+        <li><strong>Server logs</strong> (IP addresses and so on): at most 30 days, then they are overwritten or deleted.</li>
+        <li><strong>Backups:</strong> deleted data can remain in our backups, which we do not alter, for at most 30 days after the deletion. If a backup is ever restored, we delete again whatever was already deleted.</li>
+        <li><strong>Request counters:</strong> about a minute, in memory only.</li>
+        <li><strong>Your browser's storage and cookie:</strong> as in section 6; you control it.</li>
+    </ul>
+
+    <h2 id="delete">8. Deleting your data and your account ID</h2>
+    <p>
+        Everything we hold about you can be deleted: your account, your library and choices, your account ID and (once it exists) your generated wallpaper.
+        Games themselves are shared by everyone and contain no personal data, so they stay.
+    </p>
+    <h3>Why there is an account ID</h3>
+    <p>
+        Your SteamID and display name are public: anyone can look them up. If we deleted accounts on request using only those, anyone could have anyone else's data erased.
+        So every account has an <strong>account ID</strong> of our own, like <code>K7M2P-XQ4RT-9HWNB-3DFZC</code>. It is shown on the main page, only to you and only while you are signed in.
+        Click it to copy it.
+    </p>
+    <ul>
+        <li><strong>Keep it private</strong>, like a password: whoever has it can ask us to delete your account. It cannot be used to sign in or to see your data.</li>
+        <li><strong>Save it somewhere safe.</strong> If you can no longer sign in (Steam is unavailable, or your Steam account was banned or removed), the ID is the only way we can tell that you own the account.</li>
+        <li>Send the ID to {{ contact() }} and ask for the deletion. Without it, we cannot confirm that a request is from the account's owner, and we will not delete the account on the strength of a SteamID or a name alone.</li>
+        <li>We reply within 30 days (usually much sooner), and tell you when it is done. If you lose the ID and can still sign in, you can read it again on the main page.</li>
+        <li>Deletion from inside your account (a button in settings) is planned. Until then, send the request as above.</li>
+    </ul>
+
+    <h2 id="rights">9. Your rights</h2>
+    <p>
+        Depending on where you live, laws such as the EU and UK GDPR give you rights over your data. In short, you can ask us to: tell you what we hold about you and give you a copy;
+        correct it; delete it; limit how we use it; give it to you in a portable form; and stop using it where we rely on our legitimate interest. Where we ask for your consent
+        (for example, for the planned wallpaper feature), you can withdraw it at any time, which does not affect what we did before.
+    </p>
+    <p>
+        Ask at {{ contact() }}. We may need your account ID to confirm it is you, as explained in section 8. We do not charge for this.
+        You also have the right to complain to the data protection authority in the country where you live or work.
+    </p>
+
+    <h2 id="security">10. How we protect it</h2>
+    <ul>
+        <li>The site is served over HTTPS, and the session cookie is signed and cannot be read by scripts.</li>
+        <li>Account IDs are stored encrypted, with a key kept separately from the database and its backups.</li>
+        <li>Each person can only reach their own data, and the number of requests one address may make is limited.</li>
+        <li>Access to the server is limited to us.</li>
+    </ul>
+    <p>
+        No system is perfect. If a breach is likely to put you at risk, we will tell you as the law requires. We hold no email addresses, so we would do it with a notice on this site.
+    </p>
+
+    <h2 id="children">11. Children</h2>
+    <p>
+        The service is for people who are at least 13, which is Steam's own minimum age, and at least the age at which the law where you live lets you agree to this kind of data use, if that is higher.
+        We do not knowingly keep data from younger children. If you think a child's account exists, tell us and we will delete it.
+    </p>
+
+    <h2 id="planned">12. Planned features</h2>
+    <p>
+        These are not live yet. We will update this policy, and the date above, before any of them goes live, so what is written here always describes what the service actually does.
+    </p>
+    <ul>
+        <li><strong>Game details</strong> (descriptions, release dates, ratings, links, trailers, content warnings). They describe games, not you, and are shared by everyone. Cover images will load from Valve's servers (section 5).</li>
+        <li><strong>Your own lists and folders</strong> to organise your games, stored with your account. The ability to hide games and to re-sync or wipe your library from your settings.</li>
+        <li><strong>Wallpapers</strong> built from the covers of your games. Each is stored as one file per person, only you can fetch it, we will ask for your consent first, and it is deleted with your account.</li>
+        <li><strong>A settings page</strong> that shows your account ID and lets you delete your own account.</li>
+        <li><strong>A second language</strong> (Ukrainian), which does not change what is collected.</li>
+        <li><strong>Automatic deletion of inactive accounts</strong> (section 7).</li>
+    </ul>
+
+    <h2 id="changes">13. Changes to this policy</h2>
+    <p>
+        We will change this page when the service or the law changes. The date at the top shows the latest version. If a change matters to you, such as a new kind of data or a new recipient,
+        we will make that prominent on this site and not leave it to this page alone. Using the service after a change means you accept the updated policy; if you do not, you can delete your account first.
+    </p>
+    <p>Questions: {{ contact() }}. See also the <a href="/tos" target="_blank" rel="noopener">Terms of Service</a>.</p>
+</article>
+{% endblock %}

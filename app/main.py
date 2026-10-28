@@ -19,7 +19,7 @@ from app.config import settings
 from app.log_filters import RedactQueryString
 from app.logging_setup import configure_logging
 from app.ratelimit import limiter
-from app.routers import auth, health, library, pages
+from app.routers import auth, health, legal, library, pages
 from app.routers.common import templates
 from app.security import SECURITY_HEADERS, OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
 from app.steam.client import SteamRequestError
@@ -65,6 +65,7 @@ app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(library.router)
 app.include_router(health.router)
+app.include_router(legal.router)
 
 
 # The statuses that get a themed page when a person navigates to them; anything else keeps FastAPI's default JSON.

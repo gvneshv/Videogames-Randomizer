@@ -21,6 +21,8 @@ def test_settings_use_the_forced_test_environment():
     assert settings.database_url == "sqlite:///:memory:"
     assert settings.app_base_url == "http://localhost:8000"
     assert settings.site_name == "Videogames Randomizer"
+    assert settings.contact_email == "privacy@example.test"
+    assert settings.release_stage == "Private Beta"
     assert settings.sync_cooldown_seconds == 600
     assert settings.max_concurrent_syncs == 4
     assert settings.session_max_age_seconds == 30 * 24 * 60 * 60
