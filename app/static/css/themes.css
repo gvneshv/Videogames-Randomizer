@@ -8,6 +8,7 @@
  *   --color-accent     buttons, links, focus rings, checked controls
  *   --color-on-accent  text/icons placed ON an accent-colored background
  *   --color-error      error text; always pair it with a label or icon, never color alone
+ *   --glow             how strongly accent-colored text may glow (a percentage of the accent, used in color-mix); 0% = no glow, which is what the light theme needs
  *
  * `color-scheme` tells the browser to draw native UI (scrollbars, checkboxes, <select> popups) in the matching light/dark style.
  * The first selector doubles as the no-JavaScript default.
@@ -24,6 +25,7 @@
     --color-accent: #FF7A00;
     --color-on-accent: #0D1117;
     --color-error: #FF6B6B;
+    --glow: 55%;
 }
 
 [data-theme="console"] {
@@ -36,6 +38,7 @@
     --color-accent: #174820;
     --color-on-accent: #FFCD08;
     --color-error: #B00020;
+    --glow: 0%;
 }
 
 [data-theme="neon"] {
@@ -48,6 +51,7 @@
     --color-accent: #00BFFF;
     --color-on-accent: #1E1E1E;
     --color-error: #FF6B6B;
+    --glow: 70%;
 }
 
 /*

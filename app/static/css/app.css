@@ -242,68 +242,66 @@ a { color: var(--color-accent); }
 }
 
 /* Account ID (templates/index.html, js/account-id.js).
- * Drawn as a filled "ticket" in the theme's own accent,
- * so it is the most noticeable thing in the panel in every theme (on-accent on accent passes AA in all three, see docs/DESIGN.md).
- * Pixel font because every character has the same width and it is easy to read out loud or copy by eye; it is only ever 20 characters and three hyphens.
- * The size and side padding shrink with the viewport so the whole ID stays on one line down to a 320px phone
- * (checked in a browser: 23 characters of this font need about 24em); `overflow-wrap` is the safety net if it still cannot.
- * The message that appears over it is drawn in the inverse colors (text on bg) so it never blends into the ID or the panel. */
-.account-id { margin: 1.25rem 0; }
+ * No box and no background: just the ID in the theme's accent with a glow, in the pixel font (every character the same width, easy to read out loud or copy by eye).
+ * The glow strength is a theme token (--glow, themes.css) because a glow that looks right on a dark theme looks muddy on a light one: the light theme sets it to 0%.
+ * A dashed outline appears on hover and focus so it is clear that it is something to press; the cursor is the usual pointer.
+ * The size shrinks with the viewport so the whole ID stays on one line down to a 320px phone (checked in a browser: 23 characters of this font need about 24em).
+ * When copied, the ID itself is hidden (`color: transparent`, so the button keeps its width) and the word from account-id.js is spread over the same space. */
+.account-id { margin: 0.75rem 0 1rem; }
 .account-id-label {
-    margin: 0 0 0.6rem;
+    display: block;
+    margin: 0 0 0.1rem;
     color: var(--color-muted);
-    font: 700 0.8rem var(--font-head);
-    letter-spacing: 0.1em;
+    font: 700 0.7rem var(--font-head);
+    letter-spacing: 0.12em;
     text-transform: uppercase;
 }
-.account-id-note { max-width: 32rem; margin: 0.8rem auto 0; color: var(--color-muted); font-size: 0.85rem; }
+.account-id-note { max-width: 28rem; margin: 0.4rem auto 0; color: var(--color-muted); font-size: 0.8rem; }
 .account-id-wrap { position: relative; display: inline-block; max-width: 100%; }
 .account-id-value {
     max-width: 100%;
-    padding: 0.85rem clamp(0.6rem, 3vw, 1.1rem);
-    border: 2px dashed var(--color-on-accent);
-    border-radius: 8px;
-    background: var(--color-accent);
-    box-shadow: 0 0 0 2px var(--color-accent);
-    color: var(--color-on-accent);
-    font: 400 clamp(0.5rem, 2.7vw, 0.95rem)/1.6 var(--font-pixel);
-    letter-spacing: 0.04em;
+    padding: 0.3rem clamp(0.4rem, 2vw, 0.7rem);
+    border: 1px dashed transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--color-accent);
+    font: 400 clamp(0.5rem, 2.3vw, 0.8rem)/1.6 var(--font-pixel);
+    letter-spacing: 0.06em;
+    text-shadow:
+        0 0 6px color-mix(in srgb, var(--color-accent) var(--glow), transparent),
+        0 0 16px color-mix(in srgb, var(--color-accent) calc(var(--glow) * 0.6), transparent);
     overflow-wrap: anywhere;
-    cursor: copy;
+    cursor: pointer;
     user-select: text; /* buttons are not selectable in some browsers, and the "select it by hand" fallback needs it */
 }
-.account-id-value:hover { filter: brightness(1.1); }
-.account-id-tip {
+.account-id-value:hover, .account-id-value:focus-visible { border-color: var(--color-accent); }
+.account-id-flash {
     position: absolute;
-    left: 50%;
-    bottom: calc(100% + 0.7rem);
-    transform: translateX(-50%);
-    z-index: 5;
-    width: max-content;
-    max-width: min(20rem, 90vw);
-    padding: 0.4rem 0.75rem;
-    border-radius: 8px;
-    background: var(--color-text);
-    color: var(--color-bg);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
-    font: 700 0.85rem/1.3 var(--font-head);
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: space-evenly;
+    padding: 0 0.4rem;
+    color: var(--color-accent);
+    font: 400 clamp(0.6rem, 2.6vw, 0.95rem) var(--font-pixel);
+    text-shadow:
+        0 0 8px color-mix(in srgb, var(--color-accent) var(--glow), transparent),
+        0 0 20px color-mix(in srgb, var(--color-accent) calc(var(--glow) * 0.8), transparent);
+    text-transform: uppercase;
     pointer-events: none;
 }
-.account-id-tip:empty { display: none; }
-.account-id-tip::after { /* the little arrow pointing at the ID */
-    content: "";
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    width: 0.9rem;
-    height: 0.5rem;
-    transform: translateX(-50%);
-    background: inherit;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
+.account-id-wrap.is-copied .account-id-value { color: transparent; text-shadow: none; }
+.account-id-wrap.is-copied .account-id-flash { display: flex; }
+.account-id-flash span { animation: account-id-pop 0.3s ease-out backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes account-id-pop { from { opacity: 0; transform: translateY(0.4em) scale(0.5); } }
+
+/* The big title of the main panel: the same pixel font as the ID and the badges, sized so "Videogames Randomizer" fits one line on a phone.
+ * Only the main page uses it; the smaller title in the header stays in the heading font, which stays readable at that size. */
+.brand-title { font: 400 clamp(0.85rem, 3.3vw, 1.6rem)/1.5 var(--font-pixel); letter-spacing: 0.02em; }
 
 @media (prefers-reduced-motion: reduce) {
     .theme-toggle-knob { transition: none; }
+    .account-id-flash span { animation: none; }
 }
 
 /* Narrow screens: stack the panels and let the page scroll normally (a fixed-height shell is unusable on a phone). */

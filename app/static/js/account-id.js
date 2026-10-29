@@ -1,9 +1,11 @@
 /*
- * Click the account ID to copy it; a short message appears over it for two seconds.
+ * Click the account ID to copy it.
+ * For two seconds the ID is replaced by the word from data-copied, its letters spread across the ID's width.
  *
  * The ID is a <button> (templates/index.html), so Enter and Space copy it too, and a screen reader announces it as a button.
- * The message goes into #account-id-tip, which is a status region: it is empty most of the time and the text is what gets announced.
- * The two messages (copied / could not copy) are data-* attributes on the button, so the wording stays in the template.
+ * The flash itself is decoration (aria-hidden); what a screen reader hears comes from the hidden live region #account-id-status.
+ * If copying is impossible, the note under the ID is swapped for the sentence in data-copy-failed instead, and the ID is left selected.
+ * The wording is in data-* attributes on the button, so it stays in the template.
  *
  * How copying works, in order of preference:
  * 1. navigator.clipboard.writeText: only exists on pages served over HTTPS (or localhost), which production always is.
@@ -15,22 +17,34 @@
   "use strict";
 
   var button = document.getElementById("account-id");
-  var tip = document.getElementById("account-id-tip");
-  if (!button || !tip) {
+  var flash = document.getElementById("account-id-flash");
+  var status = document.getElementById("account-id-status");
+  var note = document.getElementById("account-id-note");
+  if (!button || !flash || !status || !note) {
     return;
   }
 
-  var TIP_MS = 2000;
+  var SHOW_MS = 2000;
+  var wrap = button.parentElement;
+  var noteText = note.textContent;
   var timer = null;
 
-  function say(text) {
-    tip.textContent = text;
-    clearTimeout(
-      timer,
-    ); /* A second click restarts the two seconds instead of cutting the new message short. */
-    timer = setTimeout(function () {
-      tip.textContent = "";
-    }, TIP_MS);
+  function reset() {
+    wrap.classList.remove("is-copied");
+    flash.textContent = "";
+    note.textContent = noteText;
+    status.textContent = "";
+  }
+
+  /* One <span> per letter, so the stylesheet can spread them out and pop them in one after another (--i is the letter's position). */
+  function spell(word) {
+    flash.textContent = "";
+    Array.prototype.forEach.call(word, function (letter, index) {
+      var span = document.createElement("span");
+      span.textContent = letter;
+      span.style.setProperty("--i", index);
+      flash.appendChild(span);
+    });
   }
 
   function selectId() {
@@ -53,10 +67,22 @@
   }
 
   function finish(copied) {
-    if (!copied) {
+    clearTimeout(timer); /* A second click restarts the two seconds. */
+    reset();
+    if (copied) {
+      var selection = window.getSelection();
+      if (selection) {
+        selection.removeAllRanges(); /* No highlight left on the hidden ID. */
+      }
+      spell(button.dataset.copied);
+      wrap.classList.add("is-copied");
+      status.textContent = button.dataset.copied;
+    } else {
       selectId();
+      note.textContent = button.dataset.copyFailed;
+      status.textContent = button.dataset.copyFailed;
     }
-    say(copied ? button.dataset.copied : button.dataset.copyFailed);
+    timer = setTimeout(reset, SHOW_MS);
   }
 
   button.addEventListener("click", function () {

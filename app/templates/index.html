@@ -41,7 +41,7 @@
 {% endblock %}
 
 {% block content %}
-    <h1>{{ site_name }}</h1>
+    <h1 class="brand-title">{{ site_name }}</h1>
 
     {# Messages (failed login, "nothing to pick from", fetch outcomes) are dialogs, rendered in the scripts block at the end of this page. #}
     {% if not steamid %}
@@ -53,20 +53,21 @@
         <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
 
         {# The account ID (app/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
-           A <button> so the keyboard and screen readers can use it; account-id.js copies it on click and shows the message in #account-id-tip.
-           The messages are data-* attributes so the text stays in the template (translatable). Without script it is still readable and selectable. #}
+           A <button> so the keyboard and screen readers can use it. account-id.js copies it on click and, for two seconds, shows the word from
+           data-copied in place of the ID (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
+           If copying fails, the note under the ID is replaced by data-copy-failed instead. The wording is in data-* attributes so the text stays in the template
+           (translatable). Without script the ID is still readable and selectable. #}
         {% if account_id %}
             <div class="account-id">
-                <p id="account-id-label" class="account-id-label">Your account ID</p>
+                <span id="account-id-label" class="account-id-label">Account ID</span>
                 <span class="account-id-wrap">
                     <button type="button" id="account-id" class="account-id-value" aria-labelledby="account-id-label account-id"
-                            aria-describedby="account-id-hint" title="Click to copy"
-                            data-copied="Copied!" data-copy-failed="Couldn't copy. Select it and copy it by hand.">{{ account_id }}</button>
-                    <span id="account-id-tip" class="account-id-tip" role="status" aria-live="polite"></span>
+                            aria-describedby="account-id-note" title="Click to copy"
+                            data-copied="Copied!" data-copy-failed="Couldn't copy. Select the ID and copy it by hand.">{{ account_id }}</button>
+                    <span id="account-id-flash" class="account-id-flash" aria-hidden="true"></span>
                 </span>
-                <p id="account-id-hint" class="account-id-note">
-                    Click it to copy. Keep it private: it proves this account is yours if you ever ask us to delete it and cannot sign in.
-                </p>
+                <span id="account-id-status" class="visually-hidden" role="status" aria-live="polite"></span>
+                <p id="account-id-note" class="account-id-note">Keep it private. You need it to delete your account if you can't log in.</p>
             </div>
         {% endif %}
         <p>

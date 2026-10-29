@@ -51,7 +51,9 @@ def test_the_owner_sees_their_own_id_as_a_copy_button(db, client, login_as):
 
     assert f'id="account-id"' in html and f">{mine}</button>" in html
     assert 'data-copied="Copied!"' in html and "data-copy-failed=" in html
-    assert 'id="account-id-tip"' in html and 'role="status"' in html
+    assert '<span id="account-id-flash" class="account-id-flash" aria-hidden="true"></span>' in html  # the visible flash is decoration...
+    assert 'id="account-id-status"' in html and 'role="status"' in html  # ...what a screen reader hears is this live region
+    assert "Keep it private." in html
     assert '<script src="/static/js/account-id.js" defer></script>' in html
 
 
@@ -139,5 +141,18 @@ def test_the_copy_script_is_served_and_has_the_fallbacks(client):
     response = client.get("/static/js/account-id.js")
 
     assert response.status_code == 200
-    for needle in ("navigator.clipboard", "execCommand", "dataset.copied", "dataset.copyFailed", "2000"):
+    for needle in ("navigator.clipboard", "execCommand", "dataset.copied", "dataset.copyFailed", "SHOW_MS = 2000", "is-copied"):
         assert needle in response.text
+
+
+def test_the_main_title_uses_the_pixel_font_class_with_and_without_a_login(db, client, login_as):
+    assert '<h1 class="brand-title">Videogames Randomizer</h1>' in client.get("/", headers=BROWSER).text
+    _member(db, client, login_as, "1")
+    assert '<h1 class="brand-title">Videogames Randomizer</h1>' in client.get("/", headers=BROWSER).text
+
+
+def test_every_theme_sets_the_glow_and_the_light_one_turns_it_off(client):
+    css = client.get("/static/css/themes.css").text
+    assert css.count("--glow:") == 3
+    assert re.search(r'\[data-theme="console"\] \{[^}]*--glow: 0%;', css)
+
