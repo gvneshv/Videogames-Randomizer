@@ -180,6 +180,18 @@ def test_the_policy_names_what_each_stored_thing_is(client):
         assert phrase in html, f"templates/privacy.html no longer mentions: {phrase}"
 
 
+def test_the_policy_does_not_publish_the_rate_limit_window(client):
+    """Not a secret (the limits are an obstacle, not a lock), but there is no reason to hand an attacker the exact window either."""
+    html = _text(client, "/privacy")
+    assert "about a minute" not in html and "per minute" not in html
+    assert "briefly, in memory only" in html
+
+
+def test_the_policy_says_what_a_copy_of_your_data_looks_like(client):
+    html = _text(client, "/privacy")
+    assert "ZIP file" in html and "JSON" in html and "CSV" in html and "Excel" in html
+
+
 def test_the_policy_lists_the_session_cookie_by_its_real_name_and_flags(db, db_client, login_as):
     crud.get_or_create_user(db, "1")
     login_as(db_client, "1")

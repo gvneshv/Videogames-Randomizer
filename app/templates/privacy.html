@@ -101,13 +101,13 @@
                 <tr>
                     <th scope="row">IP address, time, the address requested, the response status, and (in the web server's log) your browser's identification string</th>
                     <td>Your browser, with every request</td>
-                    <td>To keep the service running and safe: finding errors, blocking abuse, and limiting how many requests one address can make per minute</td>
+                    <td>To keep the service running and safe: finding errors, blocking abuse, and limiting how many requests one address can make in a short time</td>
                     <td>Security</td>
                 </tr>
                 <tr>
                     <th scope="row">Request counters per IP address</th>
                     <td>Us</td>
-                    <td>The rate limits. They are kept in the server's memory for about a minute and are never written to the database</td>
+                    <td>The rate limits. They are kept briefly, in the server's memory only, and are never written to the database</td>
                     <td>Security</td>
                 </tr>
             </tbody>
@@ -189,7 +189,7 @@
         </li>
         <li><strong>Server logs</strong> (IP addresses and so on): at most 30 days, then they are overwritten or deleted.</li>
         <li><strong>Backups:</strong> deleted data can remain in our backups, which we do not alter, for at most 30 days after the deletion. If a backup is ever restored, we delete again whatever was already deleted.</li>
-        <li><strong>Request counters:</strong> about a minute, in memory only.</li>
+        <li><strong>Request counters:</strong> briefly, in memory only.</li>
         <li><strong>Your browser's storage and cookie:</strong> as in section 6; you control it.</li>
     </ul>
 
@@ -219,7 +219,7 @@
         (for example, for the planned wallpaper feature), you can withdraw it at any time, which does not affect what we did before.
     </p>
     <p>
-        Ask at {{ contact() }}. We may need your account ID to confirm it is you, as explained in section 8. We do not charge for this.
+        Ask at {{ contact() }}. We may need your account ID to confirm it is you, as explained in section 8. We do not charge for this. A copy of your data comes as a ZIP file with a JSON file (for programs) and a CSV file (which opens in Excel), plus your wallpaper if you generated one.
         You also have the right to complain to the data protection authority in the country where you live or work.
     </p>
 
