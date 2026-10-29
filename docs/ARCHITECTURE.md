@@ -328,11 +328,13 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 - *Lookup is linear:* Fernet tokens are random, so the database cannot be asked which row holds an ID; `crud.find_steamid_by_account_id` decrypts and compares each
   (constant time). That is fine for a manual, rare request; if it must ever be fast, add a keyed-hash (HMAC) column to search on.
   An unreadable token (wrong key) is an error, never "not found": with a wrong key every ID would look unknown.
+- *The copy for the person* (`python -m app.export_account --account-id ... [--out file.zip]`, `app/export_account.py` + `app/data_export.py`): a ZIP with `README.txt`, `account.json`, `games.csv` (Excel-ready: BOM, CRLF,
+  formula-defusing apostrophe) and the wallpaper if any. A test compares the exported fields with the model columns, so a new column cannot be forgotten. Both commands share `app/cli_support.py` for the lookup and its error messages.
 - *The command:* `python -m app.delete_account --account-id ...` (`app/delete_account.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
-- *Shown to its owner* on the main page (`templates/index.html`, `static/js/account-id.js`): an accent-filled "ticket" in the theme's own colors; a click copies it and a message shows over it for two seconds
+- *Shown to its owner* on the main page (`templates/index.html`, `static/js/account-id.js`): small pixel-font text in the accent color with a theme-dependent glow (`--glow`, see DESIGN.md); a click copies it and "COPIED!" is spelled over it for two seconds
   (the clipboard API where the page is on HTTPS, a text-selection fallback otherwise). Checked in a real browser in all three themes and at 320-1280 px. The page that carries it is sent with
   `Cache-Control: no-store` (`routers/pages.py: render_index`) so the browser and any cache keep it out of the back/forward cache and shared caches. The index page also issues the ID
   when it is missing (sessions that predate the column), and if the key cannot read the stored token the page still renders, without the ID, and logs an error (never the ID or the SteamID).
@@ -423,6 +425,9 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 **Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
+**Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for: purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead),
+and a wallpaper-only deletion. Backups: automated, off-host, encrypted, 30 days at most (policy promise); frequency still to be decided. Nginx log rotation: 30 days (policy promise). Both go into the step 5 acceptance list.
+
 **Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
@@ -433,7 +438,8 @@ app/
   main.py          builds the app: logging, middleware, static files, routers, the themed error pages
   logging_setup.py console + rotating log file;  log_filters.py  keeps secrets out of both
   config.py        settings from environment variables, read once at start-up
-  account_id.py    the account ID: make, encrypt, decrypt, compare;  delete_account.py  the GDPR deletion command
+  account_id.py    the account ID: make, encrypt, decrypt, compare
+  delete_account.py, export_account.py  the GDPR commands (delete, give a copy);  data_export.py  what the copy contains;  cli_support.py  their shared ID lookup
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
   ratelimit.py     the SlowAPI limiter and the per-route budgets
   randomizer.py    picks a game; no I/O

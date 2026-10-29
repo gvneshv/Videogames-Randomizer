@@ -123,6 +123,23 @@ poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
 It shows what it found, asks for confirmation (`--yes` skips that) and removes the user, their games and their wallpaper.
 Never delete by SteamID or display name: both are public. The command does not touch backups. Exit code 0 means deleted; if it reports a failure part-way, run it again.
 
+## Giving a user a copy of their data (GDPR)
+
+When someone asks what we hold about them, they send their account ID (same rule as for deletion: never SteamID or display name). From the project root with the app's `.env`:
+
+```
+poetry run python -m app.export_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC --out copy.zip
+```
+
+It writes one ZIP (readable by its owner only, never overwrites a file; without `--out` the name is `account-export-<date>-<time>.zip`) with:
+
+- `README.txt` explains every field in plain words;
+- `account.json` is the same data for programs (exact, nothing escaped or altered);
+- `games.csv` opens directly in Excel (UTF-8 with BOM, so Cyrillic and similar show correctly; cells that start with `= + - @` get a leading apostrophe so a game name cannot run as a formula);
+- `wallpaper.jpg` if one exists.
+
+It contains only that person's own data, never anyone else's. Send the file by a secure channel, not by plain email. Exit code 0 means written.
+
 ## Privacy Policy and Terms of Service
 
 `/privacy` and `/tos` are linked from the footer of every page. The text is in `app/templates/privacy.html` and `tos.html`; change the date in `app/routers/legal.py` when you change it in a way a reader would care about.

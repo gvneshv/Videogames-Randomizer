@@ -13,8 +13,10 @@ and `neon` is the secret dark theme. The tokens are swapped by the `data-theme` 
 | `--color-accent`    | `#FF7A00`                  | `#174820`         | `#00BFFF`             |
 | `--color-on-accent` | `#0D1117`                  | `#FFCD08`         | `#1E1E1E`             |
 | `--color-error`     | `#FF6B6B`                  | `#B00020`         | `#FF6B6B`             |
+| `--glow`            | `55%`                      | `0%`              | `70%`                 |
 
-`--color-error` was added when theming was implemented, because the old hard-coded
+`--glow` is not a color but a strength: the percentage of `--color-accent` mixed into a `text-shadow` with `color-mix`, so light text on a dark background gets a halo and the light theme gets none
+(a halo on a light page only blurs the letters). `--color-error` was added when theming was implemented, because the old hard-coded
 `#b00020` is unreadable on dark backgrounds. It is our own pick per theme (not
 from the owner's shortlist), chosen only for contrast.
 
@@ -48,9 +50,9 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   red. Errors must never rely on color alone: the message text itself says what
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
-- The **account ID** is the one thing that must not be missed, so it is the only element drawn as a solid accent block with a dashed `--color-on-accent` edge (on-accent on accent passes AA in all
-  three themes, table above). The message that appears over it when copied uses the inverse pair (`--color-bg` text on a `--color-text` background; 17.4 / 11.7 / 15.7), so it never blends into
-  the ID or the panel. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
+- The **account ID** has no background: it is drawn in the pixel font in `--color-accent` with a glow (`--glow`), small, and shows a dashed outline only on hover or keyboard focus. Accent on bg
+  passes AA in all three themes (table above). When copied, the ID turns transparent and the word "COPIED!" is spelled over it letter by letter for two seconds in the same font and color.
+  The main title (`.brand-title`) uses the same pixel font; the small top-left site name stays in the normal font on purpose, because it is a navigation label that must stay readable at small sizes. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
 
 ## Source list
 
