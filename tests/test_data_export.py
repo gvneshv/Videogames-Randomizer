@@ -1,0 +1,278 @@
+"""The copy of a person's data (app/data_export.py) and the command that writes it (app/export_account.py)."""
+
+import csv
+import datetime
+import io
+import json
+import os
+import stat
+import zipfile
+
+import pytest
+from cryptography.fernet import Fernet
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import data_export, export_account
+from app.config import settings
+from app.db import crud
+from app.db.models import Game, User, UserGame
+from app.db.session import Base
+from app.steam.client import Game as SteamGame
+from app.wallpaper.storage import wallpaper_path
+
+STEAMID = "76561198000000001"
+OTHER = "76561198000000002"
+NOW = datetime.datetime(2026, 10, 28, 12, 0, 5, tzinfo=datetime.timezone.utc)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """Two users with libraries, IDs and (for the first) a wallpaper; yields (session factory, {steamid: account ID})."""
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(export_account, "SessionLocal", factory)
+    monkeypatch.setattr(settings, "media_dir", str(tmp_path / "media"))
+    ids = {}
+    with factory() as db:
+        for steamid, name in ((STEAMID, "Tester"), (OTHER, "Somebody Else")):
+            crud.get_or_create_user(db, steamid)
+            crud.set_persona_name(db, steamid, name)
+            ids[steamid] = crud.ensure_account_id(db, steamid)
+        crud.upsert_owned_games(db, STEAMID, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Ведьмак"), SteamGame(appid=30, name="=HYPERLINK(\"http://evil\")")])
+        crud.upsert_owned_games(db, OTHER, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=99, name="Other's Game")])
+        crud.set_included(db, STEAMID, [20], False)
+        path = wallpaper_path(STEAMID)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\xff\xd8jpeg")
+    yield factory, ids
+    engine.dispose()
+
+
+def _open(payload: bytes) -> zipfile.ZipFile:
+    return zipfile.ZipFile(io.BytesIO(payload))
+
+
+# ---- collect ---------------------------------------------------------------------------------------------------------------------------
+
+
+def test_collect_returns_the_accounts_own_data(world):
+    factory, ids = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+
+    assert data is not None
+    assert data["export"] == {"format_version": 1, "service": settings.site_name, "generated_at": "2026-10-28T12:00:05Z"}
+    assert data["account"]["steam_id"] == STEAMID
+    assert data["account"]["steam_display_name"] == "Tester"
+    assert data["account"]["account_id"] == ids[STEAMID]  # readable, not the stored token
+    assert data["account"]["account_created_at"].endswith("Z")
+    assert data["account"]["library_last_fetched_at"] is None
+    assert [g["name"] for g in data["games"]] == ["=HYPERLINK(\"http://evil\")", "Half-Life", "Ведьмак"]
+    by_name = {g["name"]: g for g in data["games"]}
+    assert by_name["Ведьмак"]["in_random_pool"] is False and by_name["Half-Life"]["in_random_pool"] is True
+    assert by_name["Half-Life"]["completed"] is False and by_name["Half-Life"]["added_at"].endswith("Z")
+    assert data["files"] == {"wallpaper": True}
+
+
+def test_nothing_of_anybody_else_is_in_the_copy(world):
+    factory, ids = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+    text = json.dumps(data, ensure_ascii=False)
+    assert OTHER not in text and ids[OTHER] not in text and "Somebody Else" not in text and "Other's Game" not in text
+
+
+def test_games_are_listed_by_name_ignoring_case(world):
+    """A plain sort puts every capital letter before every small one, which reads as a bug in a spreadsheet."""
+    factory, _ = world
+    with factory() as db:
+        crud.get_or_create_user(db, "4")
+        crud.upsert_owned_games(db, "4", [SteamGame(appid=1, name="Banana"), SteamGame(appid=2, name="apple"), SteamGame(appid=3, name="Cherry")])
+        data = data_export.collect(db, "4", now=NOW)
+    assert data is not None
+    assert [game["name"] for game in data["games"]] == ["apple", "Banana", "Cherry"]
+
+
+def test_an_unknown_account_has_no_copy(world):
+    factory, _ = world
+    with factory() as db:
+        assert data_export.collect(db, "nobody") is None
+
+
+def test_a_user_without_games_an_id_or_wallpaper_still_gets_a_valid_copy(world):
+    factory, _ = world
+    with factory() as db:
+        crud.get_or_create_user(db, "3")
+        data = data_export.collect(db, "3", now=NOW)
+    assert data is not None
+    assert data["games"] == [] and data["account"]["account_id"] is None and data["files"] == {"wallpaper": False}
+
+
+def test_an_unreadable_stored_id_is_an_error_not_a_blank(world, monkeypatch):
+    from cryptography.fernet import InvalidToken
+
+    factory, _ = world
+    monkeypatch.setattr(settings, "user_id_encryption_key", Fernet.generate_key().decode())
+    with factory() as db, pytest.raises(InvalidToken):
+        data_export.collect(db, STEAMID)
+
+
+def test_every_column_that_is_stored_is_in_the_copy(world):
+    """The guard: a new column must be exported (or this test and the privacy policy must be updated on purpose)."""
+    assert set(data_export.USER_FIELDS) == {c.name for c in User.__table__.columns}
+    assert set(data_export.GAME_FIELDS) | {"steamid"} == {c.name for c in UserGame.__table__.columns}
+    assert {c.name for c in Game.__table__.columns} == {"appid", "name"}  # both are in the copy: appid and name per game
+    factory, _ = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+    assert data is not None
+    assert set(data["account"]) == set(data_export.USER_FIELDS.values())
+    assert set(data["games"][0]) == set(data_export.GAME_FIELDS.values()) | {"name"}
+
+
+# ---- the ZIP ---------------------------------------------------------------------------------------------------------------------------
+
+
+def _zip_for(world, wallpaper=True):
+    factory, _ = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+    assert data is not None
+    return data, _open(data_export.build_zip(data, b"\xff\xd8jpeg" if wallpaper else None))
+
+
+def test_the_zip_has_the_documented_files(world):
+    _, archive = _zip_for(world)
+    assert sorted(archive.namelist()) == ["README.txt", "account.json", "games.csv", "wallpaper.jpg"]
+    assert archive.read("wallpaper.jpg") == b"\xff\xd8jpeg"
+    assert archive.testzip() is None
+
+
+def test_the_wallpaper_is_left_out_when_there_is_none(world):
+    _, archive = _zip_for(world, wallpaper=False)
+    assert "wallpaper.jpg" not in archive.namelist()
+
+
+def test_the_json_is_the_collected_data_exactly(world):
+    data, archive = _zip_for(world)
+    assert json.loads(archive.read("account.json").decode("utf-8")) == data
+    assert "Ведьмак" in archive.read("account.json").decode("utf-8")  # not escaped to В...: readable by a person too
+
+
+def test_the_csv_opens_in_excel_with_non_latin_names(world):
+    _, archive = _zip_for(world)
+    raw = archive.read("games.csv")
+    assert raw.startswith(b"\xef\xbb\xbf")  # the byte-order mark Excel needs to read UTF-8
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+    assert rows[0] == ["steam_app_id", "name", "in_random_pool", "completed", "added_at"]
+    names = {row[1] for row in rows[1:]}
+    assert "Ведьмак" in names and "Half-Life" in names
+    assert all(row[2] in ("true", "false") and row[3] in ("true", "false") for row in rows[1:])
+    assert b"\r\n" in raw
+
+
+@pytest.mark.parametrize("name", ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "=HYPERLINK(\"http://evil\")"])
+def test_a_name_that_a_spreadsheet_would_run_as_a_formula_is_defused_in_the_csv_only(name):
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": False, "added_at": None}
+    cell = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1]
+    assert cell == "'" + name
+
+
+def test_ordinary_names_are_not_touched_in_the_csv():
+    game = {"steam_app_id": 1, "name": "Half-Life 2: Episode One", "in_random_pool": True, "completed": False, "added_at": None}
+    assert list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1] == "Half-Life 2: Episode One"
+
+
+def test_a_name_with_commas_and_quotes_survives_the_csv():
+    name = 'He said, "Run!"'
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": True, "added_at": "2026-01-01T00:00:00Z"}
+    row = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1]
+    assert row == ["1", name, "true", "true", "2026-01-01T00:00:00Z"]
+
+
+def test_the_readme_explains_every_field_and_what_is_missing(world):
+    data, archive = _zip_for(world)
+    readme = archive.read("README.txt").decode("utf-8")
+    for field in [*data["account"], *data["games"][0]]:
+        assert field in readme, f"README.txt does not explain {field}"
+    for phrase in ("NOT INCLUDED", "Server logs", "Backups", "privacy@example.test", "private account ID"):
+        assert phrase in readme
+
+
+# ---- the command -----------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_command_writes_the_zip_and_reports_it(world, tmp_path, capsys):
+    _, ids = world
+    out = tmp_path / "copy.zip"
+
+    code = export_account.main(["--account-id", ids[STEAMID], "--out", str(out)])
+
+    assert code == 0
+    archive = zipfile.ZipFile(out)
+    assert json.loads(archive.read("account.json"))["account"]["steam_id"] == STEAMID
+    assert "wallpaper.jpg" in archive.namelist()  # taken from the media folder
+    printed = capsys.readouterr().out
+    assert str(out) in printed and "3 games" in printed and ids[STEAMID] not in printed and STEAMID not in printed
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_the_file_is_readable_by_its_owner_only(world, tmp_path):
+    _, ids = world
+    out = tmp_path / "copy.zip"
+    export_account.main(["--account-id", ids[STEAMID], "--out", str(out)])
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+def test_an_existing_file_is_never_overwritten(world, tmp_path, capsys):
+    _, ids = world
+    out = tmp_path / "copy.zip"
+    out.write_bytes(b"precious")
+
+    assert export_account.main(["--account-id", ids[STEAMID], "--out", str(out)]) == 2
+
+    assert out.read_bytes() == b"precious"
+    assert "Nothing was exported" in capsys.readouterr().err
+
+
+def test_an_id_typed_in_lower_case_with_spaces_works(world, tmp_path):
+    _, ids = world
+    out = tmp_path / "copy.zip"
+    assert export_account.main(["--account-id", *ids[STEAMID].lower().split("-"), "--out", str(out)]) == 0
+    assert out.exists()
+
+
+def test_a_steamid_is_not_enough(world, tmp_path, capsys):
+    out = tmp_path / "copy.zip"
+    assert export_account.main(["--account-id", STEAMID, "--out", str(out)]) == 1
+    assert not out.exists() and "No account has that ID" in capsys.readouterr().err
+
+
+def test_the_wrong_key_stops_with_a_clear_message_and_writes_nothing(world, tmp_path, monkeypatch, capsys):
+    _, ids = world
+    monkeypatch.setattr(settings, "user_id_encryption_key", Fernet.generate_key().decode())
+    out = tmp_path / "copy.zip"
+
+    assert export_account.main(["--account-id", ids[STEAMID], "--out", str(out)]) == 1
+
+    assert "USER_ID_ENCRYPTION_KEY" in capsys.readouterr().err and not out.exists()
+
+
+def test_the_default_file_name_says_nothing_about_the_person(world, tmp_path, monkeypatch):
+    _, ids = world
+    monkeypatch.chdir(tmp_path)
+    export_account.main(["--account-id", ids[STEAMID]])
+    [created] = list(tmp_path.glob("account-export-*.zip"))
+    assert STEAMID not in created.name and ids[STEAMID].replace("-", "") not in created.name
+
+
+def test_exporting_changes_nothing(world, tmp_path):
+    factory, ids = world
+    with factory() as db:
+        before = data_export.collect(db, STEAMID, now=NOW)
+    export_account.main(["--account-id", ids[STEAMID], "--out", str(tmp_path / "copy.zip")])
+    with factory() as db:
+        assert data_export.collect(db, STEAMID, now=NOW) == before

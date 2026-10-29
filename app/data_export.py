@@ -1,0 +1,194 @@
+"""A copy of everything the service holds about one person, in a form they can use: the answer to "send me my data" (GDPR access and portability requests).
+
+What comes out is a ZIP with three files:
+
+- `account.json`  everything, structured and exact (dates in ISO 8601 UTC, names unchanged).
+                  This is the portable form: machine-readable, so another service can read it.
+- `games.csv`     the library as a spreadsheet.
+                  UTF-8 with a byte-order mark, which is what makes Excel show Cyrillic and other non-Latin game names correctly.
+- `README.txt`    plain-language description of every field, what is NOT in the copy and why, and how to open the files.
+- `wallpaper.jpg` only if the person has a generated wallpaper (it is something we hold about them).
+
+Two layers, so the same code serves the operator's command today (app/export_account.py) and a "Download my data" button in the account settings later:
+`collect` reads the database into a plain dict, `build_zip` turns that into the ZIP bytes.
+Neither prints, logs or decides who may ask:
+the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
+
+Whenever a column is added to `users` or `user_games`, it must be added here as well (or explicitly left out, with the reason):
+`tests/test_data_export.py` fails until it is, and `tests/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import io
+import json
+import zipfile
+from collections.abc import Mapping
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import account_id
+from app.config import settings
+from app.db.models import Game, User, UserGame
+from app.wallpaper.storage import wallpaper_path
+
+FORMAT_VERSION = 1
+
+# Column of the `users` table -> name in the export.
+# Every column must be here; "steamid" is the key of the account.
+USER_FIELDS: Mapping[str, str] = {
+    "steamid": "steam_id",
+    "created_at": "account_created_at",
+    "persona_name": "steam_display_name",
+    "last_synced_at": "library_last_fetched_at",
+    "session_version": "sign_in_version",
+    # Stored encrypted; the person gets the readable form (they could read it on the main page anyway).
+    # Exported under another name, see `collect`.
+    "account_id_encrypted": "account_id",
+}
+
+# Column of `user_games` -> name in the export.
+# "steamid" is left out because every game here is the account's own, and "appid"/"name" come from the shared `games` table.
+GAME_FIELDS: Mapping[str, str] = {
+    "appid": "steam_app_id",
+    "included_in_random": "in_random_pool",
+    "completed": "completed",
+    "added_at": "added_at",
+}
+GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "added_at"]
+
+# A spreadsheet treats a cell that starts with one of these as a formula, and a game's name comes from whoever published it
+# (CSV injection, https://owasp.org/www-community/attacks/CSV_Injection).
+# In the CSV only, such a name gets a leading apostrophe, which Excel shows as plain text;
+# the JSON keeps the exact name.
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _iso(value: datetime.datetime | None) -> str | None:
+    """The database holds naive UTC datetimes (see models.utcnow); say so explicitly in the export."""
+    return value.replace(microsecond=0).isoformat() + "Z" if value else None
+
+
+def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now: datetime.datetime | None = None) -> dict | None:
+    """Everything held about this account as a plain dict, or None if there is no such account.
+    Reads only; changes nothing.
+
+    Raises InvalidToken if the stored account ID cannot be decrypted with the current key (see account_id.decrypt).
+    """
+    user = db.get(User, steamid)
+    if user is None:
+        return None
+
+    rows = db.execute(
+        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.added_at)
+        .join(UserGame, UserGame.appid == Game.appid)
+        .where(UserGame.steamid == steamid)
+    ).all()
+    games = sorted(
+        (
+            {
+                GAME_FIELDS["appid"]: row.appid,
+                "name": row.name,
+                GAME_FIELDS["included_in_random"]: row.included_in_random,
+                GAME_FIELDS["completed"]: row.completed,
+                GAME_FIELDS["added_at"]: _iso(row.added_at),
+            }
+            for row in rows
+        ),
+        key=lambda game: (game["name"].casefold(), game[GAME_FIELDS["appid"]]),
+    )
+
+    generated = (now or datetime.datetime.now(datetime.timezone.utc)).replace(tzinfo=None)
+    return {
+        "export": {"format_version": FORMAT_VERSION, "service": settings.site_name, "generated_at": _iso(generated)},
+        "account": {
+            USER_FIELDS["steamid"]: user.steamid,
+            USER_FIELDS["persona_name"]: user.persona_name,
+            USER_FIELDS["account_id_encrypted"]: account_id.decrypt(user.account_id_encrypted) if user.account_id_encrypted else None,
+            USER_FIELDS["created_at"]: _iso(user.created_at),
+            USER_FIELDS["last_synced_at"]: _iso(user.last_synced_at),
+            USER_FIELDS["session_version"]: user.session_version,
+        },
+        "games": games,
+        "files": {"wallpaper": wallpaper_path(steamid, media_dir).is_file()},
+    }
+
+
+def _csv_cell(value: object) -> object:
+    if isinstance(value, str) and value.startswith(_FORMULA_STARTS):
+        return "'" + value
+    return value
+
+
+def games_csv(games: list[dict]) -> bytes:
+    """The library as CSV bytes: UTF-8 with a BOM (for Excel), a header row, booleans as true/false, CRLF line ends."""
+    out = io.StringIO(newline="")
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(GAME_CSV_COLUMNS)
+    for game in games:
+        writer.writerow([_csv_cell(game[column]) if column != "in_random_pool" and column != "completed" else str(game[column]).lower() for column in GAME_CSV_COLUMNS])
+    return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")
+
+
+def readme_text(data: dict) -> str:
+    contact = settings.contact_email or "the contact details on the author's GitHub profile (https://github.com/gvneshv)"
+    return f"""A copy of the data {data["export"]["service"]} holds about your account
+generated {data["export"]["generated_at"]} (UTC), format version {FORMAT_VERSION}.
+
+This copy contains your private account ID.
+Keep it as private as the ID itself.
+
+FILES
+  account.json   Everything below in one structured file.
+                 Dates are ISO 8601 in UTC (for example 2026-10-27T18:30:00Z).
+  games.csv      Your library as a spreadsheet: one row per game.
+                 It opens in Excel, LibreOffice and Google Sheets.
+                 In the spreadsheet only, a game name that starts with = + - or @ has an apostrophe put in front,
+                 so that the program shows it as text and never as a formula. account.json has the exact names.
+  wallpaper.jpg  Only present if you generated a wallpaper.
+
+FIELDS
+  account
+    steam_id                 Your SteamID, from Steam when you signed in.
+    steam_display_name       Your Steam display name, as last fetched.
+    account_id               Your account ID (the secret that proves a deletion request comes from you).
+    account_created_at       When your account was created here (first sign-in).
+    library_last_fetched_at  When you last pressed "Fetch my games" (empty if never).
+    sign_in_version          A counter that goes up when you use "Log out on all devices".
+    games (one entry per game in your library)
+    steam_app_id             Steam's number for the game.
+    name                     The game's name, from Steam.
+    in_random_pool           Whether the game is ticked to be picked at random.
+    completed                Whether it is marked as completed.
+    added_at                 When the game first appeared in your library here.
+    files
+    wallpaper                Whether a generated wallpaper is included in this ZIP.
+
+NOT INCLUDED
+  - Server logs (IP addresses, request times).
+    They are not linked to your account and are deleted after a short time, see the Privacy Policy.
+  - Request counters used for rate limiting.
+    They live in memory for a short time and are never written to the database.
+  - Backups, which are copies of the same data and are replaced on a schedule.
+  - Your Steam password, tokens and email address: we never receive them.
+  - Information that is not about you, such as the shared list of game names.
+
+QUESTIONS
+  See the Privacy Policy on the site, or write to {contact}.
+"""
+
+
+def build_zip(data: dict, wallpaper_bytes: bytes | None = None) -> bytes:
+    """The export as ZIP bytes. `data` comes from `collect`; the wallpaper is added only if given."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("README.txt", readme_text(data).replace("\n", "\r\n"))
+        archive.writestr("account.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        archive.writestr("games.csv", games_csv(data["games"]))
+        if wallpaper_bytes is not None:
+            archive.writestr("wallpaper.jpg", wallpaper_bytes)
+    return buffer.getvalue()

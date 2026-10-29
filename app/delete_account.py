@@ -25,10 +25,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cryptography.fernet import InvalidToken
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.cli_support import find_steamid_or_report
 from app.db import crud
 from app.db.models import UserGame
 from app.db.session import SessionLocal
@@ -44,19 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     typed = " ".join(args.account_id)
 
     with SessionLocal() as db:
-        try:
-            steamid = crud.find_steamid_by_account_id(db, typed)
-        except InvalidToken:
-            print(
-                "Stopped: a stored account ID cannot be read with the current USER_ID_ENCRYPTION_KEY. "
-                "Is this the key the app runs with? Nothing was deleted.",
-                file=sys.stderr,
-            )
-            return 1
+        steamid = find_steamid_or_report(db, typed, nothing_done="Nothing was deleted.")
         if steamid is None:
-            print("No account has that ID. Nothing was deleted.", file=sys.stderr)
             return 1
-
         return _erase(db, steamid, assume_yes=args.yes)
 
 
