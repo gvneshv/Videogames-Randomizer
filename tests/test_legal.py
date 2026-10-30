@@ -190,6 +190,7 @@ def test_the_policy_does_not_publish_the_rate_limit_window(client):
 def test_the_policy_says_what_a_copy_of_your_data_looks_like(client):
     html = _text(client, "/privacy")
     assert "ZIP file" in html and "JSON" in html and "CSV" in html and "Excel" in html
+    assert "do not store it in the service" in html  # the address typed for a mailed copy is used once and not kept
 
 
 def test_the_policy_lists_the_session_cookie_by_its_real_name_and_flags(db, db_client, login_as):
