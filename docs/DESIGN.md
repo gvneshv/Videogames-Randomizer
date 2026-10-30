@@ -16,7 +16,8 @@ and `neon` is the secret dark theme. The tokens are swapped by the `data-theme` 
 | `--glow`            | `55%`                      | `0%`              | `70%`                 |
 
 `--glow` is not a color but a strength: the percentage of `--color-accent` mixed into a `text-shadow` with `color-mix`, so light text on a dark background gets a halo and the light theme gets none
-(a halo on a light page only blurs the letters). `--color-error` was added when theming was implemented, because the old hard-coded
+(a halo on a light page only blurs the letters). The account ID uses two layers: a tight one at `--glow` and a wide 20px one at `calc(var(--glow) * 10)`, which the browser clamps to 100%, so it is
+full strength on midnight and neon and zero on console (checked in Chromium; the clamping is what makes the trick work, so recheck it in Firefox and Safari). `--color-error` was added when theming was implemented, because the old hard-coded
 `#b00020` is unreadable on dark backgrounds. It is our own pick per theme (not
 from the owner's shortlist), chosen only for contrast.
 
