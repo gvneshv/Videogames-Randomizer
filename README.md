@@ -117,7 +117,7 @@ Every user has an account ID (shown only to them; see `docs/ARCHITECTURE.md`, se
 With the ID the person sends, run from the project root with the app's `.env`:
 
 ```
-poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
+poetry run python -m app.account.delete --account-id K7M2P-XQ4RT-9HWNB-3DFZC
 ```
 
 It shows what it found, asks for confirmation (`--yes` skips that) and removes the user, their games and their wallpaper.
@@ -128,14 +128,14 @@ Never delete by SteamID or display name: both are public. The command does not t
 When someone asks what we hold about them, they send their account ID (same rule as for deletion: never SteamID or display name). From the project root with the app's `.env`:
 
 ```
-poetry run python -m app.export_account
+poetry run python -m app.account.export
 ```
 
 It asks for the ID (so it stays out of your shell history), then for an e-mail address; leave that empty to just save the file. For scripting, pass `--account-id ...` (nothing is asked then), and
 `--email person@example.com` to send, or `--out PATH` to choose the file.
 
 - Saved copies go to `EXPORT_DIR` (default `exports/`, private to you) as `<steamid>.zip`; a newer copy replaces the older one.
-- `python -m app.cleanup_exports` deletes copies older than `EXPORT_RETENTION_DAYS` (7); `--dry-run` only lists them. Schedule it daily. It touches only files named `<17 digits>.zip`.
+- `python -m app.account.cleanup_exports` deletes copies older than `EXPORT_RETENTION_DAYS` (7); `--dry-run` only lists them. Schedule it daily. It touches only files named `<17 digits>.zip`.
 - `--email` needs the `SMTP_*` settings (see `.env.example`). The copy is sent as an attachment and never written to disk. Check the address is the one the person gave you: we hold none and cannot verify it.
 
 The ZIP (readable by its owner only; an `--out` file is never overwritten) contains:
@@ -153,11 +153,11 @@ All of them identify the person by account ID only, ask for it when `--account-i
 
 | Command | What it does |
 | --- | --- |
-| `python -m app.delete_account` | deletes the user, their games and their wallpaper (asks for confirmation; `--yes` skips it) |
-| `python -m app.delete_wallpaper` | deletes the wallpaper only; the account and library stay |
-| `python -m app.show_account` | read-only: SteamID, display name, dates and the whole library (no choices, no ID), to compare with what the requester says; `--no-games` hides the list |
-| `python -m app.export_account` | a copy of the data as a ZIP, saved or e-mailed (above) |
-| `python -m app.cleanup_exports` | deletes old saved copies (above) |
+| `python -m app.account.delete` | deletes the user, their games and their wallpaper (asks for confirmation; `--yes` skips it) |
+| `python -m app.wallpaper.delete` | deletes the wallpaper only; the account and library stay |
+| `python -m app.account.show` | read-only: SteamID, display name, dates and the whole library (no choices, no ID), to compare with what the requester says; `--no-games` hides the list |
+| `python -m app.account.export` | a copy of the data as a ZIP, saved or e-mailed (above) |
+| `python -m app.account.cleanup_exports` | deletes old saved copies (above) |
 
 Their output is personal data: do not paste it into tickets or chats.
 
@@ -238,3 +238,8 @@ the HTTP endpoints for the library checklist against an in-memory
 SQLite DB, and the wallpaper renderer/cover downloader (synthetic images and a
 mocked HTTP transport, so no network). The browser-side JavaScript has no automated tests yet. The Steam OpenID handshake itself still requires a live Steam
 login and browser redirect, so that part needs manual testing locally.
+
+## License
+
+Proprietary: all rights reserved (see `LICENSE`). Third-party fonts and libraries stay under their own licences, listed in `NOTICE`.
+The list is guarded by `tests/test_notice.py`: adding a dependency without naming it in `NOTICE` fails the suite.

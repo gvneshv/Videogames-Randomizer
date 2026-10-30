@@ -16,8 +16,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
-from app.log_filters import RedactQueryString
-from app.logging_setup import configure_logging
+from app.log.filters import RedactQueryString
+from app.log.setup import configure_logging
 from app.ratelimit import limiter
 from app.routers import auth, health, legal, library, pages
 from app.routers.common import templates

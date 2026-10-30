@@ -1,4 +1,4 @@
-"""The copy of a person's data (app/data_export.py) and the command that writes it (app/export_account.py)."""
+"""The copy of a person's data (app/account/data_export.py) and the command that writes it (app/account/export.py)."""
 
 import csv
 import datetime
@@ -14,7 +14,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import data_export, export_account
+from app.account import data_export
+from app.account import export as export_account
 from app.config import settings
 from app.db import crud
 from app.db.models import Game, User, UserGame

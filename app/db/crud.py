@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
-from app import account_id
+from app.account import account_id
 from app.db.models import Game, User, UserGame
 from app.steam.client import Game as SteamGame
 
@@ -48,7 +48,7 @@ def bump_session_version(db: Session, steamid: str) -> None:
 
 
 def ensure_account_id(db: Session, steamid: str) -> str | None:
-    """Give the user an account ID (app/account_id.py) if they do not have one yet, and return it in readable form.
+    """Give the user an account ID (app/account/account_id.py) if they do not have one yet, and return it in readable form.
     An existing ID is returned as it is and never replaced.
     Returns None for an unknown SteamID.
     Raises InvalidToken if the stored value cannot be decrypted with the current key (see account_id.decrypt).
@@ -316,7 +316,7 @@ def delete_user(db: Session, steamid: str) -> int | None:
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
     There is no ON DELETE CASCADE on `user_games.steamid` (the migrations never added one), so the children go first, then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
-    Files are not this function's business (see app/delete_account.py for the wallpaper).
+    Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None

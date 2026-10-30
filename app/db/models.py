@@ -48,7 +48,7 @@ class User(Base):
 
     # Our own identifier for the account, shown only to its owner (while signed in) and asked for when someone requests deletion by hand.
     # It exists because a SteamID and a display name are both public, so on their own they prove nothing about who is asking.
-    # Stored as a Fernet token, never as plain text (see app/account_id.py); the token is random per encryption, so it cannot be searched in SQL.
+    # Stored as a Fernet token, never as plain text (see app/account/account_id.py); the token is random per encryption, so it cannot be searched in SQL.
     # NULL = not issued yet: it is issued at the user's next sign-in (crud.ensure_account_id), which is also how users from before this column get one.
     account_id_encrypted: Mapped[str | None] = mapped_column(String, nullable=True)
 

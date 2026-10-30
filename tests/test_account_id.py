@@ -1,4 +1,4 @@
-"""Account IDs: the format, the encryption, and the database functions around them (app/account_id.py, crud.*account_id*)."""
+"""Account IDs: the format, the encryption, and the database functions around them (app/account/account_id.py, crud.*account_id*)."""
 
 import pytest
 from cryptography.fernet import Fernet, InvalidToken
@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import account_id
+from app.account import account_id
 from app.config import settings
 from app.db import crud
 from app.db.models import User

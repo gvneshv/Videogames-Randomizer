@@ -1,4 +1,4 @@
-"""Sending one e-mail with one attachment: the only mail the project ever sends, used by `python -m app.export_account --email`.
+"""Sending one e-mail with one attachment: the only mail the project ever sends, used by `python -m app.account.export --email`.
 
 The site itself sends no mail and keeps no addresses.
 An address is typed by the operator, used for this one message and not stored anywhere by us

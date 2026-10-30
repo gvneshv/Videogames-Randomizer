@@ -61,7 +61,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     return {
         "steamid": steamid,
         "display_name": display_name,
-        # The signed-in user's own ID, shown only to them (see app/account_id.py).
+        # The signed-in user's own ID, shown only to them (see app/account/account_id.py).
         # None when it cannot be shown.
         "account_id": account_id,
         "library": library,

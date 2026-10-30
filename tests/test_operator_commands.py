@@ -1,8 +1,10 @@
-"""`python -m app.delete_wallpaper` and `python -m app.show_account`, plus the prompt both share with the other commands (app/cli_support.py)."""
+"""`python -m app.wallpaper.delete` and `python -m app.account.show`, plus the prompt both share with the other commands (app/account/cli_support.py)."""
 
 import pytest
 
-from app import cli_support, delete_wallpaper, show_account
+from app.account import cli_support
+from app.wallpaper import delete as delete_wallpaper
+from app.account import show as show_account
 from app.config import settings
 from app.db import crud
 from app.wallpaper.storage import wallpaper_path

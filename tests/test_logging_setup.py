@@ -1,4 +1,4 @@
-"""Logging to a file as well as the terminal (app/logging_setup.py)."""
+"""Logging to a file as well as the terminal (app/log/setup.py)."""
 
 import logging
 import os
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import app.main  # noqa: F401  (attaches the access-log redaction filter to the real uvicorn.access logger, as in production)
-from app.logging_setup import BACKUP_COUNT, MAX_BYTES, configure_logging
+from app.log.setup import BACKUP_COUNT, MAX_BYTES, configure_logging
 from app.routers.auth import CALLBACK_PATH
 
 LOGGER_NAMES = ("", "uvicorn", "uvicorn.access")
@@ -150,7 +150,7 @@ def test_the_file_rotates_instead_of_growing_forever(tmp_path):
 def test_the_file_is_opened_as_utf8_whatever_the_platform_default_is(tmp_path, monkeypatch):
     """The constructor call is recorded because the platform default (UTF-8 on Linux and in Python's UTF-8 mode) would hide a missing argument.
     On Windows the default is cp1252, which raises on a game name like the one in the test above."""
-    import app.logging_setup as module
+    import app.log.setup as module
 
     seen = {}
 

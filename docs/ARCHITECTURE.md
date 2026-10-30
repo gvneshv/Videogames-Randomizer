@@ -75,7 +75,7 @@ serve any user; Steam does the identity work.
 - **The login URL is a one-time proof, and it is written to logs.** The callback's query string holds Steam's signed
   assertion (`openid.sig`, `openid.response_nonce`, ...), and uvicorn's access log prints the full URL of every request.
   Anyone who can read the logs could replay that URL against our callback. Three layers now limit this:
-  1. *Not logged:* `app/log_filters.py` replaces the callback's query string with `[redacted]` in uvicorn's access log
+  1. *Not logged:* `app/log/filters.py` replaces the callback's query string with `[redacted]` in uvicorn's access log
      (checked against a real uvicorn 0.30.6 process: the line shows `/auth/steam/callback?[redacted]`; without the filter the
      signature is printed). Other requests keep their query strings.
   2. *Short-lived:* `verify_login_callback` requires `response_nonce` to be signed and its timestamp to be at most 10 minutes old
@@ -314,7 +314,7 @@ and a short note that the session and theme cookies/localStorage are functional 
 Revisit if analytics, ads or donations are added.
 
 **Account ID and deleting an account.** A SteamID and a display name are public, so a deletion request that quotes only those proves nothing:
-anyone could have anyone else's data erased. Every user therefore gets an ID of our own (`app/account_id.py`: 20 characters, about 100 bits,
+anyone could have anyone else's data erased. Every user therefore gets an ID of our own (`app/account/account_id.py`: 20 characters, about 100 bits,
 shown as `K7M2P-XQ4RT-9HWNB-3DFZC`, no look-alike characters). It is shown only to its owner while signed in, and the privacy policy has to say that it
 is what a deletion request must quote when the person can no longer sign in (Steam trouble, a banned or removed Steam account).
 
@@ -328,14 +328,14 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 - *Lookup is linear:* Fernet tokens are random, so the database cannot be asked which row holds an ID; `crud.find_steamid_by_account_id` decrypts and compares each
   (constant time). That is fine for a manual, rare request; if it must ever be fast, add a keyed-hash (HMAC) column to search on.
   An unreadable token (wrong key) is an error, never "not found": with a wrong key every ID would look unknown.
-- *The copy for the person* (`python -m app.export_account`, `app/export_account.py` + `app/data_export.py`): a ZIP with `README.txt`, `account.json`, `games.csv` (Excel-ready: BOM, CRLF,
+- *The copy for the person* (`python -m app.account.export`, `app/account/export.py` + `app/account/data_export.py`): a ZIP with `README.txt`, `account.json`, `games.csv` (Excel-ready: BOM, CRLF,
   formula-defusing apostrophe) and the wallpaper if any. A test compares the exported fields with the model columns, so a new column cannot be forgotten. Without arguments it asks for the ID and an e-mail address.
-  Saved copies are `<EXPORT_DIR>/<steamid>.zip` (private; replaced by a newer copy); `app.cleanup_exports` removes those older than `EXPORT_RETENTION_DAYS` and touches only names of exactly that shape.
+  Saved copies are `<EXPORT_DIR>/<steamid>.zip` (private; replaced by a newer copy); `app.account.cleanup_exports` removes those older than `EXPORT_RETENTION_DAYS` and touches only names of exactly that shape.
   `--email` sends the copy through `app/mailer.py` (SMTP, STARTTLS or SSL, certificate checked; plain SMTP is accepted only for localhost, enforced at start-up) and writes nothing to disk.
   The address is typed by the operator, used once and not kept; the policy says so. **Not yet verified against a real provider** (tested with a fake and a local plain-SMTP server).
-- *The other operator commands* (`app/delete_wallpaper.py`, `app/show_account.py`) replace the web admin panel that was considered and rejected: no extra login system, nothing reachable from the internet.
-  All commands share `app/cli_support.py` (the ID prompt, the lookup and its error messages); `show_account` is read-only and never prints the person's choices.
-- *The command:* `python -m app.delete_account --account-id ...` (`app/delete_account.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
+- *The other operator commands* (`app/wallpaper/delete.py`, `app/account/show.py`) replace the web admin panel that was considered and rejected: no extra login system, nothing reachable from the internet.
+  All commands share `app/account/cli_support.py` (the ID prompt, the lookup and its error messages); `show_account` is read-only and never prints the person's choices.
+- *The command:* `python -m app.account.delete --account-id ...` (`app/account/delete.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
@@ -418,7 +418,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
 9. ~~Privacy policy, terms, footer links.~~ Done (section 9): `/privacy`, `/tos`, the footer, and the guard tests. Delete-my-data: the account ID, its display with click-to-copy and the deletion command exist;
    still to do: self-delete in a settings page, the six promises listed in section 9 (log and backup retention above all), a lawyer's review, and the key backup in the deployment notes.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
-    the response). **Logging** done: `app/logging_setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
+    the response). **Logging** done: `app/log/setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
     empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
     Rotation is per process: with several workers on one file, rollovers can collide (and fail on Windows), so give each process its own file or collect the
     container's console output instead. If the file cannot be opened the app still starts and says so on the console.
@@ -432,7 +432,7 @@ status polling; per-user storage; per-user rate limit; separate worker if memory
 
 **Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead).
 Backups: **decided: daily, 7 days kept**, automated, off-host and encrypted (a `pg_dump` sidecar; the Fernet key is backed up separately); to be built with step 5. Nginx log rotation: 30 days (policy promise).
-Both, plus a daily `app.cleanup_exports`, go into the step 5 acceptance list.
+Both, plus a daily `app.account.cleanup_exports`, go into the step 5 acceptance list.
 
 **Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
@@ -442,11 +442,8 @@ limits must be exact across workers.
 ```
 app/
   main.py          builds the app: logging, middleware, static files, routers, the themed error pages
-  logging_setup.py console + rotating log file;  log_filters.py  keeps secrets out of both
   config.py        settings from environment variables, read once at start-up
-  account_id.py    the account ID: make, encrypt, decrypt, compare
-  delete_account.py, export_account.py, delete_wallpaper.py, show_account.py, cleanup_exports.py  the operator commands (run as `python -m app.<name>`)
-  data_export.py   what a copy of a person's data contains;  mailer.py  the one e-mail we ever send;  cli_support.py  the commands' shared ID prompt and lookup
+  mailer.py        the one e-mail the project ever sends (a person's data copy, from the operator command)
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
   ratelimit.py     the SlowAPI limiter and the per-route budgets
   randomizer.py    picks a game; no I/O
@@ -457,6 +454,11 @@ app/
     library.py       fetch the library (cooldown, concurrency cap), save checklist ticks
     health.py        /healthz for Docker and monitors
     legal.py         /tos and /privacy (templates only; the text is in templates/tos.html and privacy.html)
+  account/         everything about one person's account
+    account_id.py    the account ID: make, encrypt, decrypt, compare;  data_export.py  what a copy of a person's data contains
+    delete.py, export.py, show.py, cleanup_exports.py  the operator commands, run as `python -m app.account.<name>`;  cli_support.py  their shared ID prompt and lookup
+  log/             logging
+    setup.py         console + rotating log file;  filters.py  keeps secrets out of both
   db/              persistence
     session.py       engine, session factory, Base, get_db
     models.py        tables
@@ -466,13 +468,16 @@ app/
     auth.py          OpenID login URL and assertion check
   wallpaper/       collage background (not yet wired to the site)
     engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool;  storage.py  the file path per user
+    delete.py        operator command: delete one person's wallpaper (`python -m app.wallpaper.delete`)
   templates/  static/
 tests/             flat, roughly one file per area
 ```
 
 Rules that keep it from turning back into a flat pile:
 
-- **Direction of imports:** `routers` -> `db`, `steam`, `randomizer`; `db` and `steam` never import `routers`; `wallpaper` imports `db` only in its CLI.
+- **Direction of imports:** `routers` -> `db`, `steam`, `randomizer`; `db` and `steam` never import `routers`; `wallpaper` imports `db` only in its command-line tools
+  (`cli`, `delete`), and `delete` also uses `account.cli_support` to find the person. `db.crud` uses `account.account_id` for the encryption.
+- **Where a new operator command goes:** next to the thing it acts on (`account/` for accounts, `wallpaper/` for wallpapers), run as `python -m app.<package>.<name>`; never as a new top-level file.
   `main.py` is wiring only; a new feature gets a new router file instead of growing `main.py`.
 - **Messages to the person are dialogs.** Every notice, error and refusal is a modal `<dialog>` with a "Got it" button, built with the `alert` macro in
   `templates/_dialogs.html`; never an inline paragraph above the buttons and never a one-off style. The server renders it with `open` and

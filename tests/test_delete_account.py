@@ -1,4 +1,4 @@
-"""Deleting an account: crud.delete_user, the command (app/delete_account.py) and where wallpapers are stored (app/wallpaper/storage.py)."""
+"""Deleting an account: crud.delete_user, the command (app/account/delete.py) and where wallpapers are stored (app/wallpaper/storage.py)."""
 
 import pytest
 from cryptography.fernet import Fernet
@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import delete_account
+from app.account import delete as delete_account
 from app.config import settings
 from app.db import crud
 from app.db.models import Game, User, UserGame

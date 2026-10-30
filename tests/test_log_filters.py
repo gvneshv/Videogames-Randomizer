@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from app.log_filters import RedactQueryString
+from app.log.filters import RedactQueryString
 from app.routers.auth import CALLBACK_PATH
 
 SECRET = "SECRET-SIGNATURE-VALUE"

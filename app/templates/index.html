@@ -52,7 +52,7 @@
     {% else %}
         <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
 
-        {# The account ID (app/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
+        {# The account ID (app/account/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
            A <button> so the keyboard and screen readers can use it. account-id.js copies it on click and, for two seconds, shows the word from
            data-copied in place of the ID (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
            If copying fails, the note under the ID is replaced by data-copy-failed instead. The wording is in data-* attributes so the text stays in the template

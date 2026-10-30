@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     steam_api_key: str
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
-    # Fernet key that encrypts every user's account ID in the database (see app/account_id.py for what that ID is for).
+    # Fernet key that encrypts every user's account ID in the database (see app/account/account_id.py for what that ID is for).
     # Deliberately NOT derived from SESSION_SECRET_KEY: rotating the cookie secret (cheap, just logs everyone out) must not make every stored ID unreadable,
     # and a leak of one key must not hand over the other.
     # There is no default, so a forgotten value fails at start-up; a wrong one would otherwise only show up when the first person signs in.
@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.
     # See also users.session_version for revoking sessions before they expire.
     session_max_age_seconds: int = 30 * 24 * 60 * 60
-    # Where the application also writes its log (the terminal keeps getting it too); see app/logging_setup.py.
+    # Where the application also writes its log (the terminal keeps getting it too); see app/log/setup.py.
     # Relative paths are relative to the working directory, i.e. the project root.
     # `logs/` and `*.log` are in .gitignore. Set it to an empty value to log to the terminal only.
     log_file: str = "logs/app.log"
@@ -76,13 +76,14 @@ class Settings(BaseSettings):
     # Relative paths are relative to the working directory, i.e. the project root; `media/` is in .gitignore.
     # In Docker this is a volume, and the account-deletion command must see the same one as the app.
     media_dir: str = "media"
-    # Where `python -m app.export_account` puts the copies of a person's data (one `<steamid>.zip` each; see app/data_export.py).
+    # Where `python -m app.account.export` puts the copies of a person's data (one `<steamid>.zip` each; see app/account/data_export.py).
     # Relative paths are relative to the working directory; `exports/` is in .gitignore.
     # The folder is created readable by its owner only.
-    # These files hold an account ID and a whole library, so they are short-lived: `python -m app.cleanup_exports` deletes the ones older than `export_retention_days`.
+    # These files hold an account ID and a whole library, so they are short-lived:
+    # `python -m app.account.cleanup_exports` deletes the ones older than `export_retention_days`.
     export_dir: str = "exports"
     export_retention_days: int = 7
-    # Outgoing mail, used only by `python -m app.export_account --email ...` to send a person their copy.
+    # Outgoing mail, used only by `python -m app.account.export --email ...` to send a person their copy.
     # Empty `smtp_host` means "mail is not set up".
     # The site itself never sends mail and stores no addresses (see the privacy policy); the address is typed by the operator, used once and not kept.
     # `smtp_security`: "starttls" (port 587, the usual), "ssl" (port 465) or "none".

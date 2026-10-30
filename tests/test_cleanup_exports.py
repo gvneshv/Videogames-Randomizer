@@ -1,11 +1,11 @@
-"""`python -m app.cleanup_exports`: old copies of people's data go, everything else stays."""
+"""`python -m app.account.cleanup_exports`: old copies of people's data go, everything else stays."""
 
 import os
 import time
 
 import pytest
 
-from app import cleanup_exports, data_export
+from app.account import cleanup_exports, data_export
 from app.config import settings
 
 DAY = 24 * 60 * 60
