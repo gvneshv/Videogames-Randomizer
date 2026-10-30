@@ -213,6 +213,7 @@ logs/
 
 # Files the app stores for users (wallpapers); MEDIA_DIR
 media/
+exports/
  
 # Python
 __pycache__/

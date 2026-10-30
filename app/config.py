@@ -4,8 +4,10 @@ All values are sourced from environment variables (or a local .env file during d
 See .env.example for the full list and where to obtain each one.
 """
 
+from typing import Literal
+
 from cryptography.fernet import Fernet
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -74,6 +76,32 @@ class Settings(BaseSettings):
     # Relative paths are relative to the working directory, i.e. the project root; `media/` is in .gitignore.
     # In Docker this is a volume, and the account-deletion command must see the same one as the app.
     media_dir: str = "media"
+    # Where `python -m app.export_account` puts the copies of a person's data (one `<steamid>.zip` each; see app/data_export.py).
+    # Relative paths are relative to the working directory; `exports/` is in .gitignore.
+    # The folder is created readable by its owner only.
+    # These files hold an account ID and a whole library, so they are short-lived: `python -m app.cleanup_exports` deletes the ones older than `export_retention_days`.
+    export_dir: str = "exports"
+    export_retention_days: int = 7
+    # Outgoing mail, used only by `python -m app.export_account --email ...` to send a person their copy.
+    # Empty `smtp_host` means "mail is not set up".
+    # The site itself never sends mail and stores no addresses (see the privacy policy); the address is typed by the operator, used once and not kept.
+    # `smtp_security`: "starttls" (port 587, the usual), "ssl" (port 465) or "none".
+    # "none" is accepted for a server on this machine only (a local relay or a test server),
+    # because plain SMTP over a network would send the person's data and the password in the clear.
+    # `smtp_from` falls back to `contact_email` when empty.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+
+    @model_validator(mode="after")
+    def _plain_smtp_only_on_this_machine(self) -> "Settings":
+        """Refuse unencrypted SMTP to another machine at start-up: the failure would otherwise be a copy of someone's data crossing a network unprotected."""
+        if self.smtp_security == "none" and self.smtp_host and self.smtp_host.lower() not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError('SMTP_SECURITY=none is only allowed for SMTP_HOST=localhost (or 127.0.0.1 / ::1); use "starttls" or "ssl" for a remote server')
+        return self
 
     @field_validator("user_id_encryption_key")
     @classmethod

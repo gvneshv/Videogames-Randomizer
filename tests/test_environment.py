@@ -23,6 +23,8 @@ def test_settings_use_the_forced_test_environment():
     assert settings.site_name == "Videogames Randomizer"
     assert settings.contact_email == "privacy@example.test"
     assert settings.release_stage == "Private Beta"
+    assert settings.export_dir == "exports-test-unused" and settings.export_retention_days == 7
+    assert settings.smtp_host == "" and settings.smtp_security == "starttls" and settings.smtp_from == ""
     assert settings.sync_cooldown_seconds == 600
     assert settings.max_concurrent_syncs == 4
     assert settings.session_max_age_seconds == 30 * 24 * 60 * 60

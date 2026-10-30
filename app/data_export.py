@@ -159,13 +159,13 @@ FIELDS
     account_created_at       When your account was created here (first sign-in).
     library_last_fetched_at  When you last pressed "Fetch my games" (empty if never).
     sign_in_version          A counter that goes up when you use "Log out on all devices".
-    games (one entry per game in your library)
+   games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.
     in_random_pool           Whether the game is ticked to be picked at random.
     completed                Whether it is marked as completed.
     added_at                 When the game first appeared in your library here.
-    files
+   files
     wallpaper                Whether a generated wallpaper is included in this ZIP.
 
 NOT INCLUDED

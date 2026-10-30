@@ -268,8 +268,8 @@ a { color: var(--color-accent); }
     font: 400 clamp(0.5rem, 2.3vw, 0.8rem)/1.6 var(--font-pixel);
     letter-spacing: 0.06em;
     text-shadow:
-        0 0 6px color-mix(in srgb, var(--color-accent) var(--glow), transparent),
-        0 0 16px color-mix(in srgb, var(--color-accent) calc(var(--glow) * 0.6), transparent);
+        0 0 3px color-mix(in srgb, var(--color-accent) var(--glow), transparent),
+        0 0 20px color-mix(in srgb, var(--color-accent) calc(var(--glow) * 10), transparent);
     overflow-wrap: anywhere;
     cursor: pointer;
     user-select: text; /* buttons are not selectable in some browsers, and the "select it by hand" fallback needs it */

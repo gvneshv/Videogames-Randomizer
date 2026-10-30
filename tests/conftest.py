@@ -27,6 +27,16 @@ TEST_ENVIRONMENT = {
     "SITE_NAME": "Videogames Randomizer",
     "CONTACT_EMAIL": "privacy@example.test",
     "RELEASE_STAGE": "Private Beta",
+    # Mail must never leave the test run, whatever the developer's .env holds: SMTP_HOST empty means "mail is not set up".
+    # The export folder is a name only; tests that write copies point it into tmp_path.
+    "EXPORT_DIR": "exports-test-unused",
+    "EXPORT_RETENTION_DAYS": "7",
+    "SMTP_HOST": "",
+    "SMTP_PORT": "587",
+    "SMTP_SECURITY": "starttls",
+    "SMTP_USERNAME": "",
+    "SMTP_PASSWORD": "",
+    "SMTP_FROM": "",
     "SYNC_COOLDOWN_SECONDS": "600",
     "MAX_CONCURRENT_SYNCS": "4",
     "SESSION_MAX_AGE_SECONDS": str(30 * 24 * 60 * 60),
