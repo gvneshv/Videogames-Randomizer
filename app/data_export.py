@@ -24,6 +24,7 @@ import csv
 import datetime
 import io
 import json
+import re
 import zipfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -37,6 +38,20 @@ from app.db.models import Game, User, UserGame
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
+
+# A copy on disk is called `<steamid>.zip` (a SteamID is 17 digits and unique, so one person never has two),
+# possibly with a leading dot and `.tmp` while it is being written.
+# The cleanup command deletes only names of this exact shape, so a mistyped EXPORT_DIR can never make it remove anything else.
+EXPORT_FILE_RE = re.compile(r"^\.?\d{17}\.zip(\.tmp)?$")
+
+
+def export_filename(steamid: str) -> str:
+    """The file name of this person's copy.
+    Refuses anything but 17 digits, because the name ends up in a path."""
+    name = f"{steamid}.zip"
+    if not EXPORT_FILE_RE.fullmatch(name):
+        raise ValueError(f"not a SteamID: {steamid!r}")
+    return name
 
 # Column of the `users` table -> name in the export.
 # Every column must be here; "steamid" is the key of the account.
@@ -159,13 +174,13 @@ FIELDS
     account_created_at       When your account was created here (first sign-in).
     library_last_fetched_at  When you last pressed "Fetch my games" (empty if never).
     sign_in_version          A counter that goes up when you use "Log out on all devices".
-   games (one entry per game in your library)
+  games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.
     in_random_pool           Whether the game is ticked to be picked at random.
     completed                Whether it is marked as completed.
     added_at                 When the game first appeared in your library here.
-   files
+  files
     wallpaper                Whether a generated wallpaper is included in this ZIP.
 
 NOT INCLUDED

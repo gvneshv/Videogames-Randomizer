@@ -261,12 +261,76 @@ def test_the_wrong_key_stops_with_a_clear_message_and_writes_nothing(world, tmp_
     assert "USER_ID_ENCRYPTION_KEY" in capsys.readouterr().err and not out.exists()
 
 
-def test_the_default_file_name_says_nothing_about_the_person(world, tmp_path, monkeypatch):
+def test_the_default_copy_is_named_after_the_steamid_in_the_export_folder(world, tmp_path, monkeypatch, capsys):
     _, ids = world
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings, "export_dir", str(tmp_path / "exports"))
+
+    assert export_account.main(["--account-id", ids[STEAMID]]) == 0
+
+    created = tmp_path / "exports" / f"{STEAMID}.zip"
+    assert json.loads(zipfile.ZipFile(created).read("account.json"))["account"]["steam_id"] == STEAMID
+    assert ids[STEAMID] not in capsys.readouterr().out  # the ID is never echoed
+
+
+def test_a_newer_default_copy_replaces_the_older_one_and_leaves_no_temporary_file(world, tmp_path, monkeypatch):
+    _, ids = world
+    folder = tmp_path / "exports"
+    monkeypatch.setattr(settings, "export_dir", str(folder))
+    folder.mkdir()
+    (folder / f"{STEAMID}.zip").write_bytes(b"stale")
+    (folder / f".{STEAMID}.zip.tmp").write_bytes(b"crashed earlier")
+
+    assert export_account.main(["--account-id", ids[STEAMID]]) == 0
+
+    assert zipfile.is_zipfile(folder / f"{STEAMID}.zip")
+    assert [p.name for p in folder.iterdir()] == [f"{STEAMID}.zip"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_the_export_folder_and_its_files_are_private(world, tmp_path, monkeypatch):
+    _, ids = world
+    folder = tmp_path / "exports"
+    monkeypatch.setattr(settings, "export_dir", str(folder))
     export_account.main(["--account-id", ids[STEAMID]])
-    [created] = list(tmp_path.glob("account-export-*.zip"))
-    assert STEAMID not in created.name and ids[STEAMID].replace("-", "") not in created.name
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert stat.S_IMODE((folder / f"{STEAMID}.zip").stat().st_mode) == 0o600
+
+
+def test_without_an_id_the_command_asks_for_it_and_for_an_address(world, tmp_path, monkeypatch, capsys):
+    _, ids = world
+    monkeypatch.setattr(settings, "export_dir", str(tmp_path / "exports"))
+    answers = iter([ids[STEAMID].lower().replace("-", " "), ""])  # a sloppily pasted ID, then no e-mail address
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert export_account.main([]) == 0
+
+    assert (tmp_path / "exports" / f"{STEAMID}.zip").exists()
+
+
+def test_with_an_id_on_the_command_line_nothing_is_asked(world, tmp_path, monkeypatch):
+    _, ids = world
+    monkeypatch.setattr(settings, "export_dir", str(tmp_path / "exports"))
+
+    def refuse(prompt=""):
+        raise AssertionError("a scripted run must not wait for input")
+
+    monkeypatch.setattr("builtins.input", refuse)
+    assert export_account.main(["--account-id", ids[STEAMID]]) == 0
+
+
+def test_no_id_and_nobody_to_ask_stops_cleanly(world, monkeypatch, capsys):
+    def eof(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", eof)
+    assert export_account.main([]) == 1
+    assert "No account ID given" in capsys.readouterr().err
+
+
+def test_a_mailed_copy_and_a_chosen_path_cannot_be_combined(world, tmp_path):
+    _, ids = world
+    with pytest.raises(SystemExit):
+        export_account.main(["--account-id", ids[STEAMID], "--email", "a@b.co", "--out", str(tmp_path / "x.zip")])
 
 
 def test_exporting_changes_nothing(world, tmp_path):
