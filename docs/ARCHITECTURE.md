@@ -328,8 +328,13 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 - *Lookup is linear:* Fernet tokens are random, so the database cannot be asked which row holds an ID; `crud.find_steamid_by_account_id` decrypts and compares each
   (constant time). That is fine for a manual, rare request; if it must ever be fast, add a keyed-hash (HMAC) column to search on.
   An unreadable token (wrong key) is an error, never "not found": with a wrong key every ID would look unknown.
-- *The copy for the person* (`python -m app.export_account --account-id ... [--out file.zip]`, `app/export_account.py` + `app/data_export.py`): a ZIP with `README.txt`, `account.json`, `games.csv` (Excel-ready: BOM, CRLF,
-  formula-defusing apostrophe) and the wallpaper if any. A test compares the exported fields with the model columns, so a new column cannot be forgotten. Both commands share `app/cli_support.py` for the lookup and its error messages.
+- *The copy for the person* (`python -m app.export_account`, `app/export_account.py` + `app/data_export.py`): a ZIP with `README.txt`, `account.json`, `games.csv` (Excel-ready: BOM, CRLF,
+  formula-defusing apostrophe) and the wallpaper if any. A test compares the exported fields with the model columns, so a new column cannot be forgotten. Without arguments it asks for the ID and an e-mail address.
+  Saved copies are `<EXPORT_DIR>/<steamid>.zip` (private; replaced by a newer copy); `app.cleanup_exports` removes those older than `EXPORT_RETENTION_DAYS` and touches only names of exactly that shape.
+  `--email` sends the copy through `app/mailer.py` (SMTP, STARTTLS or SSL, certificate checked; plain SMTP is accepted only for localhost, enforced at start-up) and writes nothing to disk.
+  The address is typed by the operator, used once and not kept; the policy says so. **Not yet verified against a real provider** (tested with a fake and a local plain-SMTP server).
+- *The other operator commands* (`app/delete_wallpaper.py`, `app/show_account.py`) replace the web admin panel that was considered and rejected: no extra login system, nothing reachable from the internet.
+  All commands share `app/cli_support.py` (the ID prompt, the lookup and its error messages); `show_account` is read-only and never prints the person's choices.
 - *The command:* `python -m app.delete_account --account-id ...` (`app/delete_account.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
@@ -425,8 +430,9 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 **Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
-**Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for: purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead),
-and a wallpaper-only deletion. Backups: automated, off-host, encrypted, 30 days at most (policy promise); frequency still to be decided. Nginx log rotation: 30 days (policy promise). Both go into the step 5 acceptance list.
+**Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead).
+Backups: **decided: daily, 7 days kept**, automated, off-host and encrypted (a `pg_dump` sidecar; the Fernet key is backed up separately); to be built with step 5. Nginx log rotation: 30 days (policy promise).
+Both, plus a daily `app.cleanup_exports`, go into the step 5 acceptance list.
 
 **Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
@@ -439,7 +445,8 @@ app/
   logging_setup.py console + rotating log file;  log_filters.py  keeps secrets out of both
   config.py        settings from environment variables, read once at start-up
   account_id.py    the account ID: make, encrypt, decrypt, compare
-  delete_account.py, export_account.py  the GDPR commands (delete, give a copy);  data_export.py  what the copy contains;  cli_support.py  their shared ID lookup
+  delete_account.py, export_account.py, delete_wallpaper.py, show_account.py, cleanup_exports.py  the operator commands (run as `python -m app.<name>`)
+  data_export.py   what a copy of a person's data contains;  mailer.py  the one e-mail we ever send;  cli_support.py  the commands' shared ID prompt and lookup
   security.py      middleware: security headers (CSP, ...) and the cross-origin check
   ratelimit.py     the SlowAPI limiter and the per-route budgets
   randomizer.py    picks a game; no I/O

@@ -128,10 +128,17 @@ Never delete by SteamID or display name: both are public. The command does not t
 When someone asks what we hold about them, they send their account ID (same rule as for deletion: never SteamID or display name). From the project root with the app's `.env`:
 
 ```
-poetry run python -m app.export_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC --out copy.zip
+poetry run python -m app.export_account
 ```
 
-It writes one ZIP (readable by its owner only, never overwrites a file; without `--out` the name is `account-export-<date>-<time>.zip`) with:
+It asks for the ID (so it stays out of your shell history), then for an e-mail address; leave that empty to just save the file. For scripting, pass `--account-id ...` (nothing is asked then), and
+`--email person@example.com` to send, or `--out PATH` to choose the file.
+
+- Saved copies go to `EXPORT_DIR` (default `exports/`, private to you) as `<steamid>.zip`; a newer copy replaces the older one.
+- `python -m app.cleanup_exports` deletes copies older than `EXPORT_RETENTION_DAYS` (7); `--dry-run` only lists them. Schedule it daily. It touches only files named `<17 digits>.zip`.
+- `--email` needs the `SMTP_*` settings (see `.env.example`). The copy is sent as an attachment and never written to disk. Check the address is the one the person gave you: we hold none and cannot verify it.
+
+The ZIP (readable by its owner only; an `--out` file is never overwritten) contains:
 
 - `README.txt` explains every field in plain words;
 - `account.json` is the same data for programs (exact, nothing escaped or altered);
@@ -139,6 +146,20 @@ It writes one ZIP (readable by its owner only, never overwrites a file; without 
 - `wallpaper.jpg` if one exists.
 
 It contains only that person's own data, never anyone else's. Send the file by a secure channel, not by plain email. Exit code 0 means written.
+
+## Other operator commands
+
+All of them identify the person by account ID only, ask for it when `--account-id` is left out, and print the SteamID of the account they acted on.
+
+| Command | What it does |
+| --- | --- |
+| `python -m app.delete_account` | deletes the user, their games and their wallpaper (asks for confirmation; `--yes` skips it) |
+| `python -m app.delete_wallpaper` | deletes the wallpaper only; the account and library stay |
+| `python -m app.show_account` | read-only: SteamID, display name, dates and the whole library (no choices, no ID), to compare with what the requester says; `--no-games` hides the list |
+| `python -m app.export_account` | a copy of the data as a ZIP, saved or e-mailed (above) |
+| `python -m app.cleanup_exports` | deletes old saved copies (above) |
+
+Their output is personal data: do not paste it into tickets or chats.
 
 ## Privacy Policy and Terms of Service
 
