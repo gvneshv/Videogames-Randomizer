@@ -8,7 +8,7 @@ uvicorn's `uvicorn` and `uvicorn.access` loggers have `propagate = False` and th
 (`uvicorn.error` propagates to `uvicorn`, so it is covered by that one.)
 Attaching the file handler to each of the three therefore writes every line exactly once.
 
-Secrets: the redaction filters (`app/log_filters.py`) sit on the LOGGERS, and a logger's filters run before any handler sees the record.
+Secrets: the redaction filters (`app/log/filters.py`) sit on the LOGGERS, and a logger's filters run before any handler sees the record.
 So the file gets the same redacted lines as the console, without this module knowing about them.
 
 Rotation is per process.

@@ -1,0 +1,39 @@
+Videogames Randomizer
+Copyright (c) 2026 gvneshv. All rights reserved. See the LICENSE file: the project's own code and content are proprietary.
+
+This file lists the third-party material the project includes or depends on, and the terms it comes under.
+It is a good-faith summary, kept in step with pyproject.toml by tests/test_notice.py; each component's own licence text is the authority.
+
+1. FONTS (shipped in app/static/fonts/ and served to visitors' browsers)
+   Exo 2, Inter and Press Start 2P, under the SIL Open Font License, Version 1.1.
+   The files come from the Fontsource npm packages @fontsource-variable/exo-2, @fontsource-variable/inter and @fontsource/press-start-2p (version 5.3.0).
+   The full licence texts, which carry the fonts' copyright notices and must travel with them, are in:
+     app/static/fonts/OFL-exo-2.txt
+     app/static/fonts/OFL-inter.txt
+     app/static/fonts/OFL-press-start-2p.txt
+
+2. PYTHON LIBRARIES (installed from PyPI; not copied into this repository)
+   Direct dependencies (see pyproject.toml): fastapi, uvicorn, httpx, pydantic-settings, jinja2, itsdangerous, sqlalchemy, alembic, pillow, psycopg,
+   slowapi, cryptography. Test and development tools (pytest, pyright) are not part of the running service and are not listed further.
+   The licences below were read from the installed packages when this file was written (October 2026); check a package's own metadata for the current terms.
+
+     MIT or MIT-like:  fastapi, sqlalchemy, alembic, pydantic, pydantic-settings, slowapi, limits, anyio, annotated-types, typing-inspection,
+                       deprecated, mako, pyyaml, httptools, watchfiles, cffi (MIT-0)
+     BSD:              starlette, uvicorn, httpx, httpcore, click, idna, itsdangerous, jinja2, markupsafe, h11, python-dotenv, websockets,
+                       pycparser, wrapt
+     Apache-2.0 or BSD (your choice, as offered by the authors):  cryptography, packaging
+     Apache-2.0 and/or MIT:  sniffio, uvloop
+     MIT-CMU:          pillow
+     MPL-2.0:          certifi (the CA certificate bundle; used unmodified)
+     LGPL-3.0:         psycopg and psycopg-binary (the PostgreSQL driver; used unmodified, as an installed library)
+
+   Notes:
+   - The service is run by its owner and is not distributed, so the licences' conditions on redistribution do not currently apply.
+     If a container image or any other copy of the software and its libraries is ever given to others, revisit this section first:
+     the LGPL (psycopg) and MPL (certifi) conditions, and the notices that the BSD, MIT and Apache licences require to be kept with copies, then apply.
+   - psycopg-binary bundles compiled libraries (for example libpq) with licences of their own; they are covered by the same remark.
+
+3. TRADEMARKS AND GAME CONTENT
+   Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation. This project is not affiliated with, endorsed by or sponsored by Valve.
+   Game names, cover images and other game-related material shown by the service belong to their respective owners (publishers, developers, Valve).
+   They are shown only to help a person identify the games in their own library and are not licensed by this project.

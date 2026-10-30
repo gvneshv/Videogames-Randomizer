@@ -1,13 +1,13 @@
 """Write a copy of everything held about one person to a ZIP file, or e-mail it to them (their "give me my data" request).
 
-    poetry run python -m app.export_account                      # asks for the account ID, then for an e-mail address (empty = just save the file)
-    poetry run python -m app.export_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
-    poetry run python -m app.export_account --account-id k7m2p xq4rt 9hwnb 3dfzc --email person@example.com
-    poetry run python -m app.export_account --account-id ... --out /secure/place/copy.zip
+    poetry run python -m app.account.export                      # asks for the account ID, then for an e-mail address (empty = just save the file)
+    poetry run python -m app.account.export --account-id K7M2P-XQ4RT-9HWNB-3DFZC
+    poetry run python -m app.account.export --account-id k7m2p xq4rt 9hwnb 3dfzc --email person@example.com
+    poetry run python -m app.account.export --account-id ... --out /secure/place/copy.zip
 
-The person identifies themselves with their *account ID* (app/account_id.py), never with a SteamID or a name, because those are public.
+The person identifies themselves with their *account ID* (app/account/account_id.py), never with a SteamID or a name, because those are public.
 Run it from the project root, with the same `.env` (database and `USER_ID_ENCRYPTION_KEY`) and the same `MEDIA_DIR` as the app.
-What the ZIP contains is described in app/data_export.py.
+What the ZIP contains is described in app/account/data_export.py.
 
 Without `--account-id` the command asks for it (so it stays out of the shell history) and then also asks for an e-mail address.
 With `--account-id` it asks nothing, so it can be scripted; add `--email` to send.
@@ -15,7 +15,7 @@ With `--account-id` it asks nothing, so it can be scripted; add `--email` to sen
 Where the copy goes:
 - default: `<EXPORT_DIR>/<steamid>.zip` (a SteamID is unique, so the name is too).
   A newer copy for the same person replaces the older one.
-  `python -m app.cleanup_exports` deletes copies older than EXPORT_RETENTION_DAYS (7), so nothing lingers if you forget.
+  `python -m app.account.cleanup_exports` deletes copies older than EXPORT_RETENTION_DAYS (7), so nothing lingers if you forget.
 - `--out PATH`: exactly there; an existing file is not overwritten.
 - `--email ADDRESS`: sent as an attachment and NOT written to disk at all, so there is nothing to clean up.
   If sending fails, nothing was kept: run it again, or run it without `--email` to get the file.
@@ -37,8 +37,9 @@ import os
 import sys
 from pathlib import Path
 
-from app import data_export, mailer
-from app.cli_support import find_steamid_or_report, get_account_id
+from app import mailer
+from app.account import data_export
+from app.account.cli_support import find_steamid_or_report, get_account_id
 from app.config import settings
 from app.db.session import SessionLocal
 from app.wallpaper.storage import wallpaper_path
@@ -136,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"Wrote {where} ({summary}).")
-    print("It contains the account ID and the whole library: send it securely, and delete it once delivered (or let `python -m app.cleanup_exports` do it).")
+    print("It contains the account ID and the whole library: send it securely, and delete it once delivered (or let `python -m app.account.cleanup_exports` do it).")
     return 0
 
 

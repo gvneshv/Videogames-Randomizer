@@ -32,3 +32,4 @@ class RedactQueryString(logging.Filter):
             if has_query and path == self.path:
                 record.args = (*args[:2], f"{path}?[redacted]", *args[3:])
         return True  # never drop the record, only edit it
+    

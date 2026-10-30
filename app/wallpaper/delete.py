@@ -1,7 +1,7 @@
 """Delete one person's generated wallpaper and nothing else (the account, the library and their choices stay).
 
-    poetry run python -m app.delete_wallpaper                       # asks for the account ID
-    poetry run python -m app.delete_wallpaper --account-id K7M2P-XQ4RT-9HWNB-3DFZC --yes
+    poetry run python -m app.wallpaper.delete                       # asks for the account ID
+    poetry run python -m app.wallpaper.delete --account-id K7M2P-XQ4RT-9HWNB-3DFZC --yes
 
 For a request such as "remove my wallpaper, but keep my account", or when the person withdraws the consent the wallpaper feature asks for.
 The person identifies themselves with their *account ID*, never a SteamID or a name.
@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from app.cli_support import find_steamid_or_report, get_account_id
+from app.account.cli_support import find_steamid_or_report, get_account_id
 from app.db.session import SessionLocal
 from app.wallpaper.storage import wallpaper_path
 

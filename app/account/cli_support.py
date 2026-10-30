@@ -1,4 +1,4 @@
-"""What the operator commands (`python -m app.delete_account`, `export_account`, `delete_wallpaper`, `show_account`) have in common:
+"""What the operator commands (`python -m app.account.delete`, `export_account`, `delete_wallpaper`, `show_account`) have in common:
 getting the account ID and finding the user by it."""
 
 from __future__ import annotations

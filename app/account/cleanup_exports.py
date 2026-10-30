@@ -1,8 +1,8 @@
-"""Delete the copies of people's data that `python -m app.export_account` left in EXPORT_DIR once they are old enough.
+"""Delete the copies of people's data that `python -m app.account.export` left in EXPORT_DIR once they are old enough.
 
-    poetry run python -m app.cleanup_exports                # older than EXPORT_RETENTION_DAYS (7)
-    poetry run python -m app.cleanup_exports --days 1
-    poetry run python -m app.cleanup_exports --dry-run      # only list what would go
+    poetry run python -m app.account.cleanup_exports                # older than EXPORT_RETENTION_DAYS (7)
+    poetry run python -m app.account.cleanup_exports --days 1
+    poetry run python -m app.account.cleanup_exports --dry-run      # only list what would go
 
 Those files hold an account ID and a whole library, so they must not pile up. Run this daily (cron, Task Scheduler or a compose job); it is safe to run at any time.
 
@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from app.config import settings
-from app.data_export import EXPORT_FILE_RE
+from app.account.data_export import EXPORT_FILE_RE
 
 _DAY_SECONDS = 24 * 60 * 60
 

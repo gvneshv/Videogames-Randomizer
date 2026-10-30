@@ -4,6 +4,7 @@ version = "0.1.0"
 package-mode = false
 description = "Pick a random game from your Steam library."
 authors = ["gvneshv"]
+license = "Proprietary"
 readme = "README.md"
 
 [tool.poetry.dependencies]

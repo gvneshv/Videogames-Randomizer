@@ -1,8 +1,8 @@
 """Show who an account ID belongs to and which games it holds, so the operator can compare it with what the requester says (read-only).
 
-    poetry run python -m app.show_account                       # asks for the account ID
-    poetry run python -m app.show_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
-    poetry run python -m app.show_account --account-id ... --no-games
+    poetry run python -m app.account.show                       # asks for the account ID
+    poetry run python -m app.account.show --account-id K7M2P-XQ4RT-9HWNB-3DFZC
+    poetry run python -m app.account.show --account-id ... --no-games
 
 Use it when a request needs a sanity check ("my library has these games", "my Steam name is ..."): the ID proves ownership, the rest lets you compare details.
 Shown: SteamID, Steam display name, when the account was created and the library last fetched, and the whole library (game names and Steam app numbers).
@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import argparse
 
-from app import data_export
-from app.cli_support import find_steamid_or_report, get_account_id
+from app.account import data_export
+from app.account.cli_support import find_steamid_or_report, get_account_id
 from app.db.session import SessionLocal
 
 
