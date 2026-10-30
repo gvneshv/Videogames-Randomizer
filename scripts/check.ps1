@@ -5,6 +5,7 @@
 .DESCRIPTION
     1. pytest (SQLite)     - the whole test suite on in-memory SQLite.
                              Fast, and needs no Docker.
+                             Skip it with -SkipSqlite when you only care about PostgreSQL (the run that counts for anything touching the database).
     2. pytest (PostgreSQL) - the same suite on a real PostgreSQL server (`-p tests.pg_shim`, in the `gamepicker_test` database).
                              SQLite is forgiving about types, time zones and locking, so this is the run that counts for anything touching the database.
     3. pyright             - type check (skipped with a warning if pyright is not installed in the project environment).
@@ -29,20 +30,31 @@
 .PARAMETER SkipPostgres
     Skip everything that needs a PostgreSQL server (see above).
 
+.PARAMETER SkipSqlite
+    Skip the SQLite test run.
+    Cannot be combined with -SkipPostgres (that would run no tests at all).
+
 .EXAMPLE
     pwsh scripts/check.ps1
 
 .EXAMPLE
     pwsh scripts/check.ps1 -SkipTypes
+
+.EXAMPLE
+    pwsh scripts/check.ps1 -SkipSqlite
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipTypes,
-    [switch]$SkipPostgres
+    [switch]$SkipPostgres,
+    [switch]$SkipSqlite
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Skipping both test runs would let a "green" result mean nothing was tested.
+if ($SkipSqlite -and $SkipPostgres) { throw '-SkipSqlite and -SkipPostgres together would run no tests at all.' }
 
 # The script lives in <root>/scripts, and `poetry run` and the relative paths in the app both expect the project root.
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -69,7 +81,8 @@ $tempDb = $null
 try {
     # 1. Tests on SQLite.
     # conftest.py pins the test settings itself, so nothing from your environment can leak in.
-    Invoke-Step 'pytest (SQLite)' { poetry run pytest -q }
+    if ($SkipSqlite) { Add-Result 'pytest (SQLite)' 'skipped (-SkipSqlite)' }
+    else { Invoke-Step 'pytest (SQLite)' { poetry run pytest -q } }
 
     # The direct PostgreSQL port of the compose stack, with its throwaway development credentials.
     # 127.0.0.1, not `localhost`: on Windows `localhost` tries IPv6 first, which Docker does not serve, and each new connection waits ~2 s for the refusal.
