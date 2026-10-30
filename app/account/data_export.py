@@ -9,7 +9,7 @@ What comes out is a ZIP with three files:
 - `README.txt`    plain-language description of every field, what is NOT in the copy and why, and how to open the files.
 - `wallpaper.jpg` only if the person has a generated wallpaper (it is something we hold about them).
 
-Two layers, so the same code serves the operator's command today (app/export_account.py) and a "Download my data" button in the account settings later:
+Two layers, so the same code serves the operator's command today (app/account/export.py) and a "Download my data" button in the account settings later:
 `collect` reads the database into a plain dict, `build_zip` turns that into the ZIP bytes.
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
@@ -32,7 +32,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import account_id
+from app.account import account_id
 from app.config import settings
 from app.db.models import Game, User, UserGame
 from app.wallpaper.storage import wallpaper_path

@@ -1,10 +1,10 @@
 """Delete one user and everything stored about them (the "delete my data" request of GDPR-style laws).
 
-    poetry run python -m app.delete_account                        # asks for the account ID
-    poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
-    poetry run python -m app.delete_account --account-id k7m2p xq4rt 9hwnb 3dfzc --yes      # no confirmation prompt
+    poetry run python -m app.account.delete                        # asks for the account ID
+    poetry run python -m app.account.delete --account-id K7M2P-XQ4RT-9HWNB-3DFZC
+    poetry run python -m app.account.delete --account-id k7m2p xq4rt 9hwnb 3dfzc --yes      # no confirmation prompt
 
-The person identifies themselves with their *account ID* (app/account_id.py), never with a SteamID or a name, because those are public.
+The person identifies themselves with their *account ID* (app/account/account_id.py), never with a SteamID or a name, because those are public.
 Run it from the project root, with the same `.env` (database and `USER_ID_ENCRYPTION_KEY`) and the same `MEDIA_DIR` as the app.
 Use the direct database connection or PgBouncer, either works; it is a handful of statements.
 
@@ -29,7 +29,7 @@ import sys
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.cli_support import find_steamid_or_report, get_account_id
+from app.account.cli_support import find_steamid_or_report, get_account_id
 from app.db import crud
 from app.db.models import UserGame
 from app.db.session import SessionLocal
