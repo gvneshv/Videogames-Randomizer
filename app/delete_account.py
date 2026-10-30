@@ -1,5 +1,6 @@
 """Delete one user and everything stored about them (the "delete my data" request of GDPR-style laws).
 
+    poetry run python -m app.delete_account                        # asks for the account ID
     poetry run python -m app.delete_account --account-id K7M2P-XQ4RT-9HWNB-3DFZC
     poetry run python -m app.delete_account --account-id k7m2p xq4rt 9hwnb 3dfzc --yes      # no confirmation prompt
 
@@ -28,7 +29,7 @@ import sys
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.cli_support import find_steamid_or_report
+from app.cli_support import find_steamid_or_report, get_account_id
 from app.db import crud
 from app.db.models import UserGame
 from app.db.session import SessionLocal
@@ -37,11 +38,13 @@ from app.wallpaper.storage import wallpaper_path
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    # nargs="+": an ID pasted with spaces ("K7M2P XQ4RT ...") arrives as several words; they are joined again below.
-    parser.add_argument("--account-id", nargs="+", required=True, metavar="ID", help="the account ID the person quoted")
+    # nargs="+": an ID pasted with spaces ("K7M2P XQ4RT ...") arrives as several words; they are joined again in get_account_id.
+    parser.add_argument("--account-id", nargs="+", default=None, metavar="ID", help="the account ID the person quoted (asked for when left out)")
     parser.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     args = parser.parse_args(argv)
-    typed = " ".join(args.account_id)
+    typed = get_account_id(args.account_id, nothing_done="Nothing was deleted.")
+    if typed is None:
+        return 1
 
     with SessionLocal() as db:
         steamid = find_steamid_or_report(db, typed, nothing_done="Nothing was deleted.")
