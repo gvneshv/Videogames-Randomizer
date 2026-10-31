@@ -201,6 +201,10 @@ cython_debug/
 # The real .env file with your tokens. NEVER commit this.
 # Use .env.example (which is committed) as a template.
 .env
+# Production: the secrets of docker-compose.prod.yml (templates: .env.production.example, .env.backup.example) and the TLS certificate and key that Nginx reads.
+.env.production
+.env.backup
+certs/
  
 # Database files
 *.db

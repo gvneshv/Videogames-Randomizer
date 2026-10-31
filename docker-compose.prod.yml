@@ -1,0 +1,292 @@
+# PRODUCTION stack: Nginx (TLS, static files) -> app (uvicorn) -> PgBouncer -> PostgreSQL, plus the jobs around them:
+# migrations on every deploy, encrypted off-site backups, log rotation and the daily clean-up of data copies.
+# The development stack is docker-compose.yml (only PostgreSQL and PgBouncer); the two do not share anything.
+# The operating guide (first deploy, updates, restores, acceptance checks) is docs/DEPLOYMENT.md; read it before the first start.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build     deploy / update
+#   docker compose -f docker-compose.prod.yml --env-file .env.production ps                everything should be "healthy" (migrate: "Exited (0)")
+#
+# Two env files, so that a service only receives the secrets it needs:
+#   .env.production   read by Compose for this file's ${...} values; the app gets what is listed in x-app-environment below, nothing else.
+#   .env.backup       read only by the `backup` service (the off-site storage credentials and the PUBLIC backup key).
+# The Fernet key (USER_ID_ENCRYPTION_KEY) and the backup's private key are deliberately in NO service that stores backups: see docs/DEPLOYMENT.md.
+#
+# What was and was not checked when this file was written: `docker compose config` parses it, and the parts were run for real one by one outside Docker
+# (Nginx with this configuration, uvicorn behind it, PgBouncer with this configuration, the backup/restore/rotation scripts).
+# No Docker daemon was available, so images were never built and the services were never started together:
+# the first `up` on a real host is the real test, and docs/DEPLOYMENT.md lists the acceptance checks to run right after it.
+
+x-logging: &default-logging
+  # Container output is the only application log in production (LOG_FILE is empty), and Docker keeps it in files on the host.
+  # Size-capped, not time-capped: that is fine because it holds no visitor addresses (uvicorn's access log is off; the app's own three messages carry none).
+  # The Nginx logs, which DO hold addresses, are rotated by time instead (docker/ops/logrotate.conf).
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-environment: &app-environment
+  STEAM_API_KEY: ${STEAM_API_KEY:?set STEAM_API_KEY in .env.production}
+  SESSION_SECRET_KEY: ${SESSION_SECRET_KEY:?set SESSION_SECRET_KEY in .env.production}
+  USER_ID_ENCRYPTION_KEY: ${USER_ID_ENCRYPTION_KEY:?set USER_ID_ENCRYPTION_KEY in .env.production}
+  APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL (https://...) in .env.production}
+  CONTACT_EMAIL: ${CONTACT_EMAIL:?set CONTACT_EMAIL in .env.production (the privacy policy tells people to write there)}
+  SITE_NAME: ${SITE_NAME:-Videogames Randomizer}
+  RELEASE_STAGE: ${RELEASE_STAGE-Private Beta}
+  # The URL carries the password, so it must be URL-safe (docs/DEPLOYMENT.md: generate it with `openssl rand -hex 24`).
+  DATABASE_URL: postgresql+psycopg://gamepicker:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@pgbouncer:6432/gamepicker
+  # Migrations and the operator commands that need locks go to PostgreSQL itself, not through PgBouncer (see Settings.migration_database_url).
+  MIGRATION_DATABASE_URL: postgresql+psycopg://gamepicker:${POSTGRES_PASSWORD}@postgres:5432/gamepicker
+  # Empty: no log FILE. Several worker processes must not rotate one file (app/log/setup.py), and the container output is collected by Docker.
+  LOG_FILE: ""
+  MEDIA_DIR: /data/media
+  EXPORT_DIR: /data/exports
+  EXPORT_RETENTION_DAYS: ${EXPORT_RETENTION_DAYS:-7}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  # Never true in production (docs/ARCHITECTURE.md, section 10, item 5).
+  # Fixed here so a stray value in .env.production cannot switch the limits off.
+  RATELIMIT_ENABLED: "true"
+
+x-hardening: &hardening
+  # Nothing in these containers needs to gain privileges or use Linux capabilities.
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    # The distribution is part of the tag on purpose: a bare `17` can move to a newer Debian between two pulls, and a different glibc can change how text sorts,
+    # which silently breaks the indexes of an existing data directory.
+    # Change the tag deliberately, with a dump and restore.
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gamepicker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: gamepicker
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gamepicker -d gamepicker"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.0-p0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Replaces the image's own entrypoint (which writes a configuration from variables): the credentials file is written from the password into /tmp,
+    # and PgBouncer then runs with docker/pgbouncer/pgbouncer.prod.ini exactly as it is in the repository.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        printf '"gamepicker" "%s"\n' "$$POSTGRES_PASSWORD" > /tmp/userlist.txt
+        exec pgbouncer /etc/pgbouncer/pgbouncer.ini
+    volumes:
+      - ./docker/pgbouncer/pgbouncer.prod.ini:/etc/pgbouncer/pgbouncer.ini:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U gamepicker -d gamepicker"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    <<: *hardening
+
+  # Runs `alembic upgrade head` once per deploy and exits; the app starts only after it succeeded.
+  # A failed migration therefore stops the deploy with the OLD app still serving, instead of a new app on an old schema.
+  migrate:
+    build: .
+    image: videogames-randomizer-app:prod
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *app-environment
+    command: ["alembic", "upgrade", "head"]
+    networks: [backend]
+    logging: *default-logging
+    <<: *hardening
+
+  app:
+    build: .
+    image: videogames-randomizer-app:prod
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+    environment: *app-environment
+    # --proxy-headers --forwarded-allow-ips <ONLY the Nginx container's address>:
+    # the rate limits and the logs identify people by this address (app/ratelimit.py explains why it must never be `*`).
+    # The address is fixed by the `web` network below.
+    # --no-access-log: Nginx's log is the one request log, with its 29-day rotation; uvicorn's would be a second copy of every visitor's address, kept by size only.
+    # Workers: each holds its own DB pool and SlowAPI counters.
+    # workers x (DB_POOL_SIZE + DB_MAX_OVERFLOW) must stay below PgBouncer's max_client_conn (200).
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - ${WEB_WORKERS:-2}
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - 172.29.250.10
+      - --no-access-log
+    volumes:
+      # Wallpapers (/data/media) and the copies of people's data made by the export command (/data/exports, deleted after EXPORT_RETENTION_DAYS).
+      - appdata:/data
+    # Nothing but /data and /tmp is ever written.
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks: [backend, web]
+    healthcheck:
+      # Asks the app itself (not through Nginx); /healthz answers 503 when the database does not.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+    <<: *hardening
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    image: videogames-randomizer-nginx:prod
+    restart: unless-stopped
+    depends_on:
+      # `service_started`, not `service_healthy`: while the app is failing, Nginx must still run to show its "back in a moment" page.
+      app:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # fullchain.pem and privkey.pem, plus acme/ for certificate renewal (docs/DEPLOYMENT.md, "TLS").
+      - ./certs:/etc/nginx/certs:ro
+      - nginx-logs:/var/log/nginx
+    networks:
+      web:
+        # Fixed so that uvicorn can trust this one address (see `app`).
+        # The subnet is set below.
+        ipv4_address: 172.29.250.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *default-logging
+
+  # The daily clean-up of the copies of people's data (the policy promises they are short-lived).
+  # No network at all: it only has to see the files.
+  exports-cleanup:
+    image: videogames-randomizer-app:prod
+    restart: unless-stopped
+    environment: *app-environment
+    command: ["daily.sh", "03:30", "python", "-m", "app.account.cleanup_exports"]
+    volumes:
+      - appdata:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    network_mode: none
+    logging: *default-logging
+    <<: *hardening
+
+  # One encrypted dump a day, 7 days kept, copied off-site. See backup.sh for the decisions and docs/DEPLOYMENT.md for the operating side.
+  # It runs once when it starts (so a wrong setting shows up at deploy time, not at 03:00) and then every day at 03:00 UTC.
+  backup:
+    build:
+      context: .
+      dockerfile: docker/ops/Dockerfile
+    image: videogames-randomizer-ops:prod
+    restart: unless-stopped
+    user: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env.backup
+    environment:
+      # pg_dump talks to PostgreSQL directly (one long transaction does not suit PgBouncer's transaction pooling).
+      PGHOST: postgres
+      PGUSER: gamepicker
+      PGDATABASE: gamepicker
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    command: ["sh", "-c", "backup.sh; exec daily.sh 03:00 backup.sh"]
+    volumes:
+      - backups:/backups
+    # The postgres base image declares its data directory as a volume; this keeps Docker from creating a useless anonymous one per container.
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [backend, egress]
+    healthcheck:
+      # Healthy only while the newest backup is younger than 26 hours.
+      test: ["CMD-SHELL", "test -n \"$$(find /backups -maxdepth 1 -name 'gamepicker-*.dump.age' -mmin -1560 | head -n 1)\""]
+      interval: 1h
+      timeout: 10s
+      retries: 1
+      start_period: 1h
+    logging: *default-logging
+    <<: *hardening
+
+  # Deletes Nginx's log files that are older than the privacy policy allows (29 days at most), after rotating them daily.
+  logrotate:
+    image: videogames-randomizer-ops:prod
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    # Root: Nginx's log files belong to root inside its container.
+    # It is the only reason for root here, and it can reach nothing but the log volume.
+    user: root
+    command: ["daily.sh", "04:00", "logrotate", "--force", "/etc/logrotate.conf"]
+    volumes:
+      - nginx-logs:/var/log/nginx
+    tmpfs:
+      - /var/lib/postgresql/data
+    network_mode: none
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # The database side. `internal`: containers here have no route to the internet, so a compromised app container cannot send a dump anywhere from this network.
+  backend:
+    internal: true
+  # Where Nginx and the app meet, and the app reaches Steam.
+  # The fixed subnet is what lets uvicorn trust exactly one address.
+  # If it collides with a network you already use, change it here AND in the `app` command and the `nginx` address together (a test checks they agree).
+  web:
+    ipam:
+      config:
+        - subnet: 172.29.250.0/24
+  # Outbound-only for the backup service (the off-site storage).
+  egress: {}
+
+volumes:
+  pgdata:
+  appdata:
+  backups:
+  nginx-logs:
