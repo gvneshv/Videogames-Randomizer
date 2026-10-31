@@ -12,6 +12,13 @@
 # Read by PgBouncer inside a Linux container: a CR at the end of a line in userlist.txt would become part of the password.
 docker/pgbouncer/* text eol=lf
 
+# Everything that is built into or mounted into a Linux container:
+# a CR in a Dockerfile continuation line, a shell script or an Nginx value is a bug that only shows up inside the container.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker/nginx/** text eol=lf
+docker/ops/** text eol=lf
+
 *.png binary
 *.jpg binary
 *.jpeg binary

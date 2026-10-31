@@ -1,0 +1,24 @@
+# A whitelist: everything is excluded, then only what an image actually needs is let back in.
+# The reason is secrets.
+# A blacklist has to remember every future `.env.something`, certificate or key file;
+# a whitelist fails safe, because a new file stays out of the image until someone decides it belongs there.
+# One file serves all builds in this repository: the context of every image is the repository root.
+
+*
+
+# The application image (Dockerfile).
+!pyproject.toml
+!poetry.lock
+!app/
+!alembic/
+!alembic.ini
+
+# The Nginx image copies the static files (from app/ above) and its own configuration.
+!docker/nginx/
+
+# The ops image (backups, log rotation) and the daily runner that the application image also carries.
+!docker/ops/
+
+# Never useful inside an image, and these would otherwise ride along inside the directories allowed above.
+**/__pycache__/
+**/*.pyc
