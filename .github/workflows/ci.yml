@@ -1,0 +1,136 @@
+# Continuous integration: the same checks as scripts/check.ps1, on every push and pull request, on a clean machine,
+# plus a job that builds the three production images and validates the production stack files.
+# Needs no secrets: the test suite pins its own settings (tests/conftest.py), and the other steps use throwaway values.
+#
+# Pinned on purpose: the Python and Poetry versions (the lock file was written by Poetry 2.4.3, see its first line)
+# and the PostgreSQL major version (the one in the compose files).
+# The actions are pinned by major version tag; a commit SHA would be stricter, but it has to be looked up and kept current by hand.
+# The tags used here (checkout@v4, setup-python@v5) were current when this file was written - check for newer majors when you next touch it.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# The default token can read the code and nothing else; no job here needs more.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POETRY_VERSION: "2.4.3"
+
+jobs:
+  test:
+    name: Tests, types, migrations (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyproject.toml says ^3.11; the production image runs 3.12 (Dockerfile).
+        python: ["3.11", "3.12"]
+
+    # A real PostgreSQL server, reached directly like scripts/check.ps1 does (not through PgBouncer).
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: gamepicker
+          POSTGRES_PASSWORD: gamepicker
+          POSTGRES_DB: gamepicker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gamepicker -d gamepicker"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install Poetry and the dependencies
+        run: |
+          pip install "poetry==${POETRY_VERSION}"
+          poetry install --no-interaction
+
+      # tests/conftest.py forces its own test settings, so nothing from this environment can change what the tests exercise.
+      - name: Tests (SQLite)
+        run: poetry run pytest -q
+
+      - name: Tests (PostgreSQL)
+        env:
+          PG_TEST_URL: postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker
+        run: poetry run pytest -q -p tests.pg_shim
+
+      - name: Types (pyright)
+        run: poetry run pyright app tests scripts
+
+      # Migrations apply to an EMPTY database and then match the models, so a forgotten migration fails here.
+      - name: Migrations (upgrade + drift check)
+        env:
+          STEAM_API_KEY: ci-only-key
+          SESSION_SECRET_KEY: ci-only-secret
+          USER_ID_ENCRYPTION_KEY: dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk=
+        run: |
+          scratch="$(poetry run python scripts/reset_scratch_database.py postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker | tail -n 1)"
+          export DATABASE_URL="$scratch"
+          poetry run alembic upgrade head
+          poetry run alembic check
+          poetry run python -c "import app.main; print('import ok')"
+
+  deployment:
+    name: Production images and stack files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck is preinstalled on the runner)
+        run: shellcheck docker/ops/*.sh
+
+      # Throwaway values, only so that the ${VAR:?...} guards in the compose file are satisfied.
+      - name: Compose file is valid
+        run: |
+          cat > ci.env <<'ENV'
+          STEAM_API_KEY=ci
+          SESSION_SECRET_KEY=ci
+          USER_ID_ENCRYPTION_KEY=dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk=
+          APP_BASE_URL=https://example.test
+          CONTACT_EMAIL=ci@example.test
+          POSTGRES_PASSWORD=ci0123456789abcdef
+          ENV
+          cp .env.backup.example .env.backup
+          docker compose -f docker-compose.prod.yml --env-file ci.env config --quiet
+
+      - name: Build the images
+        run: |
+          docker compose -f docker-compose.prod.yml --env-file ci.env build
+
+      - name: The application image starts and imports the app
+        run: |
+          docker run --rm \
+            -e STEAM_API_KEY=ci -e SESSION_SECRET_KEY=ci \
+            -e USER_ID_ENCRYPTION_KEY=dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk= \
+            -e DATABASE_URL=sqlite:////tmp/ci.db \
+            videogames-randomizer-app:prod python -c "import app.main; print('import ok')"
+
+      # The certificate files are mounted at run time in production, so a throwaway pair is made for the syntax check.
+      - name: Nginx configuration is valid
+        run: |
+          mkdir -p ci-certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=ci" -keyout ci-certs/privkey.pem -out ci-certs/fullchain.pem
+          docker run --rm -v "$PWD/ci-certs:/etc/nginx/certs:ro" videogames-randomizer-nginx:prod nginx -t
+
+      - name: The ops image has its tools
+        run: docker run --rm videogames-randomizer-ops:prod sh -c 'age --version && rclone version | head -n 1 && logrotate --version | head -n 1 && pg_dump --version'
