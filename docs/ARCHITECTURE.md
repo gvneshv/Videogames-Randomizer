@@ -356,8 +356,8 @@ the laws of your country and of your users read both pages before a public launc
 
 *Promises the policy makes that the deployment has to keep* (each one is a to-do until it is true):
 
-1. Web-server and application logs are kept at most **30 days** (Nginx/Docker log rotation, step 5), and the access log must not contain the Steam callback's query string (section 10, item 6).
-2. Backups keep deleted data for at most **30 days** (set the backup retention to match), and a restore must be followed by re-running the deletions that happened since.
+1. Web-server and application logs are kept at most **30 days**. Built (step 5, not yet run on a real host): Nginx's logs rotate daily and keep 29 days at most (`docker/ops/logrotate.conf`), the access log format has no query strings, uvicorn's own access log is off. One residue: Nginx's *error* log quotes the callback's query string when the app is down at that moment (docs/DEPLOYMENT.md, section 6).
+2. Backups keep deleted data for at most **30 days**. Built (step 5, not yet run on a real host): 7 days kept, with a hard limit of 29 in `docker/ops/backup.sh`; a restore must be followed by re-running the deletions that happened since (docs/DEPLOYMENT.md, section 4).
 3. Deletion requests are answered within **30 days**.
 4. Inactive accounts are **not** deleted today and the policy says so; it promises 30 days' notice, here, before that ever starts. The app records no last-visit time (only `last_synced_at`),
    so the retention rule needs a new column first.
@@ -384,30 +384,29 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
 
 1. Test a real Steam login with the new `return_to` verification (see section 2).
 2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
-   Code, pool settings and a development `docker-compose.yml` exist (section 5, item 3; section 6). Still open here: the production PgBouncer
-   configuration (real credentials, TLS, `max_client_conn`/`default_pool_size` for the real worker count), backups, and the deploy step.
-   Migrations go to PostgreSQL directly rather than through PgBouncer (`MIGRATION_DATABASE_URL`; schema changes are administration work, and
-   this avoids PgBouncer's transaction-mode limits); migrating through PgBouncer has not been tried.
-3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Still to do: strong secret from
-   the environment; `APP_BASE_URL=https://...` in production (that is what turns on the `Secure` flag);
-   run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` for the Nginx address so client IPs are correct.
-   Trust **only** the proxy's address, never `*`: the rate limits (item 5) identify people by that IP, so a spoofable `X-Forwarded-For` lets anyone pick a new bucket per request.
-   The app's own port must not be reachable from outside the Docker network.
+   **Built in step 5, never started as a whole** (no Docker daemon was available): `docker-compose.prod.yml` (PostgreSQL 17, PgBouncer with `docker/pgbouncer/pgbouncer.prod.ini`
+   and credentials written at start-up from `POSTGRES_PASSWORD`, a `migrate` service that runs `alembic upgrade head` before the app starts, and the `backup` service: daily, 7 days kept, `pg_dump` -> `age`
+   encryption to a public key -> `rclone` off-site; the Fernet key and the age private key are in no backup). Migrations go to PostgreSQL directly (`MIGRATION_DATABASE_URL`); migrating through PgBouncer has not been tried.
+   The restore was practiced with the scripts outside Docker; the first real host must repeat it (docs/DEPLOYMENT.md, sections 4 and 8). Still open: TLS to PostgreSQL/PgBouncer (the hops stay inside Docker networks), an alert when a backup fails (only the healthcheck shows it).
+3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Built in step 5: the secrets come from `.env.production`,
+   `APP_BASE_URL` is required to be set (use `https://`; that is what turns on the `Secure` flag), and uvicorn runs with `--proxy-headers --forwarded-allow-ips 172.29.250.10`, the fixed address of the Nginx container
+   (a test checks the two agree). Trusted: **only** the proxy's address, never `*`, because the rate limits (item 5) identify people by that IP. Measured with real Nginx in front of real uvicorn:
+   forged `X-Forwarded-For` headers do not change the bucket (Nginx overwrites the header with `$remote_addr`). The app's own port is not published; only Nginx publishes 80 and 443.
+   Still to check on a real host: that Docker passes the real client address through (acceptance check 5 in docs/DEPLOYMENT.md).
 4. ~~Sync: bulk upsert, per-user cooldown, cap on concurrent syncs, timeouts and 429 handling with a friendly message.~~ Done (section 5, item 1).
 5. Rate limiting: ~~SlowAPI per client IP on login, the login callback, refresh, randomize and Apply (`POST /games/inclusion`)~~ done (`app/ratelimit.py`: 10, 10, 5, 30 and 30 requests per minute).
    A "request" is one press of the button, whatever it carries: Apply sends all pending ticks in one request, so the budget counts presses, not games.
    A request over the limit is refused before the route runs and answered with 429, a themed page for browsers and JSON with `Retry-After` otherwise.
    The counters are in each worker's memory (section 5, item 7), and people behind one address share a budget, so the numbers are generous on purpose.
-   Still to do: Nginx `limit_req` per IP as the coarse front line, SlowAPI on the wallpaper endpoint once it exists, and the proxy flags from item 3 in the real run command (without them every visitor shares one bucket).
+   Built in step 5: Nginx `limit_req` per IP (10 requests/s, burst 30, answers 429 with its own small page) as the coarse front line, applied to the app's routes and not to `/static`, and the proxy flags from item 3 in the real run command. Still to do: SlowAPI on the wallpaper endpoint once it exists.
    Not limited today, on purpose: the two logout endpoints (each is one cookie clear or one UPDATE, and a person who is signing out is not an abuse case).
    When Apply is refused, `library.js` shows the "couldn't save" dialog and keeps the ticks pending, so nothing is lost.
    A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production.
-6. Nginx: gzip, long cache headers for `/static` (fonts are immutable), static serving, 502/503/504 pages for when the app
-   is down; keep the app's own themed 404, 405, 403, 429 and 500 pages (`proxy_intercept_errors off`; the 404 knows whether the user is logged in).
-   Do not log the query string of `/auth/steam/callback` (section 2).
-   Keep `/healthz` off the public internet (internal network or the Docker healthcheck only): each call runs a database query, so an open
-   endpoint is a cheap way to use up connections. Add HSTS here (it only means something over HTTPS, and TLS ends in Nginx), and
-   `X-Content-Type-Options: nosniff` for `/static` once Nginx serves those files itself (the app's own headers then no longer reach them).
+6. Nginx: **built in step 5** (`docker/nginx/`; run against real uvicorn, but not in the Docker image): TLS 1.2/1.3 with certificates provided by the operator, HSTS (one year, no `includeSubDomains`, no preload),
+   HTTP -> HTTPS redirect with the ACME path kept open, gzip, `/static` served by Nginx itself (`no-cache` with ETags for CSS/JS/images, which have no hashes in their names; one year `immutable` for `/static/fonts/` only),
+   `X-Content-Type-Options: nosniff` on static files, its own 429 and 502/503/504 pages while the app's themed 404, 405, 403, 429, 500 and 503 pages pass through (`proxy_intercept_errors off`),
+   `/healthz` answering 404 from outside (Docker's healthcheck talks to the app directly), the access log without query strings (`$uri`, no Referer), and the Docker resolver with a variable `proxy_pass`
+   so a recreated app container is found within 10 seconds. Not done: HTTP/3, `proxy_cache`.
 7. ~~CSRF: Origin check on state-changing requests.~~ Done (section 2).
 8. ~~Security headers: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.~~ Done (`app/security.py`; the policy allows only our own
    origin and no inline scripts or styles, so the three inline `style=` attributes became the existing `inline-form` class).
@@ -416,13 +415,13 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
    "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
    use an inline `style=` attribute.
 9. ~~Privacy policy, terms, footer links.~~ Done (section 9): `/privacy`, `/tos`, the footer, and the guard tests. Delete-my-data: the account ID, its display with click-to-copy and the deletion command exist;
-   still to do: self-delete in a settings page, the six promises listed in section 9 (log and backup retention above all), a lawyer's review, and the key backup in the deployment notes.
+   still to do: self-delete in a settings page, a lawyer's review. Log and backup retention are built (items 2 and 6; docs/DEPLOYMENT.md has the key-backup notes), but unproven until the acceptance checks have run on a real host.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
     the response). **Logging** done: `app/log/setup.py` writes to the terminal and to `LOG_FILE` (default `logs/app.log`, git-ignored; 5 MB x 6 files, UTF-8;
     empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
     Rotation is per process: with several workers on one file, rollovers can collide (and fail on Windows), so give each process its own file or collect the
     container's console output instead. If the file cannot be opened the app still starts and says so on the console.
-    Still open: structured (JSON) logs, error alerting, and a **load test** of the deployed setup.
+    In production the app's log goes to the container output (`LOG_FILE=` empty, uvicorn's access log off); Docker caps it by size. Still open: structured (JSON) logs, error alerting, and a **load test** of the deployed setup (step 6).
 
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
 with status and backoff; HTML sanitizing; hotlink decision implemented.
@@ -431,8 +430,8 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
 **Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead).
-Backups: **decided: daily, 7 days kept**, automated, off-host and encrypted (a `pg_dump` sidecar; the Fernet key is backed up separately); to be built with step 5. Nginx log rotation: 30 days (policy promise).
-Both, plus a daily `app.account.cleanup_exports`, go into the step 5 acceptance list.
+Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
+CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
 **Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
@@ -471,6 +470,13 @@ app/
     delete.py        operator command: delete one person's wallpaper (`python -m app.wallpaper.delete`)
   templates/  static/
 tests/             flat, roughly one file per area
+Dockerfile, .dockerignore      the app image (and, via compose, the `migrate` and `exports-cleanup` services); the ignore file is a whitelist
+docker-compose.prod.yml        the production stack; docker-compose.yml is the development database only
+docker/nginx/      Nginx image, nginx.conf, conf.d/site.conf, snippets/, the pages Nginx itself answers with
+docker/ops/        backup.sh, restore.sh, daily.sh (a tiny scheduler), logrotate.conf, and their image
+docker/pgbouncer/ pgbouncer.ini (development) and pgbouncer.prod.ini
+.github/workflows/ci.yml       continuous integration
+docs/DEPLOYMENT.md             operating the production stack: keys, TLS, backups, restores, acceptance checks
 ```
 
 Rules that keep it from turning back into a flat pile:

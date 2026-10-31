@@ -197,6 +197,17 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 
 When the app sits behind Nginx, `/static/` can be served directly by Nginx from `app/static/`.
 
+## Production
+
+`docker-compose.prod.yml` runs the whole stack on one Linux host: Nginx (TLS, static files, a per-IP limit, error pages) -> the app (uvicorn with `--proxy-headers`, trusting only Nginx's fixed address)
+-> PgBouncer -> PostgreSQL, plus migrations on every deploy, daily encrypted off-site backups (7 days kept), daily log rotation (Nginx logs, 29 days at most) and a daily clean-up of data copies.
+It needs two secret files made from `.env.production.example` and `.env.backup.example`. **Read `docs/DEPLOYMENT.md` before the first start:** it explains the keys (losing the Fernet key is not recoverable),
+TLS, how to practice a restore, and the acceptance checks to run, because the stack was written without a Docker daemon and has not been started as a whole yet.
+
+```
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
 ## Database migrations
 
 Whenever `app/db/models.py` changes:
@@ -213,6 +224,8 @@ drop + add).
 ```
 poetry run pytest
 ```
+
+Every push also runs the same checks on GitHub (`.github/workflows/ci.yml`: both test runs, pyright, migrations, and a build of the production images); it needs no secrets.
 
 Before committing, run the whole pre-commit check: the tests on SQLite and on PostgreSQL, the type check, migrations that apply to an empty
 PostgreSQL database and match the models, and an import of the app:
