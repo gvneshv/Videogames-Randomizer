@@ -421,6 +421,9 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
     empty `LOG_FILE=` means terminal only), uvicorn's own loggers included, and the redaction filters sit on the loggers so the file is as clean as the terminal.
     Rotation is per process: with several workers on one file, rollovers can collide (and fail on Windows), so give each process its own file or collect the
     container's console output instead. If the file cannot be opened the app still starts and says so on the console.
+    **Database outages:** a connection failure, a dropped connection or a pool timeout answers 503 (a themed page for browsers, JSON with `Retry-After: 30` for scripts) and writes ONE log line
+    (class, the driver's first message line, method and path; never the SQL, its parameters or a query string) instead of a traceback per request; `/healthz` logs the same way.
+    Other database errors (our own bugs) keep the 500 page and uvicorn's traceback (`app/db/errors.py`).
     In production the app's log goes to the container output (`LOG_FILE=` empty, uvicorn's access log off); Docker caps it by size. Still open: structured (JSON) logs, error alerting, and a **load test** of the deployed setup (step 6).
 
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
@@ -461,6 +464,7 @@ app/
   db/              persistence
     session.py       engine, session factory, Base, get_db
     models.py        tables
+    errors.py        which database errors mean "unavailable" (-> themed 503, one log line, no traceback), and the one-line summary for the log
     crud.py          queries and writes
   steam/           everything that talks to Steam
     client.py        owned games, display name, timeouts, the two error types

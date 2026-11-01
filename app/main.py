@@ -1,7 +1,7 @@
 """Application wiring: builds the FastAPI app, installs middleware, mounts static files and includes the routers.
 
 The routes themselves live in `app/routers/` (auth, pages, library, health); only app-wide behaviour stays here:
-logging, the middleware stack, and the themed error pages (404, 405, 403, 429, 500, and the rejected-Steam-key 500).
+logging, the middleware stack, and the themed error pages (404, 405, 403, 429, 500, the database-unavailable 503, and the rejected-Steam-key 500).
 Run from the project root (`uvicorn app.main:app`): /static and the templates use paths relative to the working directory.
 """
 
@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
+from app.db.errors import DATABASE_UNAVAILABLE, describe
 from app.log.filters import RedactQueryString
 from app.log.setup import configure_logging
 from app.ratelimit import limiter
@@ -121,6 +122,33 @@ async def steam_rejected(request: Request, exc: SteamRequestError):
     if "text/html" in request.headers.get("accept", ""):
         return templates.TemplateResponse(request, "steam_misconfigured.html", status_code=500)
     return JSONResponse({"detail": "Steam is not available to this server right now"}, status_code=500)
+
+
+# Seconds a browser or script is told to wait; a recovered database is usually back well within that.
+DATABASE_RETRY_AFTER = "30"
+
+
+async def database_unavailable(request: Request, exc: Exception):
+    """Answer a request that failed because the database did not answer with a 503: a themed page for people, JSON for everything else.
+
+    One ERROR line goes to the log (the class, the driver's first message line, and the request's method and PATH, never its query string);
+    the traceback does not, because it is the same hundreds of lines for every request while the database is down and says nothing the first line does not
+    (app/db/errors.py).
+    The response says nothing about the cause: the driver's message can name hosts.
+
+    Registered for the exact classes in DATABASE_UNAVAILABLE and not for Exception: this runs inside the middleware stack,
+    so unlike `server_error` below the security headers are added by the middleware as usual.
+    Every other database error (our own bugs) still reaches `server_error` with its traceback.
+    """
+    logger.error("Database unavailable on %s %s: %s", request.method, request.url.path, describe(exc))
+    headers = {"Retry-After": DATABASE_RETRY_AFTER, "Cache-Control": "no-store"}
+    if "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "database_unavailable.html", status_code=503, headers=headers)
+    return JSONResponse({"detail": "The service is temporarily unavailable"}, status_code=503, headers=headers)
+
+
+for _database_error in DATABASE_UNAVAILABLE:
+    app.add_exception_handler(_database_error, database_unavailable)
 
 
 @app.exception_handler(Exception)

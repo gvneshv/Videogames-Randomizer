@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+    <p><span class="badge">503</span></p>
+    <h1>The site is catching its breath</h1>
+    {# Shown when the database does not answer (see database_unavailable in main.py). Like 500.html it must not need the session or the database,
+       and nothing here may print the error: it can name hosts. #}
+    <p>We couldn't reach our storage just now. This is usually brief and not caused by anything you did.</p>
+    <p>Your library and your choices are safe. Please try again in a minute.</p>
+    <a class="btn btn-primary" href="/">Try again</a>
+{% endblock %}

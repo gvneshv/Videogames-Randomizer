@@ -253,6 +253,10 @@ def test_healthz_is_a_503_when_the_database_is_down(client, caplog):
     assert response.headers["cache-control"] == "no-store"
     assert "db.internal" not in response.text  # the error text can name hosts; it goes to the log only
     assert "db.internal" in caplog.text
+    # One line per probe, never a traceback: Docker and monitors probe every few seconds, and a traceback each time buried the log during an outage.
+    records = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(records) == 1 and records[0].exc_info is None
+    assert "SELECT 1" not in caplog.text  # the statement is not part of the line either
 
 
 def test_healthz_does_not_accept_post(client):

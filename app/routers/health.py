@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.db.errors import describe
 from app.db.session import get_db
 
 logger = logging.getLogger(__name__)
@@ -30,11 +31,12 @@ async def healthz(db: Session = Depends(get_db)):
     Keep the probe interval in the tens of seconds, not the hundreds of milliseconds.
 
     The response never contains the database error: it can name hosts and users, and this endpoint is meant for machines.
-    The details go to the server log instead.
+    The details go to the server log instead, as ONE line without a traceback (`describe`):
+    Docker and monitors probe every few seconds, and a traceback per probe is what used to bury the log whenever the database was down.
     """
     try:
         await run_in_threadpool(db.execute, text("SELECT 1"))
-    except SQLAlchemyError:
-        logger.exception("Health check: the database did not answer")
+    except SQLAlchemyError as exc:
+        logger.error("Health check: the database did not answer (%s)", describe(exc))
         return JSONResponse({"status": "database_unavailable"}, status_code=503, headers=_NO_STORE)
     return JSONResponse({"status": "ok"}, headers=_NO_STORE)
