@@ -17,7 +17,11 @@ RUN apt-get update \
 COPY docker/ops/daily.sh docker/ops/backup.sh docker/ops/restore.sh /usr/local/bin/
 COPY docker/ops/logrotate.conf /etc/logrotate.conf
 # A Windows checkout has no executable bit, and logrotate refuses a configuration file that anyone but root can write.
-RUN chmod 0755 /usr/local/bin/daily.sh /usr/local/bin/backup.sh /usr/local/bin/restore.sh \
+# It can also turn LF into CRLF, which breaks both kinds of file here:
+# a script's first line becomes `#!/usr/bin/env bash^M`, and logrotate stops with "lines must begin with a keyword or a filename" (seen on the first run on Docker Desktop).
+# Stripping is harmless when there is nothing to strip.
+RUN sed -i 's/\r$//' /usr/local/bin/daily.sh /usr/local/bin/backup.sh /usr/local/bin/restore.sh /etc/logrotate.conf \
+    && chmod 0755 /usr/local/bin/daily.sh /usr/local/bin/backup.sh /usr/local/bin/restore.sh \
     && chmod 0644 /etc/logrotate.conf
 
 # Where the backup service keeps its local copies (a volume, see docker-compose.prod.yml).

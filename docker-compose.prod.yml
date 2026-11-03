@@ -212,6 +212,10 @@ services:
   # No network at all: it only has to see the files.
   exports-cleanup:
     image: videogames-randomizer-app:prod
+    # This image is built by `app` and `migrate` in the same `up --build`; it exists nowhere else.
+    # Without `never`, Compose first tries to PULL it from Docker Hub and prints "pull access denied" (seen on the first start on Docker Desktop).
+    #The same goes for `logrotate` below.
+    pull_policy: never
     restart: unless-stopped
     environment: *app-environment
     command: ["daily.sh", "03:30", "python", "-m", "app.account.cleanup_exports"]
@@ -263,6 +267,7 @@ services:
   # Deletes Nginx's log files that are older than the privacy policy allows (29 days at most), after rotating them daily.
   logrotate:
     image: videogames-randomizer-ops:prod
+    pull_policy: never  # built by `backup`; see `exports-cleanup`
     restart: unless-stopped
     depends_on:
       - nginx

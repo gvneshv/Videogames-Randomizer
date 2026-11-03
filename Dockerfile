@@ -57,7 +57,8 @@ COPY alembic.ini ./
 # The small runner that the `exports-cleanup` service uses to do something every day (see the comment at the top of that script).
 COPY docker/ops/daily.sh /usr/local/bin/daily.sh
 # A Windows checkout has no executable bit, so it is set here instead of trusting the file mode.
-RUN chmod 0755 /usr/local/bin/daily.sh
+# CRLF from a Windows checkout would make the script's first line `#!/usr/bin/env bash^M`; see docker/ops/Dockerfile.
+RUN sed -i 's/\r$//' /usr/local/bin/daily.sh && chmod 0755 /usr/local/bin/daily.sh
 
 USER app
 EXPOSE 8000

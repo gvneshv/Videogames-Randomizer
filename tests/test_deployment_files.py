@@ -345,3 +345,51 @@ def test_the_real_secret_files_and_the_certificates_are_git_ignored():
     ignore = _text(".gitignore")
     for entry in (".env.production", ".env.backup", "certs/"):
         assert re.search(rf"^{re.escape(entry)}$", ignore, re.M), f"{entry} must be in .gitignore"
+
+
+# --- Found on the first real run (Docker Desktop on Windows) ---------------------------------------------------------------------------
+
+
+def test_the_nginx_image_does_not_link_its_logs_to_the_container_output():
+    """The official image links access.log to /dev/stdout.
+    The `nginx-logs` volume copies that link from the image on its first mount, so the "log files" would be pipes:
+    IP addresses would live in Docker's own log (which is capped by size, not by the 30 days the policy promises),
+    `tail` would hang and logrotate would have nothing to rotate.
+    The Dockerfile must delete both links so that Nginx creates real files."""
+    run_lines = [line for line in _code("docker/nginx/Dockerfile").splitlines() if line.startswith("RUN ")]
+    removing = [line for line in run_lines if "rm -f" in line and "/var/log/nginx/access.log" in line and "/var/log/nginx/error.log" in line]
+    assert removing, "docker/nginx/Dockerfile must `rm -f /var/log/nginx/access.log /var/log/nginx/error.log` (the image's links to stdout/stderr)"
+    assert "/var/log/nginx" in _code("docker/nginx/nginx.conf") and _compose()["services"]["nginx"]["volumes"].count("nginx-logs:/var/log/nginx") == 1
+
+
+def test_an_image_that_only_another_service_builds_is_never_pulled():
+    """`up --build` pulls what it cannot find locally BEFORE the build has produced it: the first start printed `pull access denied for videogames-randomizer-app`.
+    A service that names one of our own images without building it must say `pull_policy: never`."""
+    services = _compose()["services"]
+    ours = {name: s for name, s in services.items() if str(s.get("image", "")).startswith("videogames-randomizer-")}
+    assert ours, "no service uses our own images any more: this test has nothing to guard"
+    offenders = [name for name, s in ours.items() if "build" not in s and s.get("pull_policy") != "never"]
+    assert not offenders, f"{offenders} use an image that is built by another service but would be pulled from Docker Hub: add `pull_policy: never`"
+
+
+CONTAINER_FILES = [*sorted(p for p in DOCKER.rglob("*") if p.is_file()), ROOT / "Dockerfile", ROOT / ".dockerignore"]
+
+
+@pytest.mark.parametrize("path", CONTAINER_FILES, ids=lambda p: str(p.relative_to(ROOT)).replace("\\", "/"))
+def test_files_that_run_inside_linux_containers_have_unix_line_endings(path: Path):
+    """A CR at the end of a line breaks a shell script's first line (`bash^M`), logrotate's configuration and PgBouncer's password file.
+    `.gitattributes` forces LF for these paths; a red test here means the working tree was checked out before that rule applied (docs/LOCAL_DOCKER_TEST.md, section 3)."""
+    assert b"\r" not in path.read_bytes(), f"{path.relative_to(ROOT)} has Windows line endings (CRLF); see docs/LOCAL_DOCKER_TEST.md, section 3"
+
+
+@pytest.mark.parametrize(
+    "dockerfile, marker",
+    [
+        ("Dockerfile", "sed -i 's/\\r$//' /usr/local/bin/daily.sh"),
+        ("docker/ops/Dockerfile", "sed -i 's/\\r$//' /usr/local/bin/daily.sh /usr/local/bin/backup.sh /usr/local/bin/restore.sh /etc/logrotate.conf"),
+        ("docker/nginx/Dockerfile", 'tr -d "\\015"'),
+    ],
+)
+def test_every_image_strips_carriage_returns_from_the_files_it_copies_in(dockerfile: str, marker: str):
+    """Defence in depth: even a CRLF checkout must not end up inside an image (the first run on Windows had logrotate refusing its own configuration)."""
+    assert marker in _code(dockerfile), f"{dockerfile} no longer strips CRs from the files it copies in"
