@@ -48,6 +48,17 @@ def _blocks(text: str, opener: re.Pattern[str]) -> list[str]:
     return found
 
 
+def test_the_production_stack_never_shares_a_project_with_the_development_one():
+    """Both compose files live in one folder, and Compose names a project after its folder: without an explicit name they would be ONE project,
+    sharing the `pgdata` volume, so production would start on the development database and `down -v` on either stack would delete the other's data."""
+    prod = _compose()
+    dev = yaml.safe_load(_text("docker-compose.yml"))
+    assert prod.get("name") and prod["name"] != dev.get("name"), "docker-compose.prod.yml needs its own top-level `name:`"
+    # The checkout folder is called differently on different machines (here, on a laptop, in CI), so the repository's own name is checked as well.
+    assert prod["name"] not in {ROOT.name.lower(), "videogames-randomizer"}, "the project name must not be the folder's name (the development stack's default)"
+    assert set(prod["volumes"]) & set(dev["volumes"]) == {"pgdata"}, "this test documents WHY the name matters: both define pgdata"
+
+
 # --- The address uvicorn trusts for X-Forwarded-For -------------------------------------------------------------------------------
 
 

@@ -16,6 +16,14 @@
 # No Docker daemon was available, so images were never built and the services were never started together:
 # the first `up` on a real host is the real test, and docs/DEPLOYMENT.md lists the acceptance checks to run right after it.
 
+# An explicit project name, because Compose otherwise names the project after the FOLDER, and docker-compose.yml (development) lives in the same folder.
+# Two files, one project name, would mean: both define `postgres`, `pgbouncer` and the volume `pgdata`,
+# so starting this stack on a machine that also runs the development one would recreate the development containers and mount the development DATABASE VOLUME
+# (with its throwaway password) into production, and `down -v` on either would delete the other's data.
+# A distinct name gives this stack its own containers, networks and volumes.
+# (The development file is deliberately left alone: giving it a name now would orphan the volume your development data is in.)
+name: videogames-randomizer-prod
+
 x-logging: &default-logging
   # Container output is the only application log in production (LOG_FILE is empty), and Docker keeps it in files on the host.
   # Size-capped, not time-capped: that is fine because it holds no visitor addresses (uvicorn's access log is off; the app's own three messages carry none).
