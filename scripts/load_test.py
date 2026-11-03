@@ -22,7 +22,8 @@ What it does NOT test, on purpose:
   Those are measured by hand (docs/DEPLOYMENT.md).
 
 What it does:
-- `seed` creates fake users (SteamIDs that cannot belong to a real account, see FIRST_STEAMID) with fake games (appids that do not exist on Steam, see FIRST_APPID).
+- `seed` creates fake users (SteamIDs that cannot belong to a real account, see FIRST_STEAMID) with fake games (appids that do not exist on Steam, see FIRST_APPID),
+  then runs ANALYZE on PostgreSQL (see `refresh_statistics`: without it a run started right after the seed is many times slower).
 - `run` forges a session cookie for each fake user with the app's own SESSION_SECRET_KEY (so it must be the same `.env` as the server's), then each virtual person loops:
   open the library page, pick a game, tick/untick a few games and press Apply, with a pause between actions.
   The mix and the pause are assumptions (ACTIONS, `--think`), not measurements of real behaviour: change them if you learn better.
@@ -50,13 +51,13 @@ from urllib.parse import urlsplit
 
 import httpx
 from itsdangerous import TimestampSigner
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import crud
-from app.db.models import Game, User
+from app.db.models import Game, User, UserGame
 from app.security import origin_of
 from app.steam.client import Game as SteamGame
 
@@ -138,6 +139,24 @@ def seed(db: Session, users: int, games: int, pool: int, progress: bool = False)
         crud.upsert_owned_games(db, steamid, library)
         if progress and (index + 1) % 25 == 0:
             print(f"  seeded {index + 1}/{users} users", flush=True)
+
+
+def refresh_statistics(db: Session) -> bool:
+    """Run ANALYZE on the three tables `seed` fills (PostgreSQL only; returns whether it did).
+
+    Why this matters, measured: a table that was just filled with 150,000 rows has no planner statistics until autovacuum analyses it (about a minute later at best),
+    and a run that starts before that measures the planner's guesses, not the application.
+    With the same data and the same server, a run started right after the seed gave ~10 requests/s with a 95th percentile of 14 s;
+    after ANALYZE ~50 requests/s and under 1 s.
+    A production database is analysed by autovacuum long before anyone notices, so this only removes an artefact of the test setup.
+    (ANALYZE, unlike VACUUM, may run inside a transaction.)
+    """
+    if db.get_bind().dialect.name != "postgresql":
+        return False
+    tables = ", ".join(model.__tablename__ for model in (User, Game, UserGame))
+    db.execute(text(f"ANALYZE {tables}"))
+    db.commit()
+    return True
 
 
 def cleanup(db: Session) -> tuple[int, int]:
@@ -332,6 +351,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             pool = args.pool or 3 * args.games
             print(f"Seeding {args.users} users x {args.games} games (pool of {pool}) ...")
             seed(db, args.users, args.games, pool, progress=True)
+            if refresh_statistics(db):
+                print("  analysed the tables (PostgreSQL's planner needs fresh statistics, or the first minutes of a run measure its guesses)")
             print("Done. Remove it all later with: python -m scripts.load_test cleanup")
             return 0
 

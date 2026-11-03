@@ -206,6 +206,62 @@ def test_seeding_twice_changes_nothing(db):
     assert db.scalar(select(func.count()).select_from(UserGame)) == before == 8
 
 
+class _RecordingSession:
+    """Stands in for a Session: remembers what was executed and which database dialect it claims to talk to."""
+
+    def __init__(self, dialect: str):
+        self._dialect = dialect
+        self.statements: list[str] = []
+        self.commits = 0
+
+    def get_bind(self):
+        return type("Bind", (), {"dialect": type("Dialect", (), {"name": self._dialect})()})()
+
+    def execute(self, statement):
+        self.statements.append(str(statement))
+
+    def commit(self):
+        self.commits += 1
+
+
+def test_postgresql_gets_fresh_statistics_for_every_table_the_seed_fills():
+    session = _RecordingSession("postgresql")
+
+    assert lt.refresh_statistics(session) is True  # type: ignore[arg-type]
+
+    assert session.statements == ["ANALYZE users, games, user_games"]
+    assert session.commits == 1
+
+
+def test_other_databases_are_left_alone_by_the_statistics_step():
+    session = _RecordingSession("sqlite")
+
+    assert lt.refresh_statistics(session) is False  # type: ignore[arg-type]
+
+    assert session.statements == [] and session.commits == 0
+
+
+def test_the_seed_command_refreshes_statistics_after_filling_the_tables(monkeypatch, capsys):
+    """The command, not only the helper: `seed` must call the statistics step AFTER the fake users exist, and say so."""
+    calls: list[str] = []
+    monkeypatch.setattr(lt, "seed", lambda *args, **kwargs: calls.append("seed"))
+    monkeypatch.setattr(lt, "refresh_statistics", lambda db: calls.append("analyse") or True)
+    monkeypatch.setattr("app.db.session.SessionLocal", lambda: _NoOpSession())
+
+    assert lt.main(["seed", "--users", "2", "--games", "3"]) == 0
+
+    assert calls == ["seed", "analyse"]
+    assert "analysed the tables" in capsys.readouterr().out
+
+
+class _NoOpSession:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 # --- The report -------------------------------------------------------------------------------------------------------------------------
 
 
