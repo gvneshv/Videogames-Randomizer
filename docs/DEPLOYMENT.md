@@ -5,9 +5,10 @@ The two files sit in one folder, and Compose names a project after its folder, s
 
 **To try the stack on a Windows 11 laptop with Docker Desktop first, follow `docs/LOCAL_DOCKER_TEST.md`.** It covers a self-signed certificate, a local folder instead of off-site storage and the checks of section 8 in PowerShell.
 
-**Status: written and tested piece by piece, never started as a whole.** The author's environment had no Docker daemon, so the images were never built and the services never ran together.
-What *was* run for real, outside Docker: this exact Nginx configuration in front of uvicorn started with the production flags, PgBouncer with the production file, the backup, restore and
-rotation scripts, and the compose file's syntax. Everything else is verified only by reading. **Do the acceptance checks at the end of this page after the first `up`, and treat a failure there as expected, not as a surprise.**
+**Status: started once as a whole, on Docker Desktop (Windows 11), by following `docs/LOCAL_DOCKER_TEST.md`; never yet on a Linux host.** That first run found four faults, all fixed here (see section 9 for what is still unverified):
+Docker Hub being asked for an image that only the build produces (`pull access denied`), Nginx's logs being links to the container output instead of files (so the 30-day log promise was not kept, `tail` hung and logrotate had nothing to rotate),
+CRLF line endings from a Windows checkout reaching the images (logrotate refused its configuration), and acceptance checks 2, 5, 7 and 10 below having been written wrongly. Everything else in the stack worked first time: build, start-up order, migrations, HTTPS and HSTS, the redirect, the hidden `/healthz`,
+backups with an off-site copy, the app-down page, the database-outage page and a real Steam login. **Do the acceptance checks at the end of this page after the first `up` on any new host, and treat a failure there as information.**
 
 ```
 internet ──80/443──> nginx ──(web network)──> app (uvicorn, 2 workers) ──(backend network, no internet)──> pgbouncer ──> postgres
@@ -145,7 +146,7 @@ The commands never touch backups (see the restore steps above).
 | Nginx's own errors | same volume, `error.log` | same |
 | The app's messages and tracebacks (no addresses) | `dc logs app` | Docker's json-file driver, 3 x 10 MB per container |
 
-Read the access log with `dc exec nginx tail -f /var/log/nginx/access.log`.
+Read the access log with `dc exec nginx tail -f /var/log/nginx/access.log`. Because the logs are files in the volume (the image's links to the container output are deleted, see `docker/nginx/Dockerfile`), `dc logs nginx` shows only start-up messages and never an address: that is intended.
 
 The access log has **no query strings** by design (the login callback's carries Steam's signed assertion). **Known residue:** if the app is down at the moment Steam sends someone back to the callback,
 Nginx's *error* log line for the failed connection quotes the callback's query string. The assertion is refused by the app after 10 minutes and the line is deleted within 29 days; see the comment in `docker/nginx/nginx.conf`.
@@ -165,24 +166,30 @@ Nginx's *error* log line for the failed connection quotes the callback's query s
 Replace `your.domain`. "Outside" means from another machine, not from the host.
 
 1. **Everything is up.** `dc ps`: `postgres`, `pgbouncer`, `app`, `nginx` are `healthy`, `migrate` is `Exited (0)`, `backup` becomes `healthy` within the first hour, the rest are `Up`.
-2. **HTTPS and HSTS.** `curl -sI https://your.domain/` -> `200` and a `Strict-Transport-Security` header. `curl -sI http://your.domain/x?y=1` -> `301` to the same path on https.
+2. **HTTPS and HSTS.** `curl -s -o /dev/null -D - https://your.domain/` (a GET that prints only the headers; `curl -I` sends HEAD, which the app's pages refuse with `405`) -> `200` and a `Strict-Transport-Security` header. `curl -sI http://your.domain/x?y=1` -> `301` to the same path on https.
 3. **Only 80 and 443 are open.** From outside, `nc -vz your.domain 8000`, `5432` and `6432` must all fail.
 4. **`/healthz` is hidden.** `curl -s -o /dev/null -w '%{http_code}\n' https://your.domain/healthz` -> `404`. Inside: `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/healthz').status)"` -> `200`.
 5. **The real client address reaches the app.** Open the site from your phone (mobile data), then `dc exec nginx tail -n 3 /var/log/nginx/access.log`: the first column must be your phone's public address, **not** `172.29.250.1` (Docker's gateway).
    If it shows the gateway, Docker is hiding client addresses (typically IPv6 through the userland proxy, or a rootless Docker) and **every visitor shares one rate-limit bucket**: fix this before opening the site.
-   Then `for i in $(seq 1 12); do curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 9.9.9.$i" https://your.domain/auth/steam/login; done` -> ten `307`, then `429`: forged headers do not help.
+   Then `for i in $(seq 1 40); do curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 9.9.9.$i" https://your.domain/auth/steam/login; sleep 0.15; done`: the login route allows 10 a minute per address **per worker**, and there are 2 workers, so expect between 10 and 20 times `307` and then only `429`. Forged headers do not help.
+   If all 40 are `307`, the forged addresses are being believed (or every request reports a different address): do not open the site. (The earlier wording, 12 requests and "ten `307`, then `429`", forgot the second worker.)
 6. **No query strings in the access log.** `curl -s -o /dev/null "https://your.domain/?probe=SHOULD-NOT-APPEAR"`, then `dc exec nginx grep -c SHOULD-NOT-APPEAR /var/log/nginx/access.log` -> `0`.
-7. **Static files come from Nginx.** `curl -sI https://your.domain/static/css/app.css` -> `Cache-Control: no-cache`, an `ETag`, **no** `Set-Cookie`; a repeat request with `If-None-Match` -> `304`.
-8. **Log rotation works.** `dc exec logrotate logrotate --force /etc/logrotate.conf`, then `dc exec nginx ls -l /var/log/nginx`: dated files appear, `access.log` is small again.
+7. **Static files come from Nginx.** `curl -sI https://your.domain/static/css/app.css` -> `Cache-Control: no-cache`, an `ETag`, **no** `Set-Cookie`; a repeat request with the ETag you just received in `If-None-Match: "..."` (the real value, not a placeholder) -> `304`.
+8. **Log rotation works.** First `dc exec nginx ls -l /var/log/nginx`: `access.log` and `error.log` must be **regular files**; a line with `->` means they are links to the container output (then the promise of section 6 is not kept and everything below hangs or does nothing). Then `dc exec logrotate logrotate --force /etc/logrotate.conf` (silent when it works) and `ls` again: a dated copy appears and `access.log` is small again.
 9. **A backup exists, is encrypted, and restores.** `dc logs backup | tail` ends in `backup: done`; the file is at the provider; do the restore practice in section 4 and compare the row count.
-10. **Export clean-up.** `dc exec app python -m app.account.export` (any real account), `dc exec app touch -d '8 days ago' /data/exports/<steamid>.zip`, `dc exec exports-cleanup python -m app.account.cleanup_exports` -> the file is deleted.
+10. **Export clean-up.** `dc exec app python -m app.account.export --account-id <steamid>` (any real account; it must not print an error), `dc exec app touch -d '8 days ago' /data/exports/<steamid>.zip`, `dc exec exports-cleanup python -m app.account.cleanup_exports` -> `1 copy deleted`. If the export printed an error, the `touch` makes an empty file and the clean-up check proves nothing.
 11. **The app-down page.** `dc stop app`, `curl -s -o /dev/null -w '%{http_code}\n' https://your.domain/` -> `502` with the "We'll be right back" page, `/static/...` still `200`; `dc start app` -> the site returns within about 10 seconds without touching Nginx.
 12. **A migration failure stops the deploy.** (Optional, on a copy.) Break a migration on purpose, `up -d`: `migrate` is `Exited (1)` and the old app keeps serving.
 13. **No secrets in the images.** `docker run --rm --entrypoint sh videogames-randomizer-app:prod -c 'ls -a /app; env | grep -c -E "KEY|PASSWORD"'` shows no `.env*` files and `0`.
 14. **Real Steam login** over HTTPS on the real domain (docs/ARCHITECTURE.md, section 10, item 1), then a second login 10+ minutes later still works (cookie `Secure` and `SameSite` behave behind Nginx).
 
-## 9. Not verified when this was written
+## 9. What has and has not been verified
 
-Building any of the images (including whether the `*` + `!path` whitelist in `.dockerignore` lets exactly the intended files into each build context, and whether the tags `nginx:1.30-alpine`, `postgres:17-bookworm` and `edoburu/pgbouncer:v1.26.0-p0` exist and behave as assumed), the compose services starting together,
-Docker's embedded DNS (`127.0.0.11`) as the Nginx resolver (tested with a local DNS stub), `read_only: true` and `cap_drop: ALL` on the app, the `rclone` and `age` versions in the ops image (tested with the Ubuntu 24.04 packages),
-PgBouncer 1.26 (tested with 1.22), HTTP/2 (`http2 on;` needs Nginx 1.25.1 or newer; tested on 1.24 without that line), a real certificate renewal, an S3/SFTP off-site target, and the client-address behaviour of your host's Docker (check 5).
+**Verified by a real start on Docker Desktop (Windows 11), reported by the person who ran it:** all images build and the three tags exist; the services start in the right order; HTTPS, HSTS and the HTTP -> HTTPS redirect;
+`/healthz` hidden from outside and answering inside; only Nginx publishes ports; static files with an ETag; an encrypted backup written and copied to a local "off-site" folder; the app-down page (502) and the database-outage page (503) with one log line;
+no secrets in the images; a real Steam login on `https://localhost`. That also covers, indirectly, Docker's embedded DNS as the Nginx resolver, `read_only: true` and `cap_drop: ALL` on the app, PgBouncer 1.26 and the `.dockerignore` whitelist (the images built and ran).
+
+**Fixed after that run, and not run again by the author (no Docker daemon here): repeat checks 5, 6, 8 and 10 after pulling the fixes.** The removal of Nginx's log links, `pull_policy: never`, and the CR stripping in the three Dockerfiles are covered by tests that read the files, not by a build.
+
+**Never verified:** a Linux host (every result above is from Docker Desktop's virtual machine); the client-address behaviour of a real host's Docker (check 5; Docker Desktop shows its gateway instead); HTTP/2 explicitly (`http2 on;`; the Nginx configuration was run on 1.24 without that line);
+a real certificate and its renewal; an S3/SFTP off-site target; the restore of a backup *on the server* (the scripts were exercised, not the server procedure); a failed migration (check 12); `docker compose` behaviour under a different version than the one used.

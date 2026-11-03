@@ -202,7 +202,7 @@ When the app sits behind Nginx, `/static/` can be served directly by Nginx from 
 `docker-compose.prod.yml` runs the whole stack on one Linux host: Nginx (TLS, static files, a per-IP limit, error pages) -> the app (uvicorn with `--proxy-headers`, trusting only Nginx's fixed address)
 -> PgBouncer -> PostgreSQL, plus migrations on every deploy, daily encrypted off-site backups (7 days kept), daily log rotation (Nginx logs, 29 days at most) and a daily clean-up of data copies.
 It needs two secret files made from `.env.production.example` and `.env.backup.example`. **Read `docs/DEPLOYMENT.md` before the first start:** it explains the keys (losing the Fernet key is not recoverable),
-TLS, how to practice a restore, and the acceptance checks to run, because the stack was written without a Docker daemon and has not been started as a whole yet.
+TLS, how to practice a restore, and the acceptance checks to run, because it has been started as a whole only once, on Docker Desktop (Windows 11), and never on a Linux host.
 To try it on a Windows laptop with Docker Desktop before there is a server, follow `docs/LOCAL_DOCKER_TEST.md` (self-signed certificate, a local folder instead of off-site storage, every check translated to PowerShell).
 
 ```
@@ -222,10 +222,14 @@ poetry run python -m scripts.load_test seed --users 100 --games 1500
 
 # window 2: the server, limits off (one test machine is one IP address, so the per-IP limits would answer 429)
 $env:RATELIMIT_ENABLED = "false"
-poetry run uvicorn app.main:app --workers 2 --no-access-log
+poetry run uvicorn app.main:app --no-access-log            # on Linux add --workers 2; on Windows keep one (a second worker crashed at start-up there)
 
-# window 1 again: 50 virtual people for a minute, then remove everything the seed made
+# window 1 again: climb, do not start at 50 (see docs/LOCAL_DOCKER_TEST.md, section 9): one person, then more, and find where the 95th percentile jumps
+poetry run python -m scripts.load_test run --users 1 --duration 20
+poetry run python -m scripts.load_test run --users 15 --duration 30
 poetry run python -m scripts.load_test run --users 50 --duration 60
+
+# then remove everything the seed made
 poetry run python -m scripts.load_test cleanup
 ```
 

@@ -215,7 +215,19 @@ Sync, Steam login and everything behind Nginx are left out on purpose. Its tests
 
 What these numbers do and do not say:
 
-- The first run's tail (p95 of 2-3 s) was **not reproduced** by a second run with the same settings, and I have **not found the cause** (guesses: a cold sandbox, other processes on the shared cores). Do not quote either number; run it twice on your own machine and trust only what repeats.
+- **The slow first run is explained, and the cause is the test setup, not the app** (measured, second experiment below): a table that was just filled has no planner statistics until autovacuum analyses it, and a run that starts right after the seed measures the planner's guesses. `seed` now runs `ANALYZE` itself. My first run came right after a seed; the later ones did not.
+**Second experiment (same sandbox; 100 users x 1500 games, 40 virtual people, mean pause 0.3 s, 2 workers; autovacuum switched off on the three tables so the effect is isolated):**
+
+| Run | Requests/s | p50 (library page) | p95 (library page) |
+|---|---|---|---|
+| straight after the seed, no statistics | 10 | 0.3 s | **14 s** |
+| after `ANALYZE` | 48 | 0.4 s | 1.6 s |
+| after `VACUUM (ANALYZE)` | 49-52 | 0.4-0.5 s | 0.8 s |
+| one person alone, same data | 2.8 (paced by the pause) | 34 ms | 58 ms |
+
+- The library page is the expensive request: it carries **every game** of the library and is rendered on the server, about 25-35 ms of CPU for 1500 games here (800 games: ~21 ms; measured in-process, one core). One uvicorn worker is one event loop, so it cannot do better than ~30-40 such pages a second, and the render blocks that worker's other requests while it runs.
+  At ~50 requests/s the two workers are the limit on this machine (CPU-bound; the 0.4 s median is queueing, not slowness of one request). That is a property of the page, not of the database: if capacity matters, the lever is a lighter page (paging or loading the list in pieces), not pool sizes. Not changed; rendering in a thread would not help, because it is CPU work.
+- The first real run on the author's Windows machine (50 people, 100 x 1500, straight after the seed, 2 workers, one of which crashed at start-up and was restarted) gave 2.2 requests/s, a median of 11-21 s and 39 timeouts. I could reproduce *that shape* in the sandbox only by skipping the statistics; I cannot say how much of the Windows result was that, how much the machine running Docker, the server and the load generator together, and how much the Windows start-up fault. Hence the ladder in docs/LOCAL_DOCKER_TEST.md, section 9.
 - The exhaustion run is a *behaviour* result and it is solid: with the pool far too small the app answered with the themed 503 page and `Retry-After`, wrote **one log line per failed request** (the exception class and the pool message, no traceback) and kept serving the requests that did get a connection (62% were 200). Recovery after the load stops was not timed in this run.
 - A pool of 2 per worker was *not* enough to cause 503s at ~100 requests/s: each request holds a connection for only a few milliseconds, so ~3 are in use at once. The default of 10 + overflow is therefore generous for this mix; pool sizes matter when requests wait on something slow.
 - These are not capacity numbers. A laptop or a sandbox sharing cores with its own load generator measures itself. The test is for comparing settings and finding breakage; the capacity of the real host is measured on that host.
@@ -404,7 +416,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
 
 1. Test a real Steam login with the new `return_to` verification (see section 2).
 2. PostgreSQL + PgBouncer in production; pool sizes set deliberately; automated backups; run `alembic upgrade head` on deploy.
-   **Built in step 5, never started as a whole** (no Docker daemon was available): `docker-compose.prod.yml` (PostgreSQL 17, PgBouncer with `docker/pgbouncer/pgbouncer.prod.ini`
+   **Built in step 5; started once as a whole, on Docker Desktop (Windows 11), where it worked after four fixes (docs/DEPLOYMENT.md, section 9); never on a Linux host:** `docker-compose.prod.yml` (PostgreSQL 17, PgBouncer with `docker/pgbouncer/pgbouncer.prod.ini`
    and credentials written at start-up from `POSTGRES_PASSWORD`, a `migrate` service that runs `alembic upgrade head` before the app starts, and the `backup` service: daily, 7 days kept, `pg_dump` -> `age`
    encryption to a public key -> `rclone` off-site; the Fernet key and the age private key are in no backup). Migrations go to PostgreSQL directly (`MIGRATION_DATABASE_URL`); migrating through PgBouncer has not been tried.
    The restore was practiced with the scripts outside Docker; the first real host must repeat it (docs/DEPLOYMENT.md, sections 4 and 8). Still open: TLS to PostgreSQL/PgBouncer (the hops stay inside Docker networks), an alert when a backup fails (only the healthcheck shows it).
