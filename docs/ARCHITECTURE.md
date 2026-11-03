@@ -200,6 +200,26 @@ Will it work exactly the same for any user and any number of users? Yes, by desi
 SteamID -> queries filtered by that ID", with no per-user server memory and no admin concept. The caveats are the
 list above, which are about *throughput*, not correctness.
 
+### Load test (step 6)
+
+`scripts/load_test.py` (usage in the README) drives the real app over HTTP with forged signed login cookies: 50% library page, 30% "Pick a random game", 20% Apply, with a random pause. The mix is an assumption, not a measurement of real behaviour.
+Sync, Steam login and everything behind Nginx are left out on purpose. Its tests cover the cookie format, the safety rules (this machine only, only its own fake data) and a full run against the real app, so a change to login or the origin check breaks a test and not the day of the test.
+
+**One run in the development sandbox (measured once; PostgreSQL 16 behind PgBouncer 1.22, 2 uvicorn workers, 2 CPU cores shared with the load generator, 800-game libraries, 40 virtual people, mean pause 0.3 s):**
+
+| Run | Requests/s | p50 | p95 | Errors |
+|---|---|---|---|---|
+| default pool (10 + overflow), first run | ~47 | 32-61 ms | **2.0-3.2 s** | 0 |
+| default pool, later run, same settings | ~100 | 34-55 ms | 0.15-0.24 s | 0 |
+| pool of 1 per worker, no overflow, 1 s wait, 80 people and no pause (forced exhaustion) | ~90 | 0.4-1.0 s | 1.6-1.9 s | 503 on 38%; plus 23 "not signed in" answers because 80 people were run on 60 seeded users (my mistake, which is why the report now explains a 401) |
+
+What these numbers do and do not say:
+
+- The first run's tail (p95 of 2-3 s) was **not reproduced** by a second run with the same settings, and I have **not found the cause** (guesses: a cold sandbox, other processes on the shared cores). Do not quote either number; run it twice on your own machine and trust only what repeats.
+- The exhaustion run is a *behaviour* result and it is solid: with the pool far too small the app answered with the themed 503 page and `Retry-After`, wrote **one log line per failed request** (the exception class and the pool message, no traceback) and kept serving the requests that did get a connection (62% were 200). Recovery after the load stops was not timed in this run.
+- A pool of 2 per worker was *not* enough to cause 503s at ~100 requests/s: each request holds a connection for only a few milliseconds, so ~3 are in use at once. The default of 10 + overflow is therefore generous for this mix; pool sizes matter when requests wait on something slow.
+- These are not capacity numbers. A laptop or a sandbox sharing cores with its own load generator measures itself. The test is for comparing settings and finding breakage; the capacity of the real host is measured on that host.
+
 ## 6. Which database
 
 PostgreSQL, behind PgBouncer, is the database of development and production alike (`docker-compose.yml` runs it locally); concurrent writers,
@@ -401,7 +421,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
    Built in step 5: Nginx `limit_req` per IP (10 requests/s, burst 30, answers 429 with its own small page) as the coarse front line, applied to the app's routes and not to `/static`, and the proxy flags from item 3 in the real run command. Still to do: SlowAPI on the wallpaper endpoint once it exists.
    Not limited today, on purpose: the two logout endpoints (each is one cookie clear or one UPDATE, and a person who is signing out is not an abuse case).
    When Apply is refused, `library.js` shows the "couldn't save" dialog and keeps the ticks pending, so nothing is lost.
-   A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production.
+   A load test must switch the limiter off with `RATELIMIT_ENABLED=false`, because one test machine is one IP; never leave that set in production. `scripts/load_test.py` refuses to run while a limit is active (section 5, "Load test").
 6. Nginx: **built in step 5** (`docker/nginx/`; run against real uvicorn, but not in the Docker image): TLS 1.2/1.3 with certificates provided by the operator, HSTS (one year, no `includeSubDomains`, no preload),
    HTTP -> HTTPS redirect with the ACME path kept open, gzip, `/static` served by Nginx itself (`no-cache` with ETags for CSS/JS/images, which have no hashes in their names; one year `immutable` for `/static/fonts/` only),
    `X-Content-Type-Options: nosniff` on static files, its own 429 and 502/503/504 pages while the app's themed 404, 405, 403, 429, 500 and 503 pages pass through (`proxy_intercept_errors off`),
@@ -424,7 +444,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
     **Database outages:** a connection failure, a dropped connection or a pool timeout answers 503 (a themed page for browsers, JSON with `Retry-After: 30` for scripts) and writes ONE log line
     (class, the driver's first message line, method and path; never the SQL, its parameters or a query string) instead of a traceback per request; `/healthz` logs the same way.
     Other database errors (our own bugs) keep the 500 page and uvicorn's traceback (`app/db/errors.py`).
-    In production the app's log goes to the container output (`LOG_FILE=` empty, uvicorn's access log off); Docker caps it by size. Still open: structured (JSON) logs, error alerting, and a **load test** of the deployed setup (step 6).
+    In production the app's log goes to the container output (`LOG_FILE=` empty, uvicorn's access log off); Docker caps it by size. The load-test tool is built (step 6; `scripts/load_test.py`, README "Load test", results in section 5); a load test of the *deployed* setup is still open. Still open: structured (JSON) logs and error alerting.
 
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
 with status and backoff; HTML sanitizing; hotlink decision implemented.

@@ -1,6 +1,9 @@
 # Deploying and operating the production stack
 
 `docker-compose.prod.yml` runs everything on one Linux host with Docker (Compose v2). The development stack (`docker-compose.yml`, only PostgreSQL and PgBouncer) is separate and is not touched by anything here.
+The two files sit in one folder, and Compose names a project after its folder, so without care they would be one project sharing the `pgdata` volume. `docker-compose.prod.yml` therefore sets its own project name (`name: videogames-randomizer-prod`), and a test fails if that line is removed. A consequence worth knowing: `docker volume ls` shows `videogames-randomizer_pgdata` (development) and `videogames-randomizer-prod_pgdata` (production) as different volumes, and `docker compose down -v` deletes only the one of the file you pass.
+
+**To try the stack on a Windows 11 laptop with Docker Desktop first, follow `docs/LOCAL_DOCKER_TEST.md`.** It covers a self-signed certificate, a local folder instead of off-site storage and the checks of section 8 in PowerShell.
 
 **Status: written and tested piece by piece, never started as a whole.** The author's environment had no Docker daemon, so the images were never built and the services never ran together.
 What *was* run for real, outside Docker: this exact Nginx configuration in front of uvicorn started with the production flags, PgBouncer with the production file, the backup, restore and

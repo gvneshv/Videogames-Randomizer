@@ -203,10 +203,36 @@ When the app sits behind Nginx, `/static/` can be served directly by Nginx from 
 -> PgBouncer -> PostgreSQL, plus migrations on every deploy, daily encrypted off-site backups (7 days kept), daily log rotation (Nginx logs, 29 days at most) and a daily clean-up of data copies.
 It needs two secret files made from `.env.production.example` and `.env.backup.example`. **Read `docs/DEPLOYMENT.md` before the first start:** it explains the keys (losing the Fernet key is not recoverable),
 TLS, how to practice a restore, and the acceptance checks to run, because the stack was written without a Docker daemon and has not been started as a whole yet.
+To try it on a Windows laptop with Docker Desktop before there is a server, follow `docs/LOCAL_DOCKER_TEST.md` (self-signed certificate, a local folder instead of off-site storage, every check translated to PowerShell).
 
 ```
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
+
+## Load test
+
+`scripts/load_test.py` simulates people using the library page, "Pick a random game" and "Apply", and prints one table per action (requests, errors, median and 95th/99th percentile times).
+It does not use Docker for the app: it needs the development database (`docker compose up -d`), the app started by hand with the rate limits **off**, and fake users it makes and removes itself.
+It never calls Steam. Two PowerShell windows, both in the project root:
+
+```
+# window 1: schema and fake users (100 people with 1500 games each; the database is the one in your .env)
+poetry run alembic upgrade head
+poetry run python -m scripts.load_test seed --users 100 --games 1500
+
+# window 2: the server, limits off (one test machine is one IP address, so the per-IP limits would answer 429)
+$env:RATELIMIT_ENABLED = "false"
+poetry run uvicorn app.main:app --workers 2 --no-access-log
+
+# window 1 again: 50 virtual people for a minute, then remove everything the seed made
+poetry run python -m scripts.load_test run --users 50 --duration 60
+poetry run python -m scripts.load_test cleanup
+```
+
+Before it starts, `run` checks that the server answers, that no rate limit is active and that a forged login is accepted, and refuses otherwise (exit code 2), so a forgotten switch cannot give a flattering report.
+`--max-error-rate` and `--max-p95-ms` turn the report into a pass/fail exit code. `--users` must not exceed what you seeded (the report says so when it does). It refuses any target or database that is not on this machine.
+The fake users use SteamIDs that cannot belong to a real account and the marker name `LOADTEST`; `cleanup` deletes only those and the fake games, never anything else, even in a database that also holds real people.
+Read the numbers as a comparison between settings (pool sizes, workers) and as a way to find breakage, not as a promise: the generator and the server share one machine. Details: the docstring of the script and `docs/ARCHITECTURE.md`, section 5.
 
 ## Database migrations
 
