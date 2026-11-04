@@ -236,6 +236,7 @@ poetry run python -m scripts.load_test cleanup
 Before it starts, `run` checks that the server answers, that no rate limit is active and that a forged login is accepted, and refuses otherwise (exit code 2), so a forgotten switch cannot give a flattering report.
 `--max-error-rate` and `--max-p95-ms` turn the report into a pass/fail exit code. `--users` must not exceed what you seeded (the report says so when it does). It refuses any target or database that is not on this machine.
 The fake users use SteamIDs that cannot belong to a real account and the marker name `LOADTEST`; `cleanup` deletes only those and the fake games, never anything else, even in a database that also holds real people.
+If the table shows a fine median but a very slow tail, run `poetry run python -m scripts.db_latency` first: it times opening a database connection apart from running a query, which separates "the path to the database is slow" from "the application is slow".
 Read the numbers as a comparison between settings (pool sizes, workers) and as a way to find breakage, not as a promise: the generator and the server share one machine. Details: the docstring of the script and `docs/ARCHITECTURE.md`, section 5.
 
 ## Database migrations

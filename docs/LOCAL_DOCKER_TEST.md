@@ -233,6 +233,7 @@ Two things learned on Windows 11 (the first real run):
 - **Do not run 50 people first.** The first run (50 people, 100 users x 1500 games, straight after the seed) gave 2 requests/s, a median of 15 s and timeouts. Two likely causes (reproduced in the author's sandbox, not yet confirmed on your machine): the seed did not run `ANALYZE` (changed: `seed` does it now; without it a run right after the seed was 5 times slower there), and the library page does real work for every game (about 25-35 ms of CPU for 1500 games on the author's sandbox, more on a laptop that is also running Docker). Climb instead, and keep every table:
 
 ```
+poetry run python -m scripts.db_latency                                   # first: how slow is opening a connection / one query? (a healthy machine: ~10 ms and ~1 ms)
 poetry run python -m scripts.load_test run --users 1 --duration 20      # one person alone: the cost of a single request on this machine
 poetry run python -m scripts.load_test run --users 5 --duration 30
 poetry run python -m scripts.load_test run --users 15 --duration 30
