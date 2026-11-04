@@ -240,4 +240,8 @@ poetry run python -m scripts.load_test run --users 15 --duration 30
 poetry run python -m scripts.load_test run --users 30 --duration 30
 ```
 
+  Results can vary a lot between runs on a laptop (the first real run: 15 people at 13 s tails, about 15 minutes later 15 people at 142 ms, after a server restart and with asyncio debug mode on; nothing else is known to have changed); repeat a run before believing a bad one, and
+while a run is bad, look at the database instead of the application: `docker compose exec postgres psql -U gamepicker -d gamepicker -c "select state, wait_event_type, now() - query_start as running, left(query, 50) from pg_stat_activity where datname = 'gamepicker' order by running desc nulls last limit 15"` and
+`docker compose exec pgbouncer psql -p 5432 -U gamepicker pgbouncer -c "show pools"` (the user and port may differ with your PgBouncer image; a growing `cl_waiting` means requests are waiting for a database connection).
+
   The row where the 95th percentile jumps is the knee of the curve: that is the number worth knowing, and a knee near 10 people on a laptop is not a verdict on a server.
