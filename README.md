@@ -10,11 +10,18 @@ slices to build next.
 
 ## Setup
 
-Needs Python 3.11+, [Poetry](https://python-poetry.org/) and Docker (for the local PostgreSQL).
+Needs Python 3.11+, [Poetry](https://python-poetry.org/), Git and Docker (for the local PostgreSQL). On a machine that has none of them:
+
+0. **Install the tools once** (skip what you already have; check with `python3 --version`, `poetry --version`, `docker compose version`).
+   - **Python 3.11 or newer.** Windows: from python.org or `winget install Python.Python.3.12`. Ubuntu: `sudo apt install python3 python3-venv pipx git` (Ubuntu 22.04 and newer ship 3.10 or newer; if `python3 --version` says 3.10, install 3.11+ from the deadsnakes PPA or with `uv`/`pyenv`).
+   - **Poetry**, in its own isolated environment so it never touches the project's packages: `pipx install poetry` (Ubuntu: after `sudo apt install pipx`, run `pipx ensurepath` and open a new terminal; Windows: `py -m pip install --user pipx`, then `py -m pipx ensurepath` and a new terminal). The official installer (`curl -sSL https://install.python-poetry.org | python3 -`) works too.
+     Poetry creates the virtual environment itself on `poetry install`; nothing to activate, just prefix commands with `poetry run`. To keep it inside the project folder (`.venv`, easy to delete and found by editors): `poetry config virtualenvs.in-project true` before the first `poetry install`.
+   - **Docker.** Windows: Docker Desktop. Linux: **Docker Engine** with the Compose plugin ([Docker's install guide for your distribution](https://docs.docker.com/engine/install/)), then `sudo usermod -aG docker $USER` and log out and in again, so `docker ps` works without `sudo`. Docker Desktop for Linux also works but is a heavier and, in the author's experience, messier install (advice, not a measurement).
+   - Clone the repository and open a terminal in its folder: every command below runs from there. The application refuses to start without the `.env` of step 2 and says so.
 
 1. Get a free Steam Web API key: https://steamcommunity.com/dev/apikey
    (requires a Steam account with a phone number attached).
-2. Copy `.env.example` to `.env` and fill in:
+2. Copy `.env.example` to `.env` (Linux/macOS: `cp .env.example .env`; Windows PowerShell: `Copy-Item .env.example .env`) and fill in:
    - `STEAM_API_KEY` — from step 1.
    - `SESSION_SECRET_KEY` — generate with:
      `python -c "import secrets; print(secrets.token_hex(32))"`
@@ -202,8 +209,8 @@ When the app sits behind Nginx, `/static/` can be served directly by Nginx from 
 `docker-compose.prod.yml` runs the whole stack on one Linux host: Nginx (TLS, static files, a per-IP limit, error pages) -> the app (uvicorn with `--proxy-headers`, trusting only Nginx's fixed address)
 -> PgBouncer -> PostgreSQL, plus migrations on every deploy, daily encrypted off-site backups (7 days kept), daily log rotation (Nginx logs, 29 days at most) and a daily clean-up of data copies.
 It needs two secret files made from `.env.production.example` and `.env.backup.example`. **Read `docs/DEPLOYMENT.md` before the first start:** it explains the keys (losing the Fernet key is not recoverable),
-TLS, how to practice a restore, and the acceptance checks to run, because it has been started as a whole only once, on Docker Desktop (Windows 11), and never on a Linux host.
-To try it on a Windows laptop with Docker Desktop before there is a server, follow `docs/LOCAL_DOCKER_TEST.md` (self-signed certificate, a local folder instead of off-site storage, every check translated to PowerShell).
+TLS, how to practice a restore, and the acceptance checks to run, because it has been started as a whole only on laptops with Docker Desktop (Windows 11, and Ubuntu with Docker Desktop for Linux), never on a Linux server with Docker Engine.
+To try it on a Windows or Linux laptop before there is a server, follow `docs/LOCAL_DOCKER_TEST.md` (self-signed certificate, a local folder instead of off-site storage, every check in PowerShell and bash).
 
 ```
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
