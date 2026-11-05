@@ -10,10 +10,9 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.db import crud
-from app.db.session import get_db
+from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import RANDOMIZE_LIMIT, limiter
 from app.routers.common import CurrentSteamId, templates
@@ -49,10 +48,10 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     display_name = None
     account_id = None
     if steamid:
-        library = await run_in_threadpool(crud.get_user_library, db, steamid)
-        display_name = await run_in_threadpool(crud.get_persona_name, db, steamid)
+        library = await run_db(crud.get_user_library, db, steamid)
+        display_name = await run_db(crud.get_persona_name, db, steamid)
         try:
-            account_id = await run_in_threadpool(crud.ensure_account_id, db, steamid)
+            account_id = await run_db(crud.ensure_account_id, db, steamid)
         except InvalidToken:
             # A key that cannot read the stored IDs is the operator's problem, and it must not take the whole page down with it:
             # the page simply shows no ID, and this line is the signal.
@@ -94,7 +93,7 @@ async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends
 async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     games = []
     if steamid:
-        games = await run_in_threadpool(crud.get_user_games, db, steamid, included_only=True)
+        games = await run_db(crud.get_user_games, db, steamid, included_only=True)
 
     if not games:
         context = await index_context(db, steamid)

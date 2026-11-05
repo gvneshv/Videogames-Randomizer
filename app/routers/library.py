@@ -12,11 +12,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.db import crud
-from app.db.session import get_db
+from app.db.session import get_db, run_db
 from app.ratelimit import INCLUSION_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, get_owned_games
@@ -56,20 +55,20 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
         return RedirectResponse("/?notice=sync_busy", status_code=303)
 
     async with _sync_slots:
-        claim = await run_in_threadpool(crud.claim_sync, db, steamid, settings.sync_cooldown_seconds)
+        claim = await run_db(crud.claim_sync, db, steamid, settings.sync_cooldown_seconds)
         if not claim.granted:
             wait_minutes = math.ceil(claim.retry_after / 60)
             return RedirectResponse(f"/?notice=sync_cooldown&wait={wait_minutes}", status_code=303)
 
         try:
             owned_games = await get_owned_games(steamid, settings.steam_api_key)
-            await run_in_threadpool(crud.upsert_owned_games, db, steamid, owned_games)
+            await run_db(crud.upsert_owned_games, db, steamid, owned_games)
         except SteamUnavailableError:
-            await run_in_threadpool(crud.release_sync_claim, db, steamid, claim)
+            await run_db(crud.release_sync_claim, db, steamid, claim)
             return RedirectResponse("/?notice=steam_unavailable", status_code=303)
         except Exception:
             # Our bug or a bad API key, not the user's doing: don't make them wait out the cooldown for it either.
-            await run_in_threadpool(crud.release_sync_claim, db, steamid, claim)
+            await run_db(crud.release_sync_claim, db, steamid, claim)
             raise
 
     # Outside the slot: it is one cheap best-effort call and shouldn't hold a sync slot while it waits on Steam.
@@ -87,7 +86,7 @@ async def update_inclusion(request: Request, changes: InclusionChanges, steamid:
     if steamid is None:
         raise HTTPException(status_code=401, detail="Not logged in")
 
-    updated = await run_in_threadpool(crud.set_included, db, steamid, changes.include, True)
-    updated += await run_in_threadpool(crud.set_included, db, steamid, changes.exclude, False)
-    pool_size = await run_in_threadpool(crud.count_included, db, steamid)
+    updated = await run_db(crud.set_included, db, steamid, changes.include, True)
+    updated += await run_db(crud.set_included, db, steamid, changes.exclude, False)
+    pool_size = await run_db(crud.count_included, db, steamid)
     return {"updated": updated, "pool_size": pool_size}

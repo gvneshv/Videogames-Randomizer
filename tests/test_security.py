@@ -225,6 +225,9 @@ class _BrokenSession:
     def execute(self, *args, **kwargs):
         raise OperationalError("SELECT 1", {}, Exception("connection to server at db.internal:5432 failed"))
 
+    def close(self):  # a real Session has one, and `run_db` always calls it
+        pass
+
 
 def test_healthz_is_ok_when_the_database_answers(client):
     response = client.get("/healthz")

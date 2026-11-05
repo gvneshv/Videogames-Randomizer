@@ -4,11 +4,10 @@ The session cookie holds the SteamID and the user's session version (see common.
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.db import crud
-from app.db.session import get_db
+from app.db.session import get_db, run_db
 from app.ratelimit import AUTH_LIMIT, limiter
 from app.routers.common import SESSION_STEAMID_KEY, SESSION_VERSION_KEY, CurrentSteamId, refresh_persona_name, templates
 from app.steam.auth import build_login_redirect_url, verify_login_callback
@@ -38,9 +37,9 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
     if steamid is None:
         return RedirectResponse("/?notice=login_failed", status_code=303)
 
-    await run_in_threadpool(crud.get_or_create_user, db, steamid)
-    await run_in_threadpool(crud.ensure_account_id, db, steamid)  # also how users who signed up before account IDs existed get theirs
-    session_version = await run_in_threadpool(crud.get_session_version, db, steamid)
+    await run_db(crud.get_or_create_user, db, steamid)
+    await run_db(crud.ensure_account_id, db, steamid)  # also how users who signed up before account IDs existed get theirs
+    session_version = await run_db(crud.get_session_version, db, steamid)
     if session_version is None:  # the user vanished between the two statements (deleted at this very moment): no login
         return RedirectResponse("/?notice=login_failed", status_code=303)
     await refresh_persona_name(db, steamid)
@@ -66,6 +65,6 @@ async def logout(request: Request):
 async def logout_everywhere(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     """Sign out on every device and browser: raising the user's session version makes every cookie issued so far invalid."""
     if steamid is not None:
-        await run_in_threadpool(crud.bump_session_version, db, steamid)
+        await run_db(crud.bump_session_version, db, steamid)
     request.session.clear()
     return RedirectResponse("/", status_code=303)

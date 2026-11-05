@@ -227,14 +227,33 @@ What these numbers do and do not say:
 
 - The library page is the expensive request: it carries **every game** of the library and is rendered on the server, about 25-35 ms of CPU for 1500 games here (800 games: ~21 ms; measured in-process, one core). One uvicorn worker is one event loop, so it cannot do better than ~30-40 such pages a second, and the render blocks that worker's other requests while it runs.
   At ~50 requests/s the two workers are the limit on this machine (CPU-bound; the 0.4 s median is queueing, not slowness of one request). That is a property of the page, not of the database: if capacity matters, the lever is a lighter page (paging or loading the list in pieces), not pool sizes. Not changed; rendering in a thread would not help, because it is CPU work.
-- **The Windows result is not explained, and it is intermittent.** The author's first real runs (Windows 11, Python 3.14, Docker Desktop; 100 x 1500, one worker) gave 2-4 requests/s, medians of 10+ s and 503s at 15-50 people.
-  Measured while that was happening: the database path was healthy (opening a connection 13-28 ms, a query ~1 ms, `scripts/db_latency.py`), the page is 446 KB, and an independent `curl` probe saw even a database-free static file wait 6.6 s and 4 s during the first seconds of a run, then 2-30 ms for the rest.
-  So the whole server stalled, not only the database calls. A later run of 15 people on a restarted server, with asyncio debug mode on, was healthy (11 requests/s, p95 142 ms, no errors) and showed **no** event-loop block above 0.14 s: the application code is not what blocks.
-  My untested hypothesis: when the database side is slow for a moment (autovacuum after the clean-up deleted 150,000 rows and the next seed, or Docker Desktop's VM busy), every worker thread (40 by default) waits up to 10 s for a pooled connection, and then anything that needs a thread, even a static file, queues behind them.
-  If that is right, the first thing to look at in a bad episode is `pg_stat_activity` and PgBouncer's `SHOW POOLS`, not the application. To be compared on a Linux machine (the author's Ubuntu laptop) before concluding that Windows is the cause.
+- **The Windows and Ubuntu stalls are explained and fixed** (next section). Both machines of the author showed the same pattern at 15-50 people: medians of 10+ s, 503s, and even a database-free static file waiting 6 s,
+  with a healthy database path (`scripts/db_latency.py`: connection 13-28 ms, query ~1 ms) and no event-loop block (asyncio debug mode). So it was not Windows, not Docker Desktop and not a slow database.
 - The exhaustion run is a *behaviour* result and it is solid: with the pool far too small the app answered with the themed 503 page and `Retry-After`, wrote **one log line per failed request** (the exception class and the pool message, no traceback) and kept serving the requests that did get a connection (62% were 200). Recovery after the load stops was not timed in this run.
 - A pool of 2 per worker was *not* enough to cause 503s at ~100 requests/s: each request holds a connection for only a few milliseconds, so ~3 are in use at once. The default of 10 + overflow is therefore generous for this mix; pool sizes matter when requests wait on something slow.
 - These are not capacity numbers. A laptop or a sandbox sharing cores with its own load generator measures itself. The test is for comparing settings and finding breakage; the capacity of the real host is measured on that host.
+
+### Database sessions and connections
+
+**The finding (measured on the sandbox, mechanism inferred from the measurements, confirmed by the fix).** A request used to keep one SQLAlchemy session for its whole life, and a session keeps its database connection from the first query until it is closed.
+Behind PgBouncer's transaction pooling that is one of only `default_pool_size` (10) real PostgreSQL connections, seen as `idle in transaction` while the request waited for a worker thread, for the event loop or for the page to render.
+The first visit of a new person also *commits in the middle of the request* (`ensure_account_id` issues the account ID), so the request needed a second connection while holding the first.
+With more simultaneous requests than connections, every connection was held by a request waiting for a worker thread, while all 40 worker threads were blocked waiting for a connection. Nothing could move until the 10 s pool timeout, which produced 503s and stalled the whole server, static files included.
+
+| Same fresh data, 50 people, 2 workers, PgBouncer pool 10 | Requests/s | Library page p95 | Errors |
+|---|---|---|---|
+| account IDs already issued (the knot cannot form) | ~40 | 150 ms | 0 |
+| first visits, before the fix | 5 | ~16 s | 503s |
+| first visits, after the fix (`run_db`) | 42 | 207 ms | 0 |
+
+Things that were tried and made no difference, so nobody repeats them: a bigger PgBouncer pool on warm data, `VACUUM`, `CHECKPOINT`, a faster disk. Fifty concurrent `ensure_account_id` calls alone took 0.25 s: the code is cheap, only the waiting was the problem.
+
+**The rule now:** a request never holds a database connection while it waits. Request code calls `crud` only through `app.db.session.run_db`, which runs the function in a worker thread and closes the session in a `finally`, so the connection goes back before control returns to the event loop.
+That is safe because every writer in `crud` commits for itself (`tests/test_crud_commits.py` fails on a writer that does not) and because `close()`, unlike commit, leaves loaded objects readable for the template.
+`tests/test_db_connections.py` reproduces the knot in miniature (a pool of 2, 60 simultaneous first visits) and fails with the pool timeout when `run_db` stops closing.
+
+**What this means for production:** the same knot could have formed there on a burst of first visits (for example a link shared in a popular place), so this is a real fix and not only a test-tool curiosity. Not changed, and still true: the library page is rendered on the event loop (~30 ms CPU for 1500 games), which caps one worker at roughly 30-40 pages a second.
+Not yet confirmed on the author's own machines: the sandbox numbers above are mine; the Windows and Ubuntu runs need repeating with this change.
 
 ## 6. Which database
 

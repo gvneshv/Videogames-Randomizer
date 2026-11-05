@@ -7,10 +7,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.db.errors import describe
-from app.db.session import get_db
+from app.db.session import get_db, run_db
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ async def healthz(db: Session = Depends(get_db)):
     Docker and monitors probe every few seconds, and a traceback per probe is what used to bury the log whenever the database was down.
     """
     try:
-        await run_in_threadpool(db.execute, text("SELECT 1"))
+        await run_db(lambda session: session.execute(text("SELECT 1")), db)
     except SQLAlchemyError as exc:
         logger.error("Health check: the database did not answer (%s)", describe(exc))
         return JSONResponse({"status": "database_unavailable"}, status_code=503, headers=_NO_STORE)

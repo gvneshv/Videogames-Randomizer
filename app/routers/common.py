@@ -8,11 +8,10 @@ from typing import Annotated
 from fastapi import Depends, Request
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.db import crud
-from app.db.session import get_db
+from app.db.session import get_db, run_db
 from app.steam.client import get_persona_name
 
 # Keys of the signed session cookie: who the login is for, and which session_version it was issued under (see current_steamid).
@@ -46,7 +45,7 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
         return None
 
     cookie_version = request.session.get(SESSION_VERSION_KEY)
-    current = await run_in_threadpool(crud.get_session_version, db, steamid) if isinstance(steamid, str) else None
+    current = await run_db(crud.get_session_version, db, steamid) if isinstance(steamid, str) else None
     # `type(...) is int` (not isinstance) so that a JSON `true` can never pass for version 1.
     if current is None or type(cookie_version) is not int or cookie_version != current:
         request.session.clear()
@@ -63,4 +62,4 @@ async def refresh_persona_name(db: Session, steamid: str) -> None:
     Best-effort: if Steam doesn't answer, the old name (or none) stays."""
     name = await get_persona_name(steamid, settings.steam_api_key)
     if name:
-        await run_in_threadpool(crud.set_persona_name, db, steamid, name)
+        await run_db(crud.set_persona_name, db, steamid, name)
