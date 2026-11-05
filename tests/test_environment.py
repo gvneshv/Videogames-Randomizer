@@ -65,3 +65,53 @@ def test_a_malformed_encryption_key_fails_at_start_up_with_the_fix_in_the_messag
     monkeypatch.setenv("USER_ID_ENCRYPTION_KEY", bad)
     with pytest.raises(ValidationError, match="Fernet key"):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+# --- start-up error when the configuration is incomplete -------------------------------------------------------------------------------
+
+
+def test_incomplete_settings_exit_with_a_readable_message(tmp_path, monkeypatch, capsys):
+    """A fresh clone has no .env: the message must name what is missing and what to do, and must not be a traceback."""
+    from app.config import load_settings
+
+    for name in ("STEAM_API_KEY", "SESSION_SECRET_KEY", "USER_ID_ENCRYPTION_KEY", "DATABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as raised:
+        load_settings()
+
+    message = str(raised.value)
+    assert "STEAM_API_KEY" in message and "DATABASE_URL" in message
+    assert "no .env file" in message and "cp .env.example .env" in message and "Copy-Item .env.example .env" in message
+    assert "Traceback" not in message
+
+
+def test_an_existing_env_file_is_not_called_missing(tmp_path, monkeypatch):
+    from app.config import load_settings
+
+    for name in ("STEAM_API_KEY", "SESSION_SECRET_KEY", "USER_ID_ENCRYPTION_KEY", "DATABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text("STEAM_API_KEY=\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as raised:
+        load_settings()
+
+    assert "no .env file" not in str(raised.value)
+    assert "exists but does not define" in str(raised.value)
+
+
+def test_the_message_never_contains_a_secret_value(tmp_path, monkeypatch):
+    """An invalid value (a bad encryption key) is reported by field and reason only: the value itself is a secret."""
+    from app.config import load_settings
+
+    secret = "super-secret-value-do-not-print"
+    monkeypatch.setenv("USER_ID_ENCRYPTION_KEY", secret)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as raised:
+        load_settings()
+
+    assert secret not in str(raised.value)
+    assert "USER_ID_ENCRYPTION_KEY" in str(raised.value)

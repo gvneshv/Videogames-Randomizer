@@ -4,10 +4,11 @@ All values are sourced from environment variables (or a local .env file during d
 See .env.example for the full list and where to obtain each one.
 """
 
+from pathlib import Path
 from typing import Literal
 
 from cryptography.fernet import Fernet
-from pydantic import field_validator, model_validator
+from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -130,7 +131,39 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
+def explain_settings_error(error: ValidationError, env_file: Path) -> str:
+    """Turn pydantic's wall of text into what a person who just cloned the repository needs to read.
+
+    The usual cause is not a typo but a missing `.env` (a fresh clone, or a command run from the wrong folder), and pydantic's own message,
+    a list of "Field required" with internal paths, does not say so.
+    Only field NAMES and validator messages are printed, never the values: they are secrets.
+    """
+    missing = [str(e["loc"][0]).upper() for e in error.errors() if e["type"] == "missing"]
+    invalid = [f"  {str(e['loc'][0]).upper()}: {e['msg']}" for e in error.errors() if e["type"] != "missing"]
+    lines = ["Configuration is incomplete, so the application cannot start."]
+    if missing:
+        lines.append("Not set: " + ", ".join(missing))
+    lines.extend(invalid)
+    if not env_file.is_file():
+        lines.append(
+            f"There is no {env_file.name} file in {env_file.parent}. Create it from the template and fill it in "
+            "(Linux/macOS: cp .env.example .env; Windows PowerShell: Copy-Item .env.example .env), "
+            "and run the command from the project folder. README, section Setup, says where each value comes from."
+        )
+    else:
+        lines.append(f"{env_file} exists but does not define the values above (or they are empty). Compare it with .env.example.")
+    return "\n".join(lines)
+
+
+def load_settings() -> Settings:
+    """Build the settings, exiting with a readable message instead of a traceback when they are incomplete or invalid."""
+    try:
+        return Settings()  # type: ignore[call-arg]
+    except ValidationError as error:
+        raise SystemExit(explain_settings_error(error, Path(".env").resolve())) from None
+
+
 # Required fields (steam_api_key, session_secret_key, user_id_encryption_key, database_url) are filled from the environment / .env at runtime,
-# which static type checkers can't see - hence the ignore.
-# Missing values still fail loudly at startup.
-settings = Settings()  # type: ignore[call-arg]
+# which static type checkers can't see (hence the ignore inside load_settings).
+# Missing values still fail loudly at startup, with a message that says what to do (see explain_settings_error).
+settings = load_settings()
