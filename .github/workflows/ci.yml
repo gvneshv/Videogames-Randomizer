@@ -1,4 +1,4 @@
-# Continuous integration: the same checks as scripts/check.ps1, on every push and pull request, on a clean machine,
+# Continuous integration: the same checks as scripts/check.ps1 / scripts/check.sh, on every push and pull request, on a clean machine,
 # plus a job that builds the three production images and validates the production stack files.
 # Needs no secrets: the test suite pins its own settings (tests/conftest.py), and the other steps use throwaway values.
 #
@@ -36,7 +36,7 @@ jobs:
         # pyproject.toml says ^3.11; the production image runs 3.12 (Dockerfile).
         python: ["3.11", "3.12"]
 
-    # A real PostgreSQL server, reached directly like scripts/check.ps1 does (not through PgBouncer).
+    # A real PostgreSQL server, reached directly like scripts/check.ps1 and check.sh do (not through PgBouncer).
     services:
       postgres:
         image: postgres:17-bookworm
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Shell scripts (shellcheck is preinstalled on the runner)
-        run: shellcheck docker/ops/*.sh
+        run: shellcheck docker/ops/*.sh scripts/check.sh
 
       # Throwaway values, only so that the ${VAR:?...} guards in the compose file are satisfied.
       - name: Compose file is valid

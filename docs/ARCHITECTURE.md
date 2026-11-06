@@ -272,7 +272,7 @@ SQLite still works if you set it yourself, and the default test run uses it in m
 time zones and locking, so the move did turn up two problems that SQLite had hidden, both fixed:
 timestamp defaults were timezone-aware and PostgreSQL shifted them by the server's UTC offset (`created_at` came back 3 hours ahead on a
 server set to Europe/Kyiv), and Alembic crashed on a database URL with a URL-encoded password (`%40`), because Alembic's config reader treats `%` specially.
-`scripts/check.ps1` therefore also runs the whole suite on PostgreSQL (`pytest -p tests.pg_shim`, in its own `<name>_test` database) and applies the
+`scripts/check.ps1` (and `scripts/check.sh` on Linux) therefore also runs the whole suite on PostgreSQL (`pytest -p tests.pg_shim`, in its own `<name>_test` database) and applies the
 migrations to a scratch `<name>_check` database.
 
 What was run, on **PostgreSQL 16** (the server available where this was written; the dev compose file pins 17, which the owner runs):
