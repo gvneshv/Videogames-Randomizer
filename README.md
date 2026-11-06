@@ -10,47 +10,91 @@ slices to build next.
 
 ## Setup
 
-Needs Python 3.11+, [Poetry](https://python-poetry.org/), Git and Docker (for the local PostgreSQL). On a machine that has none of them:
+About 15 minutes on a clean machine. Commands come in two forms: **PowerShell** (Windows 11) and **bash** (Linux, tried on Ubuntu). Run everything from the project folder unless it says otherwise.
 
-0. **Install the tools once** (skip what you already have; check with `python3 --version`, `poetry --version`, `docker compose version`).
-   - **Python 3.11 or newer.** Windows: from python.org or `winget install Python.Python.3.12`. Ubuntu: `sudo apt install python3 python3-venv pipx git` (Ubuntu 22.04 and newer ship 3.10 or newer; if `python3 --version` says 3.10, install 3.11+ from the deadsnakes PPA or with `uv`/`pyenv`).
-   - **Poetry**, in its own isolated environment so it never touches the project's packages: `pipx install poetry` (Ubuntu: after `sudo apt install pipx`, run `pipx ensurepath` and open a new terminal; Windows: `py -m pip install --user pipx`, then `py -m pipx ensurepath` and a new terminal). The official installer (`curl -sSL https://install.python-poetry.org | python3 -`) works too.
-     Poetry creates the virtual environment itself on `poetry install`; nothing to activate, just prefix commands with `poetry run`. To keep it inside the project folder (`.venv`, easy to delete and found by editors): `poetry config virtualenvs.in-project true` before the first `poetry install`.
-   - **Docker.** Windows: Docker Desktop. Linux: **Docker Engine** with the Compose plugin ([Docker's install guide for your distribution](https://docs.docker.com/engine/install/)), then `sudo usermod -aG docker $USER` and log out and in again, so `docker ps` works without `sudo`. Docker Desktop for Linux also works but is a heavier and, in the author's experience, messier install (advice, not a measurement).
-   - Clone the repository and open a terminal in its folder: every command below runs from there. The application refuses to start without the `.env` of step 2 and says so.
+### 1. Install the tools (once)
 
-1. Get a free Steam Web API key: https://steamcommunity.com/dev/apikey
-   (requires a Steam account with a phone number attached).
-2. Copy `.env.example` to `.env` (Linux/macOS: `cp .env.example .env`; Windows PowerShell: `Copy-Item .env.example .env`) and fill in:
-   - `STEAM_API_KEY` — from step 1.
-   - `SESSION_SECRET_KEY` — generate with:
-     `python -c "import secrets; print(secrets.token_hex(32))"`
-   - `USER_ID_ENCRYPTION_KEY` — encrypts the account IDs in the database; generate with:
-     `poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
-     (the app will not start without a valid one; keep a backup of it, because losing it makes every stored ID unreadable).
-   - `APP_BASE_URL` — leave as `http://localhost:8000` for local dev.
-   - `CONTACT_EMAIL` — optional while developing, but set it before launch: it is the address the privacy policy and the terms give for questions and deletion requests.
-   - `DATABASE_URL` / `MIGRATION_DATABASE_URL` — the example values already match `docker-compose.yml`; see "The local database" below.
-     Keep `127.0.0.1` as the database host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s (alembic and the tests became minutes slower).
-3. Install dependencies:
-   ```
-   poetry install
-   ```
-4. Start PostgreSQL and PgBouncer (first start downloads the images):
-   ```
-   docker compose up -d --wait
-   ```
-5. Create the database tables (alembic uses `MIGRATION_DATABASE_URL`, the direct PostgreSQL port, if it is set):
-   ```
-   poetry run alembic upgrade head
-   ```
-6. Run it:
-   ```
-   poetry run uvicorn app.main:app --reload
-   ```
-7. Open http://localhost:8000, click "Log in through Steam".
-   Open the site at exactly the address in `APP_BASE_URL`: POST requests (Fetch, Randomize, Apply, log out) are refused with a 403 when the browser's
-   origin differs, so `http://127.0.0.1:8000` does not work while `APP_BASE_URL` says `localhost`.
+You need Python 3.11+, Git, Poetry and Docker. Check what you already have:
+
+```
+python3 --version        # Windows: py --version     (3.11 or newer)
+git --version
+poetry --version         # 2.x
+docker compose version   # v2 or newer
+```
+
+Install what is missing:
+
+| Tool | Windows (PowerShell) | Ubuntu (bash) |
+|---|---|---|
+| Python 3.11+ and Git | `winget install Python.Python.3.12 Git.Git` | `sudo apt install python3 python3-venv git` |
+| Poetry (through pipx) | `py -m pip install --user pipx` then `py -m pipx ensurepath`, **open a new terminal**, then `pipx install poetry` | `sudo apt install pipx` then `pipx ensurepath`, **open a new terminal**, then `pipx install poetry` |
+| Docker | Docker Desktop | Docker Engine with the Compose plugin ([install guide](https://docs.docker.com/engine/install/ubuntu/)), then `sudo usermod -aG docker $USER` and **log out and in again** |
+
+- Ubuntu older than 22.04 ships Python older than 3.11: install a newer one (deadsnakes PPA, `pyenv` or `uv`) before Poetry.
+- Poetry's official installer (`curl -sSL https://install.python-poetry.org | python3 -`) works instead of pipx.
+- Docker Desktop for Linux also works but is a heavier install (my advice, not a measurement). With Docker Engine, `docker ps` must work without `sudo`; that is what the `usermod` line is for.
+- The project's lock file was written by Poetry 2.4.3; any 2.x works.
+
+### 2. Get the code and install the dependencies
+
+```
+git clone https://github.com/gvneshv/videogames-randomizer.git
+cd videogames-randomizer
+poetry config virtualenvs.in-project true     # optional: keep the virtual environment in ./.venv (easy to find and delete)
+poetry install
+```
+
+`poetry install` creates the virtual environment and installs everything into it.
+
+### 3. Use the virtual environment
+
+Two ways, pick one. Both end with the same Python.
+
+- **Prefix every command with `poetry run`** (nothing to activate; this is what the rest of this README does): `poetry run pytest`.
+- **Activate it once per terminal** and drop the prefix (`pytest`, `alembic upgrade head`, `uvicorn app.main:app --reload`):
+
+  ```
+  # bash
+  eval "$(poetry env activate)"          # or, with the in-project setting above:  source .venv/bin/activate
+  # PowerShell
+  Invoke-Expression (poetry env activate)    # or:  .venv\Scripts\Activate.ps1
+  # both
+  deactivate                              # leave it again
+  ```
+
+  (`poetry env activate` only prints the activation command; `eval` / `Invoke-Expression` runs it. Poetry 1.x had `poetry shell` instead; Poetry 2 does not by default.)
+
+### 4. Configure
+
+Get a free Steam Web API key (needs a Steam account with a phone number attached): https://steamcommunity.com/dev/apikey
+
+```
+cp .env.example .env              # PowerShell: Copy-Item .env.example .env
+```
+
+Open `.env` in an editor and fill in:
+
+| Key | What to put there |
+|---|---|
+| `STEAM_API_KEY` | the key from above |
+| `SESSION_SECRET_KEY` | `python3 -c "import secrets; print(secrets.token_hex(32))"` (Windows: `py -c ...`) |
+| `USER_ID_ENCRYPTION_KEY` | `poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. The app will not start without a valid one; keep a backup, because losing it makes every stored account ID unreadable |
+| `APP_BASE_URL` | leave `http://localhost:8000` for local development |
+| `CONTACT_EMAIL` | optional while developing; set it before launch: the privacy policy and the terms give it for questions and deletion requests |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL` | the example values already match `docker-compose.yml` (see "The local database" below). Keep `127.0.0.1` as the host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s |
+
+If a value is missing, the application stops at start-up and names it; it also says when the `.env` file itself is missing (usually: the command was run from another folder).
+
+### 5. Start the database, create the tables, run
+
+```
+docker compose up -d --wait                # PostgreSQL + PgBouncer; the first start downloads the images
+poetry run alembic upgrade head            # create the tables (uses MIGRATION_DATABASE_URL, the direct PostgreSQL port)
+poetry run uvicorn app.main:app --reload   # run the app
+```
+
+Open http://localhost:8000 and click "Log in through Steam". Use exactly the address in `APP_BASE_URL`: POST requests (Fetch, Randomize, Apply, log out) are refused with a 403 when the browser's origin differs, so `http://127.0.0.1:8000` does not work while `APP_BASE_URL` says `localhost`.
 
 ## Logs
 
@@ -99,7 +143,7 @@ Then point `DATABASE_URL` in `.env` at PostgreSQL (the example values above) and
 SQLite still works: set `DATABASE_URL=sqlite:///./gamepicker.db` and run `alembic upgrade head`; no Docker is needed.
 Do not develop on it: it accepts things PostgreSQL rejects (timestamps with time zones were stored wrongly on PostgreSQL for exactly this reason,
 see `docs/ARCHITECTURE.md`, section 6).
-The test suite itself uses in-memory SQLite by default because that is fast; `scripts/check.ps1` runs it on PostgreSQL as well.
+The test suite itself uses in-memory SQLite by default because that is fast; `scripts/check.ps1` (Windows) or `scripts/check.sh` (Linux) runs it on PostgreSQL as well.
 
 ## Known limitations (by design, for this slice)
 
@@ -220,16 +264,19 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 
 `scripts/load_test.py` simulates people using the library page, "Pick a random game" and "Apply", and prints one table per action (requests, errors, median and 95th/99th percentile times).
 It does not use Docker for the app: it needs the development database (`docker compose up -d`), the app started by hand with the rate limits **off**, and fake users it makes and removes itself.
-It never calls Steam. Two PowerShell windows, both in the project root:
+It never calls Steam. Two terminal windows, both in the project root:
 
 ```
 # window 1: schema and fake users (100 people with 1500 games each; the database is the one in your .env)
 poetry run alembic upgrade head
 poetry run python -m scripts.load_test seed --users 100 --games 1500
 
-# window 2: the server, limits off (one test machine is one IP address, so the per-IP limits would answer 429)
+# window 2: the server, rate limits off (one test machine is one IP address, so the per-IP limits would answer 429)
+# bash (Linux; two workers are fine):
+RATELIMIT_ENABLED=false poetry run uvicorn app.main:app --no-access-log --workers 2
+# PowerShell (Windows; keep ONE worker, a second one crashed at start-up there):
 $env:RATELIMIT_ENABLED = "false"
-poetry run uvicorn app.main:app --no-access-log            # on Linux add --workers 2; on Windows keep one (a second worker crashed at start-up there)
+poetry run uvicorn app.main:app --no-access-log
 
 # window 1 again: climb, do not start at 50 (see docs/LOCAL_DOCKER_TEST.md, section 9): one person, then more, and find where the 95th percentile jumps
 poetry run python -m scripts.load_test run --users 1 --duration 20
@@ -269,15 +316,19 @@ Before committing, run the whole pre-commit check: the tests on SQLite and on Po
 PostgreSQL database and match the models, and an import of the app:
 
 ```
-pwsh scripts/check.ps1
+pwsh scripts/check.ps1        # Windows (PowerShell 7)
+bash scripts/check.sh         # Linux / macOS
 ```
 
-It starts the PostgreSQL container if needed (Docker must be running); `-SkipPostgres` skips everything that needs a server and `-SkipTypes` skips pyright.
+It starts the PostgreSQL container if needed (Docker must be running); `-SkipPostgres` (`--skip-postgres` in the bash version) skips everything that needs a server, `-SkipTypes` (`--skip-types`) skips pyright, and `-SkipSqlite` (`--skip-sqlite`) skips the SQLite run.
 The type-check step needs pyright in the project environment (`poetry add --group dev pyright`); without it that step is skipped with a warning.
 
 To run only the test suite on PostgreSQL (use port 5432, not PgBouncer's; it works in a separate `gamepicker_test` database, never in `gamepicker`):
 
 ```
+# bash
+PG_TEST_URL="postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker" poetry run pytest -p tests.pg_shim
+# PowerShell
 $env:PG_TEST_URL = "postgresql+psycopg://gamepicker:gamepicker@127.0.0.1:5432/gamepicker"
 poetry run pytest -p tests.pg_shim
 Remove-Item Env:PG_TEST_URL
