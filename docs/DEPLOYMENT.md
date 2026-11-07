@@ -133,6 +133,7 @@ dc exec app python -m app.account.delete        # asks for the account ID
 dc exec app python -m app.account.export        # writes /data/exports/<steamid>.zip (volume `appdata`), or add --email person@example.com
 dc exec app python -m app.account.show
 dc exec app python -m app.wallpaper.delete
+dc exec app python -m app.account.purge_inactive    # inactive accounts: a DRY RUN; not in effect yet, see "Inactive accounts" in ARCHITECTURE.md before using --execute
 ```
 
 Copies written by `export` are deleted after `EXPORT_RETENTION_DAYS` (7) by the `exports-cleanup` service at 03:30 UTC. To fetch one: `dc cp app:/data/exports/<steamid>.zip .` (and delete it afterwards: `dc exec app rm /data/exports/<steamid>.zip`).

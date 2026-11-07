@@ -154,7 +154,7 @@ def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_cli
 
 # What the app stores per user today, and the privacy policy's table (section 3) that accounts for it.
 # Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
-EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "session_version", "account_id_encrypted"}
+EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "session_version", "account_id_encrypted", "last_seen"}
 EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "added_at"}
 EXPECTED_GAME_COLUMNS = {"appid", "name"}  # shared by everyone, holds nothing personal
 
@@ -178,6 +178,18 @@ def test_the_policy_names_what_each_stored_thing_is(client):
         "IP address",
     ):
         assert phrase in html, f"templates/privacy.html no longer mentions: {phrase}"
+
+
+def test_the_policy_states_the_inactivity_period_and_notice_the_purge_command_uses(client):
+    """The figures in section 7 are the ones app/account/purge_inactive.py enforces; changing one without the other fails here."""
+    from app.account import purge_inactive
+
+    assert purge_inactive.INACTIVE_AFTER_DAYS == 365 and purge_inactive.NOTICE_DAYS == 30
+    html = _text(client, "/privacy")
+    assert "has not been used for 12 months" in html
+    assert "at least 30 days in advance" in html
+    assert "This is not in effect yet" in html  # remove this phrase, and this test line, in the same change that switches the purge on
+    assert "the day you last used the service" in html
 
 
 def test_the_policy_does_not_publish_the_rate_limit_window(client):

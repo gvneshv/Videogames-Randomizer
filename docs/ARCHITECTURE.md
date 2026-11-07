@@ -394,11 +394,22 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
+- *Inactive accounts* (decided: the 30-day notice lives in the privacy policy only, no banner; reconsider if that changes).
+  `users.last_seen` (nullable, naive UTC) is refreshed in `routers/common.py: current_steamid` after the cookie is accepted, **at most once a day**: the same query that checks the cookie's `session_version` also returns `last_seen`
+  (`crud.get_session_state`), and only a missing or day-old value costs one conditional UPDATE (`crud.touch_last_seen`, `WHERE last_seen IS NULL OR last_seen <= now - 1 day`, so simultaneous requests cannot both write).
+  A cookie that is rejected (logged out everywhere) or no cookie at all is not a visit. It is a date, not a visit log; the policy says so, and the export and `app.account.show` include it.
+  The migration `b6e3a9d14c58` gave every existing account the date of the migration (not `created_at`: nobody is judged over a period they were never measured in), and a new account starts with its creation time.
+  An account with a NULL date (a database moved by an old copy script) is never purged, only counted: unknown is not inactive.
+  `python -m app.account.purge_inactive` is a **dry run unless `--execute`**; `--execute` also needs `--notice-published YYYY-MM-DD` at least 30 days in the past and a period of at least 365 days (`--days` below that only previews),
+  deletes at most `--limit` (500) accounts per run, longest-inactive first, re-checks each account just before deleting it (the owner may have returned), and removes the same things as `app.account.delete` (wallpaper first, then rows; backups untouched).
+  Exit codes: 0 done or dry run, 1 refused by a guard, 2 failed part-way (run again). The command is run by hand on purpose and is not scheduled.
+  *Switching it on:* (1) deploy this version (the policy already says "not in effect yet" and the column starts filling); (2) after the first full period has passed, edit the date sentence in `templates/privacy.html` section 7, remove "This is not in effect yet" and its line in
+  `tests/test_legal.py`, bump `LEGAL_UPDATED`, deploy; (3) wait 30 days; (4) dry run, read the list, then `--execute --notice-published <date of step 2>`. **Not run against a real host;** run for real on PostgreSQL in the sandbox (migration with existing users, dry run, refusal, execution, NULL left alone).
 - *Shown to its owner* on the main page (`templates/index.html`, `static/js/account-id.js`): small pixel-font text in the accent color with a theme-dependent glow (`--glow`, see DESIGN.md); a click copies it and "COPIED!" is spelled over it for two seconds
   (the clipboard API where the page is on HTTPS, a text-selection fallback otherwise). Checked in a real browser in all three themes and at 320-1280 px. The page that carries it is sent with
   `Cache-Control: no-store` (`routers/pages.py: render_index`) so the browser and any cache keep it out of the back/forward cache and shared caches. The index page also issues the ID
   when it is missing (sessions that predate the column), and if the key cannot read the stored token the page still renders, without the ID, and logs an error (never the ID or the SteamID).
-- *Not done yet:* the account settings page (the ID is on the main page until then), deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), a retention rule for inactive users, and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
+- *Not done yet:* the account settings page (the ID is on the main page until then), deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
   user until they expire; the policy must state that period.
 - The ID is never logged, and the command does not echo it back.
 
@@ -414,8 +425,8 @@ the laws of your country and of your users read both pages before a public launc
 1. Web-server and application logs are kept at most **30 days**. Built (step 5, not yet run on a real host): Nginx's logs rotate daily and keep 29 days at most (`docker/ops/logrotate.conf`), the access log format has no query strings, uvicorn's own access log is off. One residue: Nginx's *error* log quotes the callback's query string when the app is down at that moment (docs/DEPLOYMENT.md, section 6).
 2. Backups keep deleted data for at most **30 days**. Built (step 5, not yet run on a real host): 7 days kept, with a hard limit of 29 in `docker/ops/backup.sh`; a restore must be followed by re-running the deletions that happened since (docs/DEPLOYMENT.md, section 4).
 3. Deletion requests are answered within **30 days**.
-4. Inactive accounts are **not** deleted today and the policy says so; it promises 30 days' notice, here, before that ever starts. The app records no last-visit time (only `last_synced_at`),
-   so the retention rule needs a new column first.
+4. Inactive accounts: the policy (section 7) says an account unused for **12 months** will be deleted, that this is **not in effect yet**, and that it starts only on a date announced there at least **30 days** ahead.
+   Built: `users.last_seen` and `python -m app.account.purge_inactive` (see "Inactive accounts" below). Switching it on is a decision, not a deployment: see the checklist there.
 5. `CONTACT_EMAIL` is set before launch (without it the pages point to the author's GitHub profile, which is a poor channel for private requests).
 6. The hosting provider is described only generically ("a hosting provider ... may be outside your country"); name it and its region if that matters to the people the service is for.
 
@@ -487,7 +498,6 @@ with status and backoff; HTML sanitizing; hotlink decision implemented.
 **Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
 status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
 
-**Later, operator commands** - the same pattern (`python -m app.<name>`, by account ID only) for purging inactive accounts (needs a `last_seen` column; dry run first; period announced 30 days ahead).
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 

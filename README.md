@@ -200,7 +200,7 @@ It contains only that person's own data, never anyone else's. Send the file by a
 
 ## Other operator commands
 
-All of them identify the person by account ID only, ask for it when `--account-id` is left out, and print the SteamID of the account they acted on.
+All of them except `purge_inactive` (which acts on many accounts at once) identify the person by account ID only, ask for it when `--account-id` is left out, and print the SteamID of the account they acted on.
 
 | Command | What it does |
 | --- | --- |
@@ -209,6 +209,7 @@ All of them identify the person by account ID only, ask for it when `--account-i
 | `python -m app.account.show` | read-only: SteamID, display name, dates and the whole library (no choices, no ID), to compare with what the requester says; `--no-games` hides the list |
 | `python -m app.account.export` | a copy of the data as a ZIP, saved or e-mailed (above) |
 | `python -m app.account.cleanup_exports` | deletes old saved copies (above) |
+| `python -m app.account.purge_inactive` | dry run by default: lists accounts unused for 12 months; `--execute --notice-published YYYY-MM-DD` deletes them (needs a 30-day-old notice); not in effect yet |
 
 Their output is personal data: do not paste it into tickets or chats.
 

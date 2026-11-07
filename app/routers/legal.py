@@ -16,7 +16,7 @@ router = APIRouter()
 
 # Shown at the top of both pages.
 # Change it whenever the text changes in a way a reader would care about (not for a typo), and say what changed in the commit that does it.
-LEGAL_UPDATED = "28 October 2026"
+LEGAL_UPDATED = "7 November 2026"
 
 
 @router.get("/tos", response_class=HTMLResponse)
