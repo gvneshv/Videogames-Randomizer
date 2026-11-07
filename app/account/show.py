@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Steam display name:    {account['steam_display_name'] or '(not recorded)'}")
     print(f"Account created:       {account['account_created_at'] or '(unknown)'}")
     print(f"Library last fetched:  {account['library_last_fetched_at'] or '(never)'}")
+    print(f"Last seen:             {account['last_seen_at'] or '(not recorded)'}")
     print(f"Games in the library:  {len(games)}")
     if not args.no_games:
         for game in games:  # already sorted by name, ignoring case

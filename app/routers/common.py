@@ -45,11 +45,14 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
         return None
 
     cookie_version = request.session.get(SESSION_VERSION_KEY)
-    current = await run_db(crud.get_session_version, db, steamid) if isinstance(steamid, str) else None
+    state = await run_db(crud.get_session_state, db, steamid) if isinstance(steamid, str) else None
     # `type(...) is int` (not isinstance) so that a JSON `true` can never pass for version 1.
-    if current is None or type(cookie_version) is not int or cookie_version != current:
+    if state is None or type(cookie_version) is not int or cookie_version != state.version:
         request.session.clear()
         return None
+    # Used while signed in: remember the day (see User.last_seen). Only a stale or missing value costs a write, so most requests add nothing.
+    if state.last_seen is None or crud.utcnow() - state.last_seen >= crud.LAST_SEEN_INTERVAL:
+        await run_db(crud.touch_last_seen, db, steamid)
     return steamid
 
 

@@ -7,7 +7,7 @@ import datetime
 import math
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from typing import TypeVar, cast
+from typing import NamedTuple, TypeVar, cast
 
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
@@ -35,6 +35,78 @@ def get_session_version(db: Session, steamid: str) -> int | None:
     a revoked session must be noticed on the very next request.
     """
     return db.scalar(select(User.session_version).where(User.steamid == steamid))
+
+
+class SessionState(NamedTuple):
+    """What a request needs to know about its user, read in ONE query: the cookie's version is checked against `version`, `last_seen` decides on the daily refresh."""
+
+    version: int
+    last_seen: datetime.datetime | None
+
+
+#: `last_seen` is written at most this often per user, so it costs one small UPDATE a day instead of one per request.
+LAST_SEEN_INTERVAL = datetime.timedelta(days=1)
+
+
+def get_session_state(db: Session, steamid: str) -> SessionState | None:
+    """Like `get_session_version`, plus `last_seen`; None if there is no such user.
+    Selects columns (not the User), for the same reason: always a fresh read."""
+    row = db.execute(select(User.session_version, User.last_seen).where(User.steamid == steamid)).first()
+    return None if row is None else SessionState(row.session_version, row.last_seen)
+
+
+def touch_last_seen(db: Session, steamid: str, now: datetime.datetime | None = None) -> bool:
+    """Record that this user is active now, unless that was already recorded within `LAST_SEEN_INTERVAL`.
+    True if the row was written.
+
+    One conditional UPDATE ("where it is NULL or old enough"), so two simultaneous requests cannot both write and nothing is read first.
+    Does nothing for an unknown SteamID: this must never create a user.
+    `now` is injectable for tests.
+    """
+    now = now or utcnow()
+    stale = or_(User.last_seen.is_(None), User.last_seen <= now - LAST_SEEN_INTERVAL)
+    result = cast(CursorResult, db.execute(update(User).where(User.steamid == steamid, stale).values(last_seen=now)))
+    db.commit()
+    return result.rowcount == 1
+
+
+def find_inactive_users(db: Session, cutoff: datetime.datetime, limit: int) -> list[tuple[str, datetime.datetime]]:
+    """(steamid, last_seen) of up to `limit` accounts last seen before `cutoff`, longest-inactive first.
+
+    Rows without a `last_seen` are not included, see `count_unmeasured_users`.
+    """
+    rows = db.execute(select(User.steamid, User.last_seen).where(User.last_seen < cutoff).order_by(User.last_seen, User.steamid).limit(limit))
+    return [(steamid, seen) for steamid, seen in rows if seen is not None]  # the WHERE already excludes NULL; this tells the type checker so
+
+
+def get_last_seen(db: Session, steamid: str) -> datetime.datetime | None:
+    """When this account was last seen; None if it has no such date or does not exist."""
+    return db.scalar(select(User.last_seen).where(User.steamid == steamid))
+
+
+def count_inactive_users(db: Session, cutoff: datetime.datetime) -> int:
+    return db.scalar(select(func.count()).select_from(User).where(User.last_seen < cutoff)) or 0
+
+
+def count_unmeasured_users(db: Session) -> int:
+    """Accounts with no `last_seen` at all.
+    The purge never touches them (unknown is not inactive); they get a date at their next visit."""
+    return db.scalar(select(func.count()).select_from(User).where(User.last_seen.is_(None))) or 0
+
+
+def delete_user_if_inactive(db: Session, steamid: str, cutoff: datetime.datetime) -> int | None:
+    """`delete_user`, but only if the account is STILL inactive: its owner may have come back since the list was made.
+    None if it was not deleted for that or any other reason.
+
+    The check and the delete are two statements, so a visit in the few milliseconds between them could still lose the account;
+    the window is that small and the previous check (the list itself) is what makes it matter at all.
+    Everything else about deleting is in `delete_user`.
+    """
+    last_seen = get_last_seen(db, steamid)
+    if last_seen is None or last_seen >= cutoff:
+        db.rollback()  # end the read transaction; nothing was changed
+        return None
+    return delete_user(db, steamid)
 
 
 def bump_session_version(db: Session, steamid: str) -> None:

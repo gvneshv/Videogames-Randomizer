@@ -45,6 +45,12 @@ class User(Base):
     # Only ever increases.
     # `server_default` fills existing rows when the column is added to a live table.
     session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # The last time this account was used while signed in (naive UTC), refreshed at most once a day (crud.touch_last_seen): the date, not a visit log.
+    # It exists for one purpose: deleting accounts that were abandoned (app/account/purge_inactive.py, privacy policy section 7).
+    # New accounts start with their creation time.
+    # NULL only on a row that arrived without it (a database moved by an old copy of the copy script);
+    # the purge never deletes such a row, it reports them, because "unknown" must not read as "inactive".
+    last_seen: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True, default=utcnow)
 
     # Our own identifier for the account, shown only to its owner (while signed in) and asked for when someone requests deletion by hand.
     # It exists because a SteamID and a display name are both public, so on their own they prove nothing about who is asking.
