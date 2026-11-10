@@ -29,7 +29,7 @@ Install what is missing:
 |---|---|---|
 | Python 3.11+ and Git | `winget install Python.Python.3.12 Git.Git` | `sudo apt install python3 python3-venv git` |
 | Poetry (through pipx) | `py -m pip install --user pipx` then `py -m pipx ensurepath`, **open a new terminal**, then `pipx install poetry` | `sudo apt install pipx` then `pipx ensurepath`, **open a new terminal**, then `pipx install poetry` |
-| Docker | Docker Desktop | Docker Engine with the Compose plugin ([install guide](https://docs.docker.com/engine/install/ubuntu/)), then `sudo usermod -aG docker $USER` and **log out and in again** |
+| Docker | Docker Desktop | Docker Engine with the Compose plugin ([install guide](https://docs.docker.com/engine/install/ubuntu/)), then `sudo usermod -aG docker $USER` and **log out and in again**. **Not the snap package** (`snap install docker`): it blocks this stack's containers, see `docs/LOCAL_DOCKER_TEST.md` |
 
 - Ubuntu older than 22.04 ships Python older than 3.11: install a newer one (deadsnakes PPA, `pyenv` or `uv`) before Poetry.
 - Poetry's official installer (`curl -sSL https://install.python-poetry.org | python3 -`) works instead of pipx.
@@ -164,7 +164,8 @@ The test suite itself uses in-memory SQLite by default because that is fast; `sc
 
 ## Deleting a user's data (GDPR)
 
-Every user has an account ID (shown only to them; see `docs/ARCHITECTURE.md`, section 9) that proves the request comes from the account's owner.
+Every user has an account ID (shown only to them, on the settings page; see `docs/ARCHITECTURE.md`, section 9) that proves the request comes from the account's owner.
+A signed-in person can also delete their own account on the settings page (they type a confirmation word); the commands below are for someone who can no longer sign in.
 With the ID the person sends, run from the project root with the app's `.env`:
 
 ```

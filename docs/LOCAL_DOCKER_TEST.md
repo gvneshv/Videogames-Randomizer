@@ -8,6 +8,9 @@ Every step has two forms, **PowerShell** (Windows 11, PowerShell 7, `pwsh`) and 
 Where there is only one block, it works in both.
 
 **Which Docker, on Linux:** install **Docker Engine** with the Compose plugin (Docker's own apt repository, or `docker.io` plus `docker-compose-v2` from Ubuntu), not Docker Desktop.
+**Never the snap package.** `sudo snap install docker` (and the "Docker" offered by some Ubuntu installers) runs the daemon under its own AppArmor profile, which refuses to start any container that has `no-new-privileges` on: the containers die at once with `exec /bin/sh: operation not permitted` (exit code 255) and restart forever. This stack sets `no-new-privileges` on purpose (`docker-compose.prod.yml`, `x-hardening`), so it cannot run there.
+Check what you have: `docker info --format '{{.DockerRootDir}}'` must NOT contain `/snap/` (and `snap list | grep docker` must print nothing). If it does: `sudo snap remove docker` (this also removes its images, containers and volumes), install Docker Engine from Docker's apt repository ([install guide](https://docs.docker.com/engine/install/ubuntu/)) or `sudo apt install docker.io docker-compose-v2`, then `sudo usermod -aG docker $USER` and log in again.
+(Found on the author's Ubuntu laptop; the kernel log said `apparmor="DENIED" operation="exec" info="no new privs" profile="snap.docker.dockerd"`, and only `docker run --security-opt no-new-privileges:true ...` failed. `--cap-drop ALL` alone was fine.)
 Docker Desktop on Linux runs everything inside a virtual machine, which brings its own sharing and networking problems; the author spent an hour just installing it on Ubuntu (the checks below were then run on it and passed). Docker Engine is my advice for being simpler, not something measured or tried.
 After installing, let your user talk to the daemon, then log out and in again: `sudo usermod -aG docker $USER`.
 
@@ -214,7 +217,7 @@ Open `https://localhost/` in the browser, click through the certificate warning 
 
 These are the 14 checks of `docs/DEPLOYMENT.md`, section 8, translated. The commands are written for PowerShell, with the bash form where it differs. In PowerShell use `curl.exe` (with `.exe`: plain `curl` is a different command); in bash `curl`.
 `-k` accepts the self-signed certificate. `NUL` (Windows) is `/dev/null` on Linux, and `` `n `` (PowerShell newline) is `\n`.
-All 14 passed on Windows 11 with Docker Desktop and on Ubuntu with Docker Desktop for Linux. Docker Engine on Linux, the setup recommended above, has not been tried by anyone yet.
+All 14 passed on Windows 11 with Docker Desktop and on Ubuntu with Docker Desktop for Linux. Docker Engine on Linux, the setup recommended above, has been tried once and failed for a reason of that machine, not of the project: it was the snap package (see the top of this page). A run on a correctly installed Engine is still outstanding.
 
 1. **Everything is up.** `dc ps` as above.
 2. **HTTPS and HSTS.**

@@ -80,6 +80,14 @@ Migrations bypass PgBouncer (`MIGRATION_DATABASE_URL`).
 
 Rolling back is `git checkout <older commit>` and the same `up -d --build`. A migration is not undone by that; if a deploy included one, restore from a backup or write the downgrade by hand first.
 
+**On the day of the first real deploy, set two calendar reminders.** The privacy policy (section 7) promises that inactive accounts are deleted after 12 months, but only from a date announced at least 30 days ahead, and nothing deletes by itself.
+The 12 months are counted from the day the migration `b6e3a9d14c58` ran (every existing account was given that day; new accounts start from their creation), so write down the deploy date and set:
+
+1. **Deploy + 11 months: announce.** Edit section 7 of `app/templates/privacy.html` with the start date, remove "This is not in effect yet" and its line in `tests/test_legal.py`, bump `LEGAL_UPDATED`, deploy. The notice must be public at least 30 days before the first deletion.
+2. **Deploy + 12 months: look.** `dc exec app python -m app.account.purge_inactive` (a dry run) and read the list. Only then `--execute --notice-published <the day of step 1>` (see `docs/ARCHITECTURE.md`, "Inactive accounts").
+
+If the date is lost, `select min(last_seen) from users;` is the migration day (or a little later, if the very first account was created after it).
+
 Settings are read when a container starts. After editing `.env.production`, run the same `up -d` again; Compose recreates what changed.
 
 A short alias saves typing (the commands below use the long form once, then `dc`):
@@ -192,5 +200,5 @@ no secrets in the images; a real Steam login on `https://localhost`. That also c
 
 **Fixed after that run, and not run again by the author (no Docker daemon here): repeat checks 5, 6, 8 and 10 after pulling the fixes.** The removal of Nginx's log links, `pull_policy: never`, and the CR stripping in the three Dockerfiles are covered by tests that read the files, not by a build.
 
-**Never verified:** a Linux host with Docker Engine (every result above is from Docker Desktop's virtual machine, on Windows and on Ubuntu); the client-address behaviour of a real host's Docker (check 5; Docker Desktop shows its gateway instead); HTTP/2 explicitly (`http2 on;`; the Nginx configuration was run on 1.24 without that line);
+**Never verified:** a Linux host with a correctly installed Docker Engine (every result above is from Docker Desktop's virtual machine, on Windows and on Ubuntu; the one Engine attempt used the snap package, whose AppArmor profile refuses `no-new-privileges`, so the containers never started: see `docs/LOCAL_DOCKER_TEST.md`); the client-address behaviour of a real host's Docker (check 5; Docker Desktop shows its gateway instead); HTTP/2 explicitly (`http2 on;`; the Nginx configuration was run on 1.24 without that line);
 a real certificate and its renewal; an S3/SFTP off-site target; the restore of a backup *on the server* (the scripts were exercised, not the server procedure); a failed migration (check 12); `docker compose` behaviour under a different version than the one used.
