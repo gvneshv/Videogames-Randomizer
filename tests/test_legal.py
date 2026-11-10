@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame, UserSession
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.common import templates
@@ -156,14 +156,16 @@ def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_cli
 # Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
 EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "session_version", "account_id_encrypted", "last_seen"}
 EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "added_at"}
+EXPECTED_SESSION_COLUMNS = {"id", "steamid", "created_at", "last_used", "device"}
 EXPECTED_GAME_COLUMNS = {"appid", "name"}  # shared by everyone, holds nothing personal
 
 
 def test_the_columns_the_policy_describes_are_the_columns_that_exist():
     assert {c.name for c in User.__table__.columns} == EXPECTED_USER_COLUMNS, "users changed: update the 'What we collect' table in templates/privacy.html"
     assert {c.name for c in UserGame.__table__.columns} == EXPECTED_USER_GAME_COLUMNS, "user_games changed: update templates/privacy.html"
+    assert {c.name for c in UserSession.__table__.columns} == EXPECTED_SESSION_COLUMNS, "user_sessions changed: update the 'signed-in devices' row in templates/privacy.html"
     assert {c.name for c in Game.__table__.columns} == EXPECTED_GAME_COLUMNS, "games changed: it is described as holding nothing personal; check that is still true"
-    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games"}, "a new table: add it to templates/privacy.html"
+    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games", "user_sessions"}, "a new table: add it to templates/privacy.html"
 
 
 def test_the_policy_names_what_each_stored_thing_is(client):
@@ -178,6 +180,17 @@ def test_the_policy_names_what_each_stored_thing_is(client):
         "IP address",
     ):
         assert phrase in html, f"templates/privacy.html no longer mentions: {phrase}"
+
+
+def test_the_policy_describes_the_signed_in_devices_as_live_and_no_longer_as_planned(client):
+    html = _text(client, "/privacy")
+    assert "Your signed-in devices" in html and "Signed-in devices:" in html
+    assert "at most 20" in html  # the figure the code enforces
+    assert "A list of the devices where you are signed in" not in html  # it left the planned list when it went live
+
+
+def test_the_policy_figure_for_devices_is_the_one_the_code_enforces():
+    assert crud.MAX_SESSIONS_PER_USER == 20
 
 
 def test_the_policy_states_the_inactivity_period_and_notice_the_purge_command_uses(client):

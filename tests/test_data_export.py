@@ -18,7 +18,7 @@ from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
-from app.db.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame, UserSession
 from app.db.session import Base
 from app.steam.client import Game as SteamGame
 from app.wallpaper.storage import wallpaper_path
@@ -45,6 +45,8 @@ def world(tmp_path, monkeypatch):
         crud.upsert_owned_games(db, STEAMID, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Ведьмак"), SteamGame(appid=30, name="=HYPERLINK(\"http://evil\")")])
         crud.upsert_owned_games(db, OTHER, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=99, name="Other's Game")])
         crud.set_included(db, STEAMID, [20], False)
+        crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 1, 8, 30, 0))
+        crud.create_session(db, OTHER, "Safari on iOS", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 2, 9, 0, 0))
         path = wallpaper_path(STEAMID)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"\xff\xd8jpeg")
@@ -125,6 +127,8 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     """The guard: a new column must be exported (or this test and the privacy policy must be updated on purpose)."""
     assert set(data_export.USER_FIELDS) == {c.name for c in User.__table__.columns}
     assert set(data_export.GAME_FIELDS) | {"steamid"} == {c.name for c in UserGame.__table__.columns}
+    # `id` is left out on purpose (it is the secret half of a login) and `steamid` is the account itself.
+    assert set(data_export.SESSION_FIELDS) | {"id", "steamid"} == {c.name for c in UserSession.__table__.columns}
     assert {c.name for c in Game.__table__.columns} == {"appid", "name"}  # both are in the copy: appid and name per game
     factory, _ = world
     with factory() as db:
@@ -132,6 +136,19 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     assert data is not None
     assert set(data["account"]) == set(data_export.USER_FIELDS.values())
     assert set(data["games"][0]) == set(data_export.GAME_FIELDS.values()) | {"name"}
+    assert set(data["sign_ins"][0]) == set(data_export.SESSION_FIELDS.values())
+
+
+def test_the_copy_lists_the_accounts_own_sign_ins_without_their_ids(world):
+    factory, _ = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+        own_id = db.query(UserSession.id).filter(UserSession.steamid == STEAMID).scalar()
+    assert data is not None
+
+    assert data["sign_ins"] == [{"signed_in_at": "2026-10-01T08:30:00Z", "last_used_at": "2026-10-01T08:30:00Z", "browser": "Firefox on Linux"}]
+    assert own_id not in json.dumps(data)  # a copy of the data must not hold a working credential
+    assert "Safari on iOS" not in json.dumps(data)  # someone else's device
 
 
 # ---- the ZIP ---------------------------------------------------------------------------------------------------------------------------
@@ -197,7 +214,7 @@ def test_a_name_with_commas_and_quotes_survives_the_csv():
 def test_the_readme_explains_every_field_and_what_is_missing(world):
     data, archive = _zip_for(world)
     readme = archive.read("README.txt").decode("utf-8")
-    for field in [*data["account"], *data["games"][0]]:
+    for field in [*data["account"], *data["games"][0], *data["sign_ins"][0], "sign_ins"]:
         assert field in readme, f"README.txt does not explain {field}"
     for phrase in ("NOT INCLUDED", "Server logs", "Backups", "privacy@example.test", "private account ID"):
         assert phrase in readme

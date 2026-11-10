@@ -5,17 +5,18 @@ Kept separate from app/main.py so they're easy to unit test directly against an 
 
 import datetime
 import math
+import secrets
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, TypeVar, cast
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.account import account_id
-from app.db.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame, UserSession
 from app.steam.client import Game as SteamGame
 
 
@@ -38,21 +39,97 @@ def get_session_version(db: Session, steamid: str) -> int | None:
 
 
 class SessionState(NamedTuple):
-    """What a request needs to know about its user, read in ONE query: the cookie's version is checked against `version`, `last_seen` decides on the daily refresh."""
+    """What a request needs to know about its user and its own sign-in, read in ONE query.
+
+    The cookie's version is checked against `version`; `last_seen` and `session_last_used` decide on the daily refreshes.
+    `session_last_used` is None when the cookie's session id matches no row of this user (signed out from the list, "sign out everywhere", or an old cookie that has none):
+    that cookie is not a login.
+    """
 
     version: int
     last_seen: datetime.datetime | None
+    session_last_used: datetime.datetime | None = None
 
 
 #: `last_seen` is written at most this often per user, so it costs one small UPDATE a day instead of one per request.
 LAST_SEEN_INTERVAL = datetime.timedelta(days=1)
 
 
-def get_session_state(db: Session, steamid: str) -> SessionState | None:
-    """Like `get_session_version`, plus `last_seen`; None if there is no such user.
-    Selects columns (not the User), for the same reason: always a fresh read."""
-    row = db.execute(select(User.session_version, User.last_seen).where(User.steamid == steamid)).first()
-    return None if row is None else SessionState(row.session_version, row.last_seen)
+def get_session_state(db: Session, steamid: str, session_id: str | None = None) -> SessionState | None:
+    """Like `get_session_version`, plus `last_seen` and the sign-in's own `last_used`; None if there is no such user.
+    Selects columns (not the objects), for the same reason: always a fresh read, so a device signed out a moment ago is noticed on its very next request.
+
+    The sign-in row is joined on BOTH its id and the user, so another user's session id never counts.
+    `session_id=None` finds no row (that is what a cookie without one means).
+    """
+    row = db.execute(
+        select(User.session_version, User.last_seen, UserSession.last_used)
+        .select_from(User)
+        .outerjoin(UserSession, and_(UserSession.id == session_id, UserSession.steamid == User.steamid))
+        .where(User.steamid == steamid)
+    ).first()
+    return None if row is None else SessionState(row.session_version, row.last_seen, row.last_used)
+
+
+#: A person can have this many devices signed in at once; signing in on one more drops the one unused the longest.
+MAX_SESSIONS_PER_USER = 20
+
+
+def create_session(db: Session, steamid: str, device: str, expire_after: datetime.timedelta, now: datetime.datetime | None = None) -> str | None:
+    """Record a new sign-in for this user and return its id (what goes in the cookie); None for an unknown SteamID: this must never create a user.
+
+    Housekeeping happens here because signing in is the one moment that is both rare and about this user:
+    their sign-ins unused for longer than `expire_after` are dead anyway (the cookie expired), so they are deleted,
+    and if more than `MAX_SESSIONS_PER_USER` remain, the least recently used go too. All in one transaction with the insert.
+    `now` is injectable for tests.
+    """
+    if db.scalar(select(User.steamid).where(User.steamid == steamid)) is None:
+        return None
+    now = now or utcnow()
+    db.execute(delete(UserSession).where(UserSession.steamid == steamid, UserSession.last_used < now - expire_after))
+    keep = db.scalars(
+        select(UserSession.id).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id).limit(MAX_SESSIONS_PER_USER - 1)
+    ).all()
+    db.execute(delete(UserSession).where(UserSession.steamid == steamid, UserSession.id.not_in(keep)))
+    session_id = secrets.token_urlsafe(24)
+    db.add(UserSession(id=session_id, steamid=steamid, device=device, created_at=now, last_used=now))
+    db.commit()
+    return session_id
+
+
+def touch_session(db: Session, session_id: str, now: datetime.datetime | None = None) -> bool:
+    """Record that this sign-in was used now, unless that was already recorded within `LAST_SEEN_INTERVAL`.
+    True if the row was written.
+    The same conditional UPDATE as `touch_last_seen`, for the same reasons (one small write a day, no read first, no race)."""
+    now = now or utcnow()
+    result = cast(CursorResult, db.execute(update(UserSession).where(UserSession.id == session_id, UserSession.last_used <= now - LAST_SEEN_INTERVAL).values(last_used=now)))
+    db.commit()
+    return result.rowcount == 1
+
+
+def list_sessions(db: Session, steamid: str) -> list[UserSession]:
+    """This user's sign-ins, most recently used first."""
+    return list(db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id)))
+
+
+def delete_session(db: Session, steamid: str, session_id: str) -> bool:
+    """Sign one device out: delete the row, but only if it is THIS user's (a guessed or copied id must not touch anyone else's).
+    True if a row was deleted."""
+    result = cast(CursorResult, db.execute(delete(UserSession).where(UserSession.id == session_id, UserSession.steamid == steamid)))
+    db.commit()
+    return result.rowcount == 1
+
+
+def revoke_all_sessions(db: Session, steamid: str) -> None:
+    """Sign the user out everywhere: delete every sign-in row AND raise `session_version`, in one transaction.
+
+    Either alone would already end every login.
+    Both are kept on purpose: the row is what the devices list shows and what a single sign-out removes,
+    and the version also covers a cookie whose row was never written or is somehow still around, so the guarantee does not rest on one mechanism.
+    """
+    db.execute(delete(UserSession).where(UserSession.steamid == steamid))
+    db.execute(update(User).where(User.steamid == steamid).values(session_version=User.session_version + 1))  # same statement as bump_session_version
+    db.commit()
 
 
 def touch_last_seen(db: Session, steamid: str, now: datetime.datetime | None = None) -> bool:
@@ -176,6 +253,11 @@ def set_persona_name(db: Session, steamid: str, name: str) -> None:
     user = get_or_create_user(db, steamid)
     user.persona_name = name
     db.commit()
+
+
+def get_last_synced_at(db: Session, steamid: str) -> datetime.datetime | None:
+    """When the library was last fetched from Steam (naive UTC); None if never, or if there is no such user."""
+    return db.scalar(select(User.last_synced_at).where(User.steamid == steamid))
 
 
 def get_persona_name(db: Session, steamid: str) -> str | None:
@@ -386,13 +468,14 @@ def delete_user(db: Session, steamid: str) -> int | None:
     Returns how many games they had, or None if there was no such user.
 
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
-    There is no ON DELETE CASCADE on `user_games.steamid` (the migrations never added one), so the children go first, then the user;
+    There is no ON DELETE CASCADE on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the children go first, then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
     Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None
     removed = db.execute(delete(UserGame).where(UserGame.steamid == steamid))
+    db.execute(delete(UserSession).where(UserSession.steamid == steamid))
     db.execute(delete(User).where(User.steamid == steamid))
     db.commit()
     return cast(CursorResult, removed).rowcount

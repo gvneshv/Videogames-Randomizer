@@ -57,7 +57,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import crud
-from app.db.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame, UserSession
 from app.security import origin_of
 from app.steam.client import Game as SteamGame
 
@@ -88,6 +88,12 @@ def steamid_for(index: int) -> str:
     return str(FIRST_STEAMID + index)
 
 
+def session_id_for(index: int) -> str:
+    """The id of fake user `index`'s one sign-in row.
+    Deterministic for the same reason as `owned_appids`: `seed` writes it, `run` puts it in the forged cookie."""
+    return f"loadtest-{index}"
+
+
 def owned_appids(index: int, games: int, pool: int) -> list[int]:
     """The appids of fake user `index`'s library: `games` consecutive appids of a ring of `pool`, starting at a user-specific place.
 
@@ -100,10 +106,11 @@ def owned_appids(index: int, games: int, pool: int) -> list[int]:
     return [FIRST_APPID + (start + step) % pool for step in range(games)]
 
 
-def session_cookie(steamid: str, version: int, secret: str) -> str:
+def session_cookie(steamid: str, version: int, secret: str, session_id: str) -> str:
     """The value of the `session` cookie the app would have issued, signed like Starlette's SessionMiddleware does.
+    `session_id` must name a `user_sessions` row of that user (`seed` writes it), or the app does not accept the cookie.
     If Starlette changes its cookie format, tests/conftest.py (`login_as`) and this function are the two places to update."""
-    payload = base64.b64encode(json.dumps({"steamid": steamid, "sv": version}).encode("utf-8"))
+    payload = base64.b64encode(json.dumps({"steamid": steamid, "sv": version, "sid": session_id}).encode("utf-8"))
     return TimestampSigner(secret).sign(payload).decode("utf-8")
 
 
@@ -137,6 +144,9 @@ def seed(db: Session, users: int, games: int, pool: int, progress: bool = False)
         crud.set_persona_name(db, steamid, LOADTEST_MARK)
         library = [SteamGame(appid, f"Load Test Game {appid - FIRST_APPID}") for appid in owned_appids(index, games, pool)]
         crud.upsert_owned_games(db, steamid, library)
+        if db.get(UserSession, session_id_for(index)) is None:  # the cookie `run` forges names this row; without it every request would be refused
+            db.add(UserSession(id=session_id_for(index), steamid=steamid, device="Load test"))
+            db.commit()
         if progress and (index + 1) % 25 == 0:
             print(f"  seeded {index + 1}/{users} users", flush=True)
 
@@ -214,7 +224,7 @@ async def _one_request(client: httpx.AsyncClient, action: str, cookie: str, orig
 
 async def _virtual_person(index: int, plan: Plan, base_url: str, secret: str, origin: str, start_at: float, end_at: float, transport: httpx.AsyncBaseTransport | None) -> list[Sample]:
     rng = random.Random(index)
-    cookie = session_cookie(steamid_for(index), 0, secret)
+    cookie = session_cookie(steamid_for(index), 0, secret, session_id_for(index))
     appids = owned_appids(index, plan.games, plan.pool)
     names = [name for name, _ in ACTIONS]
     weights = [weight for _, weight in ACTIONS]
@@ -265,7 +275,7 @@ async def preflight(base_url: str, secret: str, origin: str, transport: httpx.As
         if 429 in answers:
             return "The server is still rate limiting (HTTP 429). Restart it with RATELIMIT_ENABLED=false, otherwise the report would measure the limiter."
 
-        cookie = session_cookie(steamid_for(0), 0, secret)
+        cookie = session_cookie(steamid_for(0), 0, secret, session_id_for(0))
         probe = await client.post("/games/inclusion", json={"include": [], "exclude": []}, headers={"cookie": f"session={cookie}", "origin": origin})
         if probe.status_code != 200:
             return (

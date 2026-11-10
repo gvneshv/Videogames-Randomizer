@@ -136,8 +136,7 @@ def test_a_stale_cookie_cannot_recreate_a_deleted_user(device, login_as, db, mon
     monkeypatch.setattr("app.routers.library.get_owned_games", must_not_be_called)
     client = device()
     login_as(client, STEAMID, version=0)
-    db.delete(db.get(User, STEAMID))
-    db.commit()
+    crud.delete_user(db, STEAMID)  # the real deletion path: it also removes the sign-in row (PostgreSQL enforces the foreign key, SQLite does not)
 
     response = client.post("/games/refresh")
 
@@ -172,15 +171,30 @@ def test_logging_out_removes_this_browsers_cookie(device, login_as):
     assert any(h.startswith("session=null") for h in set_cookie_headers(response))
 
 
-def test_plain_logout_does_not_revoke_a_copy_of_the_cookie(device, login_as):
-    """The documented limit: 'Log out' only ends THIS browser. A copied cookie keeps working until it expires or 'all devices' is used."""
-    browser, stolen_copy = device(), device()
+def test_plain_logout_ends_only_this_sign_in(device, login_as, db):
+    """'Log out' ends THIS device's sign-in; the user's other devices stay signed in (they have sign-ins of their own)."""
+    browser, other_device = device(), device()
     login_as(browser, STEAMID)
-    login_as(stolen_copy, STEAMID)
+    login_as(other_device, STEAMID)
 
     browser.post("/logout")
 
+    assert not is_signed_in(browser)
+    assert is_signed_in(other_device)
+    assert len(crud.list_sessions(db, STEAMID)) == 1
+
+
+def test_plain_logout_also_kills_a_copy_of_that_same_cookie(device, login_as):
+    """The sign-in row is deleted, so a copied cookie (the same value in another jar) stops working at once.
+    Before the devices list it kept working until it expired."""
+    browser, stolen_copy = device(), device()
+    login_as(browser, STEAMID)
+    stolen_copy.cookies.set("session", browser.cookies["session"])
     assert is_signed_in(stolen_copy)
+
+    browser.post("/logout")
+
+    assert not is_signed_in(stolen_copy)
 
 
 def test_logging_out_on_all_devices_ends_every_login_of_that_user(device, login_as, db):
@@ -192,6 +206,7 @@ def test_logging_out_on_all_devices_ends_every_login_of_that_user(device, login_
 
     assert response.status_code == 303 and response.headers["location"] == "/"
     assert crud.get_session_version(db, STEAMID) == 1
+    assert crud.list_sessions(db, STEAMID) == []
     assert not is_signed_in(laptop)
     assert not is_signed_in(phone)
 
@@ -206,6 +221,7 @@ def test_logging_out_everywhere_does_not_touch_other_users(device, login_as, db)
     mine.post("/logout/all")
 
     assert crud.get_session_version(db, other) == 0
+    assert len(crud.list_sessions(db, other)) == 1
     assert is_signed_in(theirs)
 
 
@@ -239,15 +255,17 @@ def test_logging_out_is_not_available_through_a_link(device, login_as, path):
     assert is_signed_in(client)
 
 
-def test_the_page_offers_both_logouts_as_forms(device, login_as):
+def test_the_pages_offer_both_logouts_as_forms(device, login_as):
+    """"Log out" is on the main page; "Log out on all devices" is on the settings page (templates/settings.html). Both are POST forms, never links."""
     client = device()
     login_as(client, STEAMID)
 
-    html = client.get("/", headers=BROWSER).text
+    index = client.get("/", headers=BROWSER).text
+    settings_html = client.get("/settings", headers=BROWSER).text
 
-    assert '<form action="/logout" method="post"' in html
-    assert '<form action="/logout/all" method="post"' in html
-    assert 'href="/logout"' not in html
+    assert '<form action="/logout" method="post"' in index
+    assert '<form action="/logout/all" method="post"' in settings_html
+    assert 'href="/logout"' not in index + settings_html and 'href="/logout/all"' not in index + settings_html
 
 
 # ---- signing in ----------------------------------------------------------------------------------------------------------------------
@@ -334,6 +352,106 @@ def test_signing_in_replaces_whatever_the_session_held_before(device, steam_says
     html = client.get("/", headers=BROWSER).text
 
     assert f"SteamID {STEAMID}" in html and other not in html
+
+
+# ---- the sign-in row behind a cookie (the devices list) ---------------------------------------------------------------------------------
+
+
+def test_signing_in_records_the_device_and_puts_its_id_in_the_cookie(device, steam_says_valid, db):
+    client = device()
+
+    client.get(CALLBACK_PATH, params=genuine_callback(), headers={"user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"})
+
+    (row,) = crud.list_sessions(db, STEAMID)
+    assert row.device == "Firefox on Linux"
+    payload = json.loads(base64.b64decode(client.cookies["session"].split(".")[0]))
+    assert payload["sid"] == row.id and is_signed_in(client)
+
+
+def test_the_raw_user_agent_is_never_stored(device, steam_says_valid, db):
+    secret_looking = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 SomeIdentifier/12345-unique"
+
+    device().get(CALLBACK_PATH, params=genuine_callback(), headers={"user-agent": secret_looking})
+
+    (row,) = crud.list_sessions(db, STEAMID)
+    assert row.device == "Chrome on Windows" and "12345" not in row.device
+
+
+def test_two_sign_ins_are_two_devices_and_signing_out_one_leaves_the_other(device, steam_says_valid, db):
+    laptop, phone = device(), device()
+    laptop.get(CALLBACK_PATH, params=genuine_callback())
+    phone.get(CALLBACK_PATH, params=genuine_callback())
+    assert len(crud.list_sessions(db, STEAMID)) == 2
+
+    laptop.post("/logout")
+
+    assert not is_signed_in(laptop) and is_signed_in(phone)
+
+
+def test_a_failed_sign_in_records_nothing(device, db, monkeypatch):
+    async def invalid(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr("app.routers.auth.verify_login_callback", invalid)
+
+    device().get(CALLBACK_PATH, params=genuine_callback())
+
+    assert crud.list_sessions(db, STEAMID) == []
+
+
+@pytest.mark.parametrize(
+    "sid",
+    [
+        None,  # a cookie from before the devices list existed: the right version, no sign-in named
+        "no-such-session",
+        "",
+        123,
+        ["x"],
+        True,
+    ],
+)
+def test_a_cookie_whose_sign_in_does_not_exist_is_not_a_login(device, sid):
+    client = device()
+    payload = {"steamid": STEAMID, "sv": 0}
+    if sid is not None:
+        payload["sid"] = sid
+    forge_cookie(client, payload)
+
+    assert not is_signed_in(client)
+
+
+def test_another_users_sign_in_id_does_not_make_you_signed_in(device, login_as, db):
+    """The cookie names a user AND a sign-in; the pair must match.
+    Knowing (or guessing) someone else's id gets an attacker nothing."""
+    other = "76561198000000001"
+    crud.get_or_create_user(db, other)
+    victim = device()
+    victims_sid = login_as(victim, other)
+    attacker = device()
+    forge_cookie(attacker, {"steamid": STEAMID, "sv": 0, "sid": victims_sid})
+
+    assert not is_signed_in(attacker)
+    assert is_signed_in(victim)
+
+
+def test_a_deleted_sign_in_is_noticed_on_the_very_next_request(device, login_as, db):
+    client = device()
+    sid = login_as(client, STEAMID)
+    assert is_signed_in(client)
+
+    crud.delete_session(db, STEAMID, sid)
+
+    assert not is_signed_in(client)
+
+
+def test_a_rejected_sign_in_cookie_is_cleared(device, login_as, db):
+    client = device()
+    sid = login_as(client, STEAMID)
+    crud.delete_session(db, STEAMID, sid)
+
+    response = client.get("/", headers=BROWSER)
+
+    assert any(h.startswith("session=null") for h in set_cookie_headers(response))
 
 
 # ---- cookie flags ---------------------------------------------------------------------------------------------------------------------

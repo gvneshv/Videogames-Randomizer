@@ -8,7 +8,7 @@
 Use the direct PostgreSQL port, not PgBouncer's: this is a bulk administrative job, not request traffic.
 
 What it does, and why it is built this way:
-- Tables are reflected from both databases and copied in foreign-key order (users and games first, then user_games), by *name* and *column name*,
+- Tables are reflected from both databases and copied in foreign-key order (users and games first, then user_games and user_sessions), by *name* and *column name*,
   so it keeps working as the schema grows and it needs no app imports (it can be run from any working directory).
   A column that exists only on one side is reported and skipped instead of guessed at.
 - It refuses to write into a table that already has rows.
@@ -17,7 +17,7 @@ What it does, and why it is built this way:
 - All inserts happen in ONE transaction: either everything arrives or nothing does.
 - `alembic_version` is not copied: the target's own migration history is the truth about the target's schema.
 - Afterwards row counts of every table are compared, and the script exits with an error if they differ.
-- `users.session_version` is copied, so a login cookie issued before the move keeps working afterwards.
+- `users.session_version` and the `user_sessions` rows are copied, so a login cookie issued before the move keeps working afterwards.
 - The source is opened read-only in effect: it only ever runs SELECTs.
 - No table here has an auto-increment column (the keys are SteamIDs and appids), so there are no sequences to reset.
   If a table with a serial/identity key is ever added, this script must also run `setval` for it, or the first new row will collide.

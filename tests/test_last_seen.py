@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import User
+from app.db.models import User, UserSession
 from app.db.session import Base, get_db
 from app.main import app
 
@@ -103,7 +103,7 @@ def test_the_session_state_is_the_version_and_the_date_in_one_read(db):
     moment = crud.utcnow()
     _set_seen(db, moment)
 
-    assert crud.get_session_state(db, STEAMID) == (1, moment)
+    assert crud.get_session_state(db, STEAMID) == (1, moment, None)  # no sign-in row asked for: nothing found
     assert crud.get_session_state(db, "nobody") is None
 
 
@@ -119,6 +119,46 @@ def test_a_signed_in_request_after_a_day_records_the_visit(db, db_client, login_
     db_client.get("/")
 
     assert _seen(db) > old + 2 * DAY
+
+
+def test_a_signed_in_request_after_a_day_also_refreshes_the_devices_last_use(db, db_client, login_as):
+    crud.get_or_create_user(db, STEAMID)
+    sid = login_as(db_client, STEAMID)
+    old = crud.utcnow() - 3 * DAY
+    db.execute(sa.update(UserSession).where(UserSession.id == sid).values(last_used=old))
+    db.commit()
+
+    db_client.get("/")
+
+    db.expire_all()
+    assert db.get(UserSession, sid).last_used > old + 2 * DAY  # type: ignore[union-attr]
+
+
+def test_a_request_within_a_day_does_not_touch_the_device_row_either(db, db_client, login_as, monkeypatch):
+    crud.get_or_create_user(db, STEAMID)
+    login_as(db_client, STEAMID)
+    attempts = []
+    real = crud.touch_session
+    monkeypatch.setattr(crud, "touch_session", lambda *args, **kwargs: attempts.append(args) or real(*args, **kwargs))
+
+    db_client.get("/")
+
+    assert attempts == []
+
+
+def test_another_devices_refresh_does_not_touch_this_ones_row(db, db_client, login_as):
+    crud.get_or_create_user(db, STEAMID)
+    mine = login_as(db_client, STEAMID)
+    theirs = crud.create_session(db, STEAMID, "Other", datetime.timedelta(days=30))
+    old = crud.utcnow() - 3 * DAY
+    db.execute(sa.update(UserSession).values(last_used=old))
+    db.commit()
+
+    db_client.get("/")
+
+    db.expire_all()
+    assert db.get(UserSession, mine).last_used > old  # type: ignore[union-attr]
+    assert db.get(UserSession, theirs).last_used == old  # type: ignore[union-attr]
 
 
 def test_a_request_within_a_day_changes_nothing_and_does_not_even_try(db, db_client, login_as, monkeypatch):
@@ -194,14 +234,15 @@ def test_the_migration_gives_every_existing_account_the_day_of_the_migration(tmp
         assert before - DAY < moment < after + DAY and moment.year >= 2026  # the migration's day, not created_at
 
 
-def test_the_migration_chain_has_one_head_and_it_is_this_one():
+def test_the_migration_chain_has_one_head_and_this_one_is_in_it():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).resolve().parent.parent / "alembic"))
     heads = ScriptDirectory.from_config(config).get_heads()
-    assert heads == ["b6e3a9d14c58"]
+    assert len(heads) == 1
+    assert "b6e3a9d14c58" in [revision.revision for revision in ScriptDirectory.from_config(config).walk_revisions()]
 
 
 def test_the_model_column_is_nullable_and_dated_like_the_others():

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block workspace_class %} settings-page{% endblock %}
+
+{% block content %}
+    <h1 class="brand-title">Settings</h1>
+    <p><a class="btn" href="/">Back to your games</a></p>
+
+    {# One section per topic, each with a heading, so a screen reader can jump between them. #}
+    <section class="settings-section" aria-labelledby="settings-account">
+        <h2 id="settings-account">Account</h2>
+        <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
+
+        {# The account ID (app/account/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
+           A <button> so the keyboard and screen readers can use it. account-id.js copies it on click and, for two seconds, shows the word from
+           data-copied in place of the ID (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
+           If copying fails, the note under the ID is replaced by data-copy-failed instead. The wording is in data-* attributes so the text stays in the template
+           (translatable). Without script the ID is still readable and selectable. #}
+        {% if account_id %}
+            <div class="account-id">
+                <span id="account-id-label" class="account-id-label">Account ID</span>
+                <span class="account-id-wrap">
+                    <button type="button" id="account-id" class="account-id-value" aria-labelledby="account-id-label account-id"
+                            aria-describedby="account-id-note" title="Click to copy"
+                            data-copied="Copied!" data-copy-failed="Couldn't copy. Select the ID and copy it by hand.">{{ account_id }}</button>
+                    <span id="account-id-flash" class="account-id-flash" aria-hidden="true"></span>
+                </span>
+                <span id="account-id-status" class="visually-hidden" role="status" aria-live="polite"></span>
+                <p id="account-id-note" class="account-id-note">Keep it private. You need it to delete your account if you can't log in.</p>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="settings-section" aria-labelledby="settings-library">
+        <h2 id="settings-library">Your library</h2>
+        <p>
+            {% if last_fetched %}Last fetched from Steam on {{ last_fetched.strftime("%d %B %Y, %H:%M") }} UTC.{% else %}You haven't fetched your library yet.{% endif %}
+            Fetching again adds new games and keeps your ticks; it can be done every few minutes.
+        </p>
+        <form action="/games/refresh" method="post" class="inline-form">
+            <button class="btn" type="submit">Fetch my games</button>
+        </form>
+    </section>
+
+    <section class="settings-section" aria-labelledby="settings-sessions">
+        <h2 id="settings-sessions">Signed-in devices</h2>
+        <p>
+            Each browser where you are logged in. The name is a guess made from what the browser says about itself, so use it to recognise your own devices, not as proof.
+            If you see one you don't know, sign it out and consider logging out everywhere.
+        </p>
+        {# A real <ul>, one item per device, so a screen reader announces "list, 3 items". The forms need no script: each button is a normal POST to this device's own address (routers/account_settings.py).
+           Times are UTC, like the library line above; "last active" is only updated once a day, so it is a date. #}
+        <ul class="device-list">
+            {% for device in devices %}
+                <li class="device-item">
+                    <div class="device-info">
+                        <strong>{{ device.device }}</strong>{% if device.id == current_session_id %} <span class="device-current">This device</span>{% endif %}
+                        <span class="device-meta">Signed in {{ device.created_at.strftime("%d %B %Y, %H:%M") }} UTC &middot; Last active {{ device.last_used.strftime("%d %B %Y") }}</span>
+                    </div>
+                    {% if device.id != current_session_id %}
+                        <form action="/settings/devices/{{ device.id }}/sign-out" method="post" class="inline-form">
+                            <button class="btn" type="submit">Sign out<span class="visually-hidden"> {{ device.device }}</span></button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+        <p>Logging out everywhere signs you out on every browser and device, including this one. Use it if you forgot to log out somewhere else, or lost a device.</p>
+        <form action="/logout/all" method="post" class="inline-form">
+            <button class="btn" type="submit">Log out on all devices</button>
+        </form>
+    </section>
+
+    <section class="settings-section settings-danger" aria-labelledby="settings-delete">
+        <h2 id="settings-delete">Delete your account</h2>
+        <p>
+            This deletes your account, your library and your choices, your account ID and your wallpaper. It cannot be undone, and it signs you out everywhere.
+            Copies in our backups disappear within the time the <a href="/privacy#retention" target="_blank" rel="noopener">privacy policy<span class="visually-hidden"> (opens in a new tab)</span></a> gives.
+            Your Steam account is not affected.
+        </p>
+        {# No script needed: the button is a normal form submit, and the server checks the word again (routers/account_settings.py). #}
+        <form action="/settings/delete" method="post" class="delete-form">
+            <label for="delete-confirmation">Type <strong>{{ confirmation_word }}</strong> to confirm</label>
+            <input type="text" id="delete-confirmation" name="confirmation" class="text-input" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <button class="btn btn-danger" type="submit">Delete my account</button>
+        </form>
+    </section>
+{% endblock %}
+{% block scripts %}
+    {% from "_dialogs.html" import alert %}
+    {% if notice == "confirmation_failed" %}
+        {% call alert("confirmation-failed-dialog", "Account not deleted") %}
+            The word you typed was not "{{ confirmation_word }}", so nothing was deleted.
+        {% endcall %}
+    {% endif %}
+    <script src="/static/js/auto-open-dialog.js" defer></script>
+    {% if account_id %}<script src="/static/js/account-id.js" defer></script>{% endif %}
+{% endblock %}

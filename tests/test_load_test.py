@@ -130,10 +130,10 @@ def test_percentiles_are_observed_values_by_the_nearest_rank_rule():
 
 
 def test_the_forged_cookie_is_the_signed_session_the_app_reads():
-    value = lt.session_cookie("76561190000000001", 3, SECRET)
+    value = lt.session_cookie("76561190000000001", 3, SECRET, "loadtest-1")
 
     payload = TimestampSigner(SECRET).unsign(value)  # raises if the signature is wrong
-    assert json.loads(base64.b64decode(payload)) == {"steamid": "76561190000000001", "sv": 3}
+    assert json.loads(base64.b64decode(payload)) == {"steamid": "76561190000000001", "sv": 3, "sid": "loadtest-1"}
 
 
 # --- Safety -----------------------------------------------------------------------------------------------------------------------------

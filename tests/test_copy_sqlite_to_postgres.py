@@ -45,6 +45,7 @@ def _fill_source(engine):
             Base.metadata.tables["users"].insert(),
             {"steamid": "1", "created_at": WHEN, "persona_name": "Me", "last_synced_at": WHEN, "session_version": 3},
         )
+        conn.execute(Base.metadata.tables["user_sessions"].insert(), {"id": "sid-1", "steamid": "1", "created_at": WHEN, "last_used": WHEN, "device": "Firefox on Linux"})
         conn.execute(Base.metadata.tables["games"].insert(), [{"appid": 10, "name": "Half-Life"}, {"appid": 20, "name": "Portal"}])
         conn.execute(
             Base.metadata.tables["user_games"].insert(),
@@ -61,13 +62,15 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 2, "user_games": 2}
+    assert copied == {"users": 1, "games": 2, "user_games": 2, "user_sessions": 1}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["session_version"] == 3 and user["persona_name"] == "Me" and user["created_at"] == WHEN
         flags = {r.appid: (r.included_in_random, r.completed) for r in conn.execute(select(UserGame.__table__))}
         assert flags == {10: (False, True), 20: (True, False)}
         assert {r.name for r in conn.execute(select(Game.__table__))} == {"Half-Life", "Portal"}
+        sign_in = conn.execute(Base.metadata.tables["user_sessions"].select()).mappings().one()
+        assert (sign_in["id"], sign_in["steamid"], sign_in["device"], sign_in["last_used"]) == ("sid-1", "1", "Firefox on Linux", WHEN)
 
 
 def test_a_target_that_already_has_rows_is_refused_and_left_alone(engines):

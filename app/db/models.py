@@ -59,6 +59,8 @@ class User(Base):
     account_id_encrypted: Mapped[str | None] = mapped_column(String, nullable=True)
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
+    # No relationship to `UserSession` on purpose: sessions are read and written through crud functions that never need the User,
+    # and `crud.delete_user` removes them explicitly (there is no ON DELETE CASCADE, see its docstring).
 
 
 class Game(Base):
@@ -86,3 +88,27 @@ class UserGame(Base):
 
     user: Mapped["User"] = relationship(back_populates="games")
     game: Mapped["Game"] = relationship()
+
+
+class UserSession(Base):
+    """One sign-in on one browser or device: what the "Signed-in devices" list on the settings page shows.
+
+    The login cookie carries this row's `id` (key "sid", see routers/common.py), and the cookie is accepted only while the row exists.
+    Deleting the row is therefore how a single device is signed out, which a signed cookie alone cannot do (compare `User.session_version`, which signs out all of them).
+
+    Deliberately small: no IP address and no raw User-Agent string, only a short label made from the latter (app/account/device_label.py).
+    The privacy policy lists exactly these columns (tests/test_legal.py fails if they drift).
+    Rows are removed on sign-out, on "sign out everywhere", when the same user signs in again after they expired, and with the account (`crud.delete_user`).
+    """
+
+    __tablename__ = "user_sessions"
+
+    # A random, unguessable token (`secrets.token_urlsafe`); it is useless without the cookie's signature, but it is still not shown to anyone but the owner.
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    steamid: Mapped[str] = mapped_column(ForeignKey("users.steamid"), nullable=False, index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    # Refreshed at most once a day (crud.touch_session), like `User.last_seen`: a date, not a visit log.
+    # Never NULL, so "no row found" is the only way to be missing.
+    last_used: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    # "Firefox on Linux" and the like; a guess made from the browser's own claim, so treat it as a hint for recognising your devices, not as a fact.
+    device: Mapped[str] = mapped_column(String, nullable=False)

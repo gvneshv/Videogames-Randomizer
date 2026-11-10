@@ -146,6 +146,10 @@ a { color: var(--color-accent); }
 .btn:hover:not(:disabled) { background: var(--color-accent); color: var(--color-on-accent); }
 .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Destructive action (deleting the account).
+ * Error color, never green/accent, and the label always says what it does: color alone is not the signal. */
+.btn-danger { border-color: var(--color-error); color: var(--color-error); }
+.btn-danger:hover:not(:disabled) { background: var(--color-error); color: var(--color-bg); }
 /* A form that sits in a line of buttons instead of breaking onto its own row. */
 .inline-form { display: inline; }
 
@@ -297,6 +301,28 @@ a { color: var(--color-accent); }
 
 /* The big title of the main panel: the same pixel font as the ID and the badges, sized so "Videogames Randomizer" fits one line on a phone.
  * Only the main page uses it; the smaller title in the header stays in the heading font, which stays readable at that size. */
+/* ---- Settings page (templates/settings.html) ---- */
+.settings-section { max-width: 34rem; margin: 1.5rem auto 0; padding-top: 1rem; border-top: 1px solid var(--color-border); }
+.settings-section h2 { margin-bottom: 0.4rem; font-size: 1.15rem; }
+.settings-danger { border-top-color: var(--color-error); }
+.settings-danger h2 { color: var(--color-error); }
+/* The signed-in devices list: one row per browser, the sign-out button at the right; on a narrow screen the button wraps under the text. */
+.device-list { margin: 0.75rem 0; padding: 0; list-style: none; text-align: left; }
+.device-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--color-border); }
+.device-info { display: flex; flex-direction: column; gap: 0.15rem; }
+.device-meta { color: var(--color-muted); font-size: 0.9rem; }
+.device-current { margin-left: 0.4rem; padding: 0.05rem 0.45rem; border: 1px solid var(--color-accent); border-radius: 999px; color: var(--color-accent); font-size: 0.8rem; }
+.delete-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+.delete-form label { flex-basis: 100%; }
+.text-input {
+    width: min(100%, 14rem);
+    padding: 0.55rem 0.75rem;
+    border: 2px solid var(--color-muted);
+    border-radius: 8px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: 1rem var(--font-body);
+}
 .brand-title { font: 400 clamp(0.85rem, 3.3vw, 1.6rem)/1.5 var(--font-pixel); letter-spacing: 0.02em; }
 
 @media (prefers-reduced-motion: reduce) {
