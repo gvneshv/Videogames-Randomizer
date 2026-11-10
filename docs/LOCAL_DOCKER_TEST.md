@@ -19,7 +19,7 @@ After installing, let your user talk to the daemon, then log out and in again: `
 | It can show | It cannot show |
 |---|---|
 | Every image builds and every service starts, in the right order (`migrate` before `app`) | The real TLS certificate and its renewal |
-| The Nginx -> app -> PgBouncer -> PostgreSQL chain answers, and the themed 502/503 pages appear | The real client address (Docker Desktop hides it; on Linux it may show, see section 7, check 5) |
+| The Nginx -> app -> PgBouncer -> PostgreSQL chain answers, and the themed 502/503 pages appear | That the client address is the real public one on a real host (on the laptops it showed local or public addresses, see section 7, check 5) |
 | Backups are encrypted and written; log rotation, export clean-up and the "no query string in the log" promise work | Behaviour of your future host's firewall or IPv6 |
 | `read_only` / `cap_drop` hardening does not stop the app | Real traffic: for that see "Load test" in the README (it does not use this stack) |
 
@@ -228,7 +228,7 @@ All 14 passed on Windows 11 with Docker Desktop, on Ubuntu with Docker Desktop f
    `curl.exe -sk -o NUL -w "%{http_code}`n" https://localhost/healthz` -> `404`. (bash: `curl -sk -o /dev/null -w "%{http_code}\n" https://localhost/healthz`)
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/healthz').status)"` -> `200`.
 5. **The client address.** Informational only here: `dc exec nginx tail -n 3 /var/log/nginx/access.log`. On Docker Desktop the first column is normally the virtual network's gateway (`172.29.250.1`) or another internal address, not yours; that is how Docker Desktop forwards ports.
-   Docker Engine on Linux may show your own address instead (the Engine run reported this check "as expected", but which address the line showed was not recorded). Either way it is **not** a verdict on your future host (there it must show the real public address; this check is repeated by hand on the server). If the command hangs, the log "file" is still the old link to the container output: see "If you started the stack before the log fix" above.
+   On the test runs (Windows 11 and Ubuntu) the line was reported as showing local or public addresses, not only the gateway; the exact values were not recorded, so treat what Docker Desktop shows as unpredictable. Either way it is **not** a verdict on your future host (there it must show the real public address; this check is repeated by hand on the server). If the command hangs, the log "file" is still the old link to the container output: see "If you started the stack before the log fix" above.
    What you can check here is that forged headers do not help. The login route allows 10 requests a minute per address **per worker process**, and there are two workers, so a handful of requests may all pass; send 40, slowly enough that Nginx's own limit does not answer:
    `1..40 | ForEach-Object { curl.exe -sk -o NUL -w "%{http_code} " -H "X-Forwarded-For: 9.9.9.$_" https://localhost/auth/steam/login; Start-Sleep -Milliseconds 150 }`
    bash: `for i in $(seq 1 40); do curl -sk -o /dev/null -w "%{http_code} " -H "X-Forwarded-For: 9.9.9.$i" https://localhost/auth/steam/login; sleep 0.15; done; echo`

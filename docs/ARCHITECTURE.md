@@ -25,29 +25,31 @@ limits, (c) SQLite's single writer, and (d) heavy jobs such as wallpaper generat
    the assertion was issued for our own callback** (see the security note below), then reads the SteamID64 from
    `claimed_id`.
 4. We create the `users` row if it is new and set the session cookie: Starlette's `SessionMiddleware` stores
-   `{"steamid": ..., "sv": <the user's session_version>}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`.
-   There is no server-side session store; the only server-side state is the one `users.session_version` number.
+   `{"steamid": ..., "sv": <the user's session_version>, "sid": <this sign-in's id>}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`.
+   The only server-side session state is the `users.session_version` number and one small `user_sessions` row per sign-in (the id, when it started, when it was last used, a short browser label).
 
 What an "account" is: a row in `users` keyed by SteamID64. We never see a Steam password and never store tokens.
 
-**Consequences (pros)**: no passwords, resets, e-mail, 2FA or JWT handling; no session table to scale; any worker can
-serve any user; Steam does the identity work.
+**Consequences (pros)**: no passwords, resets, e-mail, 2FA or JWT handling; any worker can serve any user; Steam does the identity work.
+The `user_sessions` table is small (at most 20 rows per person, see below) and is read in the same query that already checked `session_version`, so it adds no round trip.
 
 **Consequences (cons / things to manage)**:
 
 - **`SESSION_SECRET_KEY` is the master key.** Anyone who has it can forge a cookie for any SteamID. Keep it out of git
   and logs; rotating it logs everyone out.
-- **Revoking sessions: `users.session_version`.** A signature alone can't be revoked, so the cookie also carries the user's
-  `session_version` (`sv`) and `routers/common.py: current_steamid` accepts it only while it equals the database value, one
-  primary-key lookup per request (not measurable against the run-to-run noise of the 2,000-game page benchmark, 18-24 ms).
-  - *Log out* (`POST /logout`) removes the cookie in **this browser only**. A copy of the cookie elsewhere keeps working until it expires.
-  - *Log out on all devices* (`POST /logout/all`) increments the version, which invalidates every cookie issued so far for that user.
-  - A cookie is accepted only if `sv` is an exact integer match **and the user exists**. Cookies from before this feature (no `sv`),
-    forged or mistyped values, and cookies of deleted users all count as logged out and are cleared in the response. The last case
+- **Revoking sessions: `users.session_version` and `user_sessions`.** A signature alone can't be revoked, so the cookie also carries the user's
+  `session_version` (`sv`) and the id of its own sign-in row (`sid`), and `routers/common.py: current_steamid` accepts it only while `sv` equals the database value
+  **and** a `user_sessions` row with that id exists and belongs to that user: one query per request (`crud.get_session_state`, a join; not measurable against the run-to-run noise of the 2,000-game page benchmark, 18-24 ms, which was measured before the join).
+  - *Log out* (`POST /logout`) removes the cookie in this browser **and deletes its sign-in row**, so a copy of the cookie elsewhere stops working at once. The user's other devices have rows of their own and stay signed in.
+  - *Sign out one device* (`POST /settings/devices/{id}/sign-out`, from the list on the settings page) deletes that row; the device is signed out on its very next request. Only the signed-in person's own rows can be reached. Signing out this browser's own row behaves like "Log out".
+  - *Log out on all devices* (`POST /logout/all`, `crud.revoke_all_sessions`) deletes every row **and** increments the version, in one transaction. Either alone would end every login; both are kept on purpose (a row is what the list shows and what one sign-out removes, the version also covers a cookie whose row is somehow missing or still there).
+  - A cookie is accepted only if `sv` is an exact integer match, `sid` names this user's row **and the user exists**. Cookies without a `sid` (before the devices list existed), forged or mistyped values, someone else's `sid`, and cookies of deleted users all count as logged out and are cleared in the response. The last case
     matters for the delete-my-data work: a still-signed cookie can no longer re-create a deleted account.
+  - Rows: `crud.create_session` runs at sign-in (the callback). It deletes this user's rows unused for longer than the cookie lives (`session_max_age_seconds`), then keeps at most 20 (`MAX_SESSIONS_PER_USER`), dropping the least recently used, in one transaction with the insert. Rows of people who never sign in again stay until their account goes (at most 20 each).
+    `last_used` is refreshed at most once a day, like `last_seen` (`crud.touch_session`, one conditional UPDATE). The label ("Firefox on Linux") is guessed from the User-Agent by `app/account/device_label.py`; only the label is stored, never the header, never an IP address.
+    The migration `d7a2f5c9e813` starts the table empty, so **every cookie issued before it stops working once**: everyone signs in again (harmless before launch; a deliberate step to know about if it is ever applied to a live site).
   - Both logouts are POST (a GET that changes state can be fired by any page that embeds a link or image).
-  - Nothing bumps the version automatically yet. The delete-my-data action should, and so would any future "my account was
-    compromised" flow.
+  - Nothing bumps the version automatically yet, apart from "Log out on all devices". A future "my account was compromised" flow would.
 - **Steam being down means nobody can log in** (people already logged in keep working).
 - **Cookie settings (configured in `app/main.py`):** `HttpOnly` and `SameSite=Lax` (both set by Starlette), `Max-Age` from
   `SESSION_MAX_AGE_SECONDS` (default 30 days), and the `Secure` flag whenever `APP_BASE_URL` starts with `https://`
@@ -325,6 +327,7 @@ created_at, consented_at)` or columns on `users`. It is derived data: if the vol
 **Per user (always filtered by SteamID)**
 
 - `users` (exists) + `last_synced_at`, `session_version`, `persona_name` and `account_id_encrypted` (the account ID, section 9).
+- `user_sessions` (exists): one row per signed-in browser (`id`, `steamid`, `created_at`, `last_used`, `device`); see section 2. Listed in the privacy policy and the data export (without the id); `crud.delete_user` removes the rows (no `ON DELETE CASCADE`).
 - `user_games` (exists): `included_in_random`, `completed`.
 - **Hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
   e.g. `availability`) with two states: `visible` (the default) and `hidden`. A game becomes `hidden` in one of two ways: the user hides it on
@@ -393,7 +396,13 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 - *The command:* `python -m app.account.delete --account-id ...` (`app/account/delete.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
-  **There is no `ON DELETE CASCADE`** on `user_games.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
+  **There is no `ON DELETE CASCADE`** on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
+- *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the account ID.
+  Sections: account (name, the ID), the library (when it was last fetched, and the existing `POST /games/refresh`), signed-in devices (the list from `user_sessions`: browser label, when it started, last active day, "This device" marked, a Sign out button for each other device, plus the existing `POST /logout/all`),
+  and **delete your account**: `POST /settings/delete` needs the word `delete` typed (compared without case and spaces; a plain form, no script needed; the form field is read by hand from the first 1 KiB of the body because FastAPI's `Form` would add the python-multipart dependency for one field),
+  is limited to 5 an hour per address, calls `app.account.erase.erase_account` (the same wallpaper-then-rows deletion as the operator command), clears the session cookie and redirects to `/?notice=account_deleted`, which shows a dialog.
+  Other devices stop working by themselves: their cookie names a user that no longer exists. A wrong word changes nothing (`/settings?notice=confirmation_failed`, a dialog).
+  Known limit: whoever holds a valid session cookie and knows the word can delete the account; there is no second sign-in with Steam for it. Saved export copies expire on their own (`cleanup_exports`), backups as the policy states.
 - *Inactive accounts* (decided: the 30-day notice lives in the privacy policy only, no banner; reconsider if that changes).
   `users.last_seen` (nullable, naive UTC) is refreshed in `routers/common.py: current_steamid` after the cookie is accepted, **at most once a day**: the same query that checks the cookie's `session_version` also returns `last_seen`
   (`crud.get_session_state`), and only a missing or day-old value costs one conditional UPDATE (`crud.touch_last_seen`, `WHERE last_seen IS NULL OR last_seen <= now - 1 day`, so simultaneous requests cannot both write).
@@ -405,11 +414,11 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   Exit codes: 0 done or dry run, 1 refused by a guard, 2 failed part-way (run again). The command is run by hand on purpose and is not scheduled.
   *Switching it on:* (1) deploy this version (the policy already says "not in effect yet" and the column starts filling); (2) after the first full period has passed, edit the date sentence in `templates/privacy.html` section 7, remove "This is not in effect yet" and its line in
   `tests/test_legal.py`, bump `LEGAL_UPDATED`, deploy; (3) wait 30 days; (4) dry run, read the list, then `--execute --notice-published <date of step 2>`. **Not run against a real host;** run for real on PostgreSQL in the sandbox (migration with existing users, dry run, refusal, execution, NULL left alone).
-- *Shown to its owner* on the main page (`templates/index.html`, `static/js/account-id.js`): small pixel-font text in the accent color with a theme-dependent glow (`--glow`, see DESIGN.md); a click copies it and "COPIED!" is spelled over it for two seconds
+- *Shown to its owner* on the settings page (`templates/settings.html`, `static/js/account-id.js`; it used to be on the main page): small pixel-font text in the accent color with a theme-dependent glow (`--glow`, see DESIGN.md); a click copies it and "COPIED!" is spelled over it for two seconds
   (the clipboard API where the page is on HTTPS, a text-selection fallback otherwise). Checked in a real browser in all three themes and at 320-1280 px. The page that carries it is sent with
   `Cache-Control: no-store` (`routers/pages.py: render_index`) so the browser and any cache keep it out of the back/forward cache and shared caches. The index page also issues the ID
   when it is missing (sessions that predate the column), and if the key cannot read the stored token the page still renders, without the ID, and logs an error (never the ID or the SteamID).
-- *Not done yet:* the account settings page (the ID is on the main page until then), deleting your own account there (it will call `crud.delete_user` and the same wallpaper removal), and key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
+- *Not done yet:* key rotation (a single key today; `cryptography`'s `MultiFernet` would allow old and new keys side by side). Backups still contain a deleted
   user until they expire; the policy must state that period.
 - The ID is never logged, and the command does not echo it back.
 

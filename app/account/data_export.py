@@ -14,7 +14,7 @@ Two layers, so the same code serves the operator's command today (app/account/ex
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
-Whenever a column is added to `users` or `user_games`, it must be added here as well (or explicitly left out, with the reason):
+Whenever a column is added to `users`, `user_games` or `user_sessions`, it must be added here as well (or explicitly left out, with the reason):
 `tests/test_data_export.py` fails until it is, and `tests/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
 
@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.account import account_id
 from app.config import settings
-from app.db.models import Game, User, UserGame
+from app.db.models import Game, User, UserGame, UserSession
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
@@ -74,6 +74,14 @@ GAME_FIELDS: Mapping[str, str] = {
     "included_in_random": "in_random_pool",
     "completed": "completed",
     "added_at": "added_at",
+}
+# Column of `user_sessions` -> name in the export (the signed-in devices, "sign_ins").
+# "id" is left out on purpose: it is the secret half of a login (the cookie names it), so a copy of the data must not contain a working credential for other devices.
+# "steamid" is left out because every sign-in here is the account's own.
+SESSION_FIELDS: Mapping[str, str] = {
+    "created_at": "signed_in_at",
+    "last_used": "last_used_at",
+    "device": "browser",
 }
 GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "added_at"]
 
@@ -118,6 +126,11 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         key=lambda game: (game["name"].casefold(), game[GAME_FIELDS["appid"]]),
     )
 
+    sign_ins = [
+        {SESSION_FIELDS["created_at"]: _iso(s.created_at), SESSION_FIELDS["last_used"]: _iso(s.last_used), SESSION_FIELDS["device"]: s.device}
+        for s in db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id))
+    ]
+
     generated = (now or datetime.datetime.now(datetime.timezone.utc)).replace(tzinfo=None)
     return {
         "export": {"format_version": FORMAT_VERSION, "service": settings.site_name, "generated_at": _iso(generated)},
@@ -131,6 +144,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["session_version"]: user.session_version,
         },
         "games": games,
+        "sign_ins": sign_ins,
         "files": {"wallpaper": wallpaper_path(steamid, media_dir).is_file()},
     }
 
@@ -183,6 +197,10 @@ FIELDS
     in_random_pool           Whether the game is ticked to be picked at random.
     completed                Whether it is marked as completed.
     added_at                 When the game first appeared in your library here.
+  sign_ins (one entry per browser or device where you are signed in; the list in your settings)
+    signed_in_at             When that sign-in started.
+    last_used_at             The last day it was used (recorded at most once a day).
+    browser                  A short description of the browser, such as "Firefox on Linux", guessed from what the browser says about itself.
   files
     wallpaper                Whether a generated wallpaper is included in this ZIP.
 
