@@ -255,7 +255,7 @@ When the app sits behind Nginx, `/static/` can be served directly by Nginx from 
 `docker-compose.prod.yml` runs the whole stack on one Linux host: Nginx (TLS, static files, a per-IP limit, error pages) -> the app (uvicorn with `--proxy-headers`, trusting only Nginx's fixed address)
 -> PgBouncer -> PostgreSQL, plus migrations on every deploy, daily encrypted off-site backups (7 days kept), daily log rotation (Nginx logs, 29 days at most) and a daily clean-up of data copies.
 It needs two secret files made from `.env.production.example` and `.env.backup.example`. **Read `docs/DEPLOYMENT.md` before the first start:** it explains the keys (losing the Fernet key is not recoverable),
-TLS, how to practice a restore, and the acceptance checks to run, because it has been started as a whole only on laptops with Docker Desktop (Windows 11, and Ubuntu with Docker Desktop for Linux), never on a Linux server with Docker Engine.
+TLS, how to practice a restore, and the acceptance checks to run, because it has been started as a whole only on laptops (Windows 11 with Docker Desktop; Ubuntu with Docker Desktop for Linux and with Docker Engine), never on a real server.
 To try it on a Windows or Linux laptop before there is a server, follow `docs/LOCAL_DOCKER_TEST.md` (self-signed certificate, a local folder instead of off-site storage, every check in PowerShell and bash).
 
 ```
