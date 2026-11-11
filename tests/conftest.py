@@ -71,15 +71,14 @@ def login_as():
     """Return a function that logs a TestClient in as the given SteamID without a live Steam login.
 
     The app reads the user from a signed session cookie, so this forges that cookie with the test secret, mirroring how Starlette's SessionMiddleware signs it.
-    `version` is the session_version the cookie claims; the user must exist in the database with that same version to count as logged in.
-    A login also needs its sign-in row (`user_sessions`), so this writes one into whichever database the test pointed the app at
+    A login is its sign-in row (`user_sessions`), so this writes one into whichever database the test pointed the app at
     (`app.dependency_overrides[get_db]`), if the user exists there; for a user who does not,
     the cookie names a row that is not there, and is refused like a real one would be.
     Returns the sign-in's id (what the cookie's "sid" holds), for tests about the devices list.
     If Starlette changes its cookie format, this is the one place to update.
     """
 
-    def _login_as(client, steamid: str, version: int = 0, device: str = "Test browser") -> str:
+    def _login_as(client, steamid: str, device: str = "Test browser") -> str:
         from app.db.models import User, UserSession
         from app.db.session import get_db
         from app.main import app
@@ -98,7 +97,7 @@ def login_as():
             finally:
                 if inspect.isgenerator(made):
                     made.close()
-        payload = base64.b64encode(json.dumps({"steamid": steamid, "sv": version, "sid": session_id}).encode("utf-8"))
+        payload = base64.b64encode(json.dumps({"steamid": steamid, "sid": session_id}).encode("utf-8"))
         client.cookies.set("session", TimestampSigner("test-secret").sign(payload).decode("utf-8"))
         return session_id
 

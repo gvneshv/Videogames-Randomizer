@@ -40,11 +40,6 @@ class User(Base):
     # When this user's library fetch last started (naive UTC, see crud.claim_sync); NULL = never fetched.
     # It is both the cooldown timestamp and the guard against double-clicks: it is set *before* calling Steam.
     last_synced_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
-    # Login cookies carry the value this had when they were issued, and are rejected once it has moved on.
-    # Raising it (crud.bump_session_version) therefore signs the user out everywhere at once, which a signed cookie alone cannot do.
-    # Only ever increases.
-    # `server_default` fills existing rows when the column is added to a live table.
-    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # The last time this account was used while signed in (naive UTC), refreshed at most once a day (crud.touch_last_seen): the date, not a visit log.
     # It exists for one purpose: deleting accounts that were abandoned (app/account/purge_inactive.py, privacy policy section 7).
     # New accounts start with their creation time.
@@ -91,10 +86,12 @@ class UserGame(Base):
 
 
 class UserSession(Base):
-    """One sign-in on one browser or device: what the "Signed-in devices" list on the settings page shows.
+    """One sign-in on one browser or device: what the "Active sessions" list on the settings page shows.
 
     The login cookie carries this row's `id` (key "sid", see routers/common.py), and the cookie is accepted only while the row exists.
-    Deleting the row is therefore how a single device is signed out, which a signed cookie alone cannot do (compare `User.session_version`, which signs out all of them).
+    Deleting the row is therefore how a device is signed out, which a signed cookie alone cannot do: one row for one device,
+    all of the user's rows for "Log out on all devices".
+    These rows are the ONLY server-side login state: there is no separate per-user counter to keep in step with them.
 
     Deliberately small: no IP address and no raw User-Agent string, only a short label made from the latter (app/account/device_label.py).
     The privacy policy lists exactly these columns (tests/test_legal.py fails if they drift).

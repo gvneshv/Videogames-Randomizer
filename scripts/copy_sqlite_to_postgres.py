@@ -17,7 +17,7 @@ What it does, and why it is built this way:
 - All inserts happen in ONE transaction: either everything arrives or nothing does.
 - `alembic_version` is not copied: the target's own migration history is the truth about the target's schema.
 - Afterwards row counts of every table are compared, and the script exits with an error if they differ.
-- `users.session_version` and the `user_sessions` rows are copied, so a login cookie issued before the move keeps working afterwards.
+- The `user_sessions` rows are copied, so a login cookie issued before the move keeps working afterwards.
 - The source is opened read-only in effect: it only ever runs SELECTs.
 - No table here has an auto-increment column (the keys are SteamIDs and appids), so there are no sequences to reset.
   If a table with a serial/identity key is ever added, this script must also run `setval` for it, or the first new row will collide.

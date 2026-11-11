@@ -29,24 +29,15 @@ def get_or_create_user(db: Session, steamid: str) -> User:
     return user
 
 
-def get_session_version(db: Session, steamid: str) -> int | None:
-    """The user's current session version, or None if there is no such user (never logged in, or deleted).
-
-    Selects the column rather than loading the User, so every call reads the database instead of a possibly stale cached object:
-    a revoked session must be noticed on the very next request.
-    """
-    return db.scalar(select(User.session_version).where(User.steamid == steamid))
-
-
 class SessionState(NamedTuple):
     """What a request needs to know about its user and its own sign-in, read in ONE query.
 
-    The cookie's version is checked against `version`; `last_seen` and `session_last_used` decide on the daily refreshes.
-    `session_last_used` is None when the cookie's session id matches no row of this user (signed out from the list, "sign out everywhere", or an old cookie that has none):
+    `last_seen` and `session_last_used` decide on the daily refreshes.
+    `session_last_used` is None when the cookie's session id matches no row of this user
+    (signed out from the list, "Log out on all devices", or an old cookie that has none):
     that cookie is not a login.
     """
 
-    version: int
     last_seen: datetime.datetime | None
     session_last_used: datetime.datetime | None = None
 
@@ -56,19 +47,20 @@ LAST_SEEN_INTERVAL = datetime.timedelta(days=1)
 
 
 def get_session_state(db: Session, steamid: str, session_id: str | None = None) -> SessionState | None:
-    """Like `get_session_version`, plus `last_seen` and the sign-in's own `last_used`; None if there is no such user.
-    Selects columns (not the objects), for the same reason: always a fresh read, so a device signed out a moment ago is noticed on its very next request.
+    """The user's `last_seen` and the sign-in's own `last_used`; None if there is no such user (never logged in, or deleted).
+    Selects columns (not the objects), so every call reads the database instead of a possibly stale cached object:
+    a device signed out a moment ago must be noticed on its very next request.
 
     The sign-in row is joined on BOTH its id and the user, so another user's session id never counts.
     `session_id=None` finds no row (that is what a cookie without one means).
     """
     row = db.execute(
-        select(User.session_version, User.last_seen, UserSession.last_used)
+        select(User.last_seen, UserSession.last_used)
         .select_from(User)
         .outerjoin(UserSession, and_(UserSession.id == session_id, UserSession.steamid == User.steamid))
         .where(User.steamid == steamid)
     ).first()
-    return None if row is None else SessionState(row.session_version, row.last_seen, row.last_used)
+    return None if row is None else SessionState(row.last_seen, row.last_used)
 
 
 #: A person can have this many devices signed in at once; signing in on one more drops the one unused the longest.
@@ -108,8 +100,9 @@ def touch_session(db: Session, session_id: str, now: datetime.datetime | None = 
 
 
 def list_sessions(db: Session, steamid: str) -> list[UserSession]:
-    """This user's sign-ins, most recently used first."""
-    return list(db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id)))
+    """This user's sign-ins, most recently used first.
+    `last_used` only moves once a day, so two devices used on the same day are told apart by when they signed in (newest first)."""
+    return list(db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.created_at.desc(), UserSession.id)))
 
 
 def delete_session(db: Session, steamid: str, session_id: str) -> bool:
@@ -121,14 +114,13 @@ def delete_session(db: Session, steamid: str, session_id: str) -> bool:
 
 
 def revoke_all_sessions(db: Session, steamid: str) -> None:
-    """Sign the user out everywhere: delete every sign-in row AND raise `session_version`, in one transaction.
+    """Sign the user out everywhere: delete every one of their sign-in rows.
 
-    Either alone would already end every login.
-    Both are kept on purpose: the row is what the devices list shows and what a single sign-out removes,
-    and the version also covers a cookie whose row was never written or is somehow still around, so the guarantee does not rest on one mechanism.
+    That alone ends every login, including a stolen or forgotten cookie, because a cookie is accepted only while its row exists (`get_session_state`).
+    A device that signs in again afterwards simply gets a new row.
+    Another user's rows are never touched; an unknown SteamID changes nothing.
     """
     db.execute(delete(UserSession).where(UserSession.steamid == steamid))
-    db.execute(update(User).where(User.steamid == steamid).values(session_version=User.session_version + 1))  # same statement as bump_session_version
     db.commit()
 
 
@@ -184,16 +176,6 @@ def delete_user_if_inactive(db: Session, steamid: str, cutoff: datetime.datetime
         db.rollback()  # end the read transaction; nothing was changed
         return None
     return delete_user(db, steamid)
-
-
-def bump_session_version(db: Session, steamid: str) -> None:
-    """Invalidate every login cookie issued so far for this user ("log out on all devices").
-
-    One atomic `SET session_version = session_version + 1`, so two simultaneous bumps both count and no read-modify-write race exists.
-    Does nothing for an unknown SteamID: this must never create a user.
-    """
-    db.execute(update(User).where(User.steamid == steamid).values(session_version=User.session_version + 1))
-    db.commit()
 
 
 def ensure_account_id(db: Session, steamid: str) -> str | None:

@@ -72,17 +72,26 @@ def set_cookie_headers(response) -> list[str]:
 # ---- what a cookie must prove ---------------------------------------------------------------------------------------------------------
 
 
-def test_a_cookie_with_the_current_version_is_a_login(device, login_as):
+def test_a_cookie_that_names_an_existing_sign_in_is_a_login(device, login_as):
     client = device()
-    login_as(client, STEAMID, version=0)
+    login_as(client, STEAMID)
+
+    assert is_signed_in(client)
+
+
+def test_a_leftover_version_in_the_cookie_is_ignored(device, db):
+    """Cookies issued while a per-user counter existed still carry it ("sv"); the sign-in they name is what counts now."""
+    sid = crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30))
+    client = device()
+    forge_cookie(client, {"steamid": STEAMID, "sv": 7, "sid": sid})
 
     assert is_signed_in(client)
 
 
 def test_a_revoked_cookie_is_not_a_login_and_is_cleared(device, login_as, db):
     client = device()
-    login_as(client, STEAMID, version=0)
-    crud.bump_session_version(db, STEAMID)
+    login_as(client, STEAMID)
+    crud.revoke_all_sessions(db, STEAMID)
 
     response = client.get("/", headers=BROWSER)
 
@@ -94,35 +103,23 @@ def test_a_revoked_cookie_is_not_a_login_and_is_cleared(device, login_as, db):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"steamid": STEAMID},  # cookie from before session versions existed
-        {"steamid": STEAMID, "sv": 5},  # claims a version the database never issued
-        {"steamid": STEAMID, "sv": "0"},  # wrong type
-        {"steamid": STEAMID, "sv": None},
-        {"steamid": STEAMID, "sv": 0.0},
-        {"steamid": STEAMID, "sv": False},  # JSON false == 0 in Python; must not pass for version 0
-        {"sv": 0},  # no user at all
-        {"steamid": 76561198000000000, "sv": 0},  # a number instead of a string
-        {"steamid": ["x"], "sv": 0},
+        {"steamid": STEAMID},  # cookie from before the devices list existed: no sign-in named
+        {"steamid": STEAMID, "sv": 0},  # the format from before that: a counter, still no sign-in
+        {"sid": "x"},  # no user at all
+        {"steamid": 76561198000000000, "sid": "x"},  # a number instead of a string
+        {"steamid": ["x"], "sid": "x"},
     ],
 )
-def test_a_cookie_that_does_not_exactly_match_is_not_a_login(device, payload):
+def test_a_cookie_that_does_not_name_a_user_and_a_sign_in_is_not_a_login(device, payload):
     client = device()
     forge_cookie(client, payload)
 
     assert not is_signed_in(client)
 
 
-def test_a_true_cannot_pass_for_version_one(device, db):
-    crud.bump_session_version(db, STEAMID)  # version is now 1
-    client = device()
-    forge_cookie(client, {"steamid": STEAMID, "sv": True})
-
-    assert not is_signed_in(client)
-
-
 def test_a_valid_cookie_for_a_user_who_does_not_exist_is_not_a_login(device, login_as):
     client = device()
-    login_as(client, "76561198999999999", version=0)
+    login_as(client, "76561198999999999")
 
     assert not is_signed_in(client)
 
@@ -135,7 +132,7 @@ def test_a_stale_cookie_cannot_recreate_a_deleted_user(device, login_as, db, mon
 
     monkeypatch.setattr("app.routers.library.get_owned_games", must_not_be_called)
     client = device()
-    login_as(client, STEAMID, version=0)
+    login_as(client, STEAMID)
     crud.delete_user(db, STEAMID)  # the real deletion path: it also removes the sign-in row (PostgreSQL enforces the foreign key, SQLite does not)
 
     response = client.post("/games/refresh")
@@ -150,8 +147,8 @@ def test_every_endpoint_refuses_a_revoked_cookie(device, login_as, db, monkeypat
 
     monkeypatch.setattr("app.routers.library.get_owned_games", must_not_be_called)
     client = device()
-    login_as(client, STEAMID, version=0)
-    crud.bump_session_version(db, STEAMID)
+    login_as(client, STEAMID)
+    crud.revoke_all_sessions(db, STEAMID)
 
     assert client.post("/games/inclusion", json={"include": [1]}).status_code == 401
     assert client.post("/games/refresh").headers["location"] == "/"
@@ -205,7 +202,6 @@ def test_logging_out_on_all_devices_ends_every_login_of_that_user(device, login_
     response = laptop.post("/logout/all")
 
     assert response.status_code == 303 and response.headers["location"] == "/"
-    assert crud.get_session_version(db, STEAMID) == 1
     assert crud.list_sessions(db, STEAMID) == []
     assert not is_signed_in(laptop)
     assert not is_signed_in(phone)
@@ -220,29 +216,32 @@ def test_logging_out_everywhere_does_not_touch_other_users(device, login_as, db)
 
     mine.post("/logout/all")
 
-    assert crud.get_session_version(db, other) == 0
+    assert crud.list_sessions(db, STEAMID) == []
     assert len(crud.list_sessions(db, other)) == 1
     assert is_signed_in(theirs)
 
 
 def test_logging_out_everywhere_while_logged_out_changes_nothing(device, db):
-    client = device()
+    sid = crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30))
+    client = device()  # a visitor with no cookie at all
 
     response = client.post("/logout/all")
 
     assert response.headers["location"] == "/"
-    assert crud.get_session_version(db, STEAMID) == 0
+    assert [row.id for row in crud.list_sessions(db, STEAMID)] == [sid]
 
 
-def test_a_revoked_cookie_cannot_bump_anything(device, login_as, db):
-    """Someone holding an already-revoked cookie must not be able to push the version around (or sign the real owner out again)."""
-    client = device()
-    login_as(client, STEAMID, version=0)
-    crud.bump_session_version(db, STEAMID)  # now at 1
+def test_a_revoked_cookie_cannot_sign_the_real_owner_out_again(device, login_as, db):
+    """Someone holding an already-revoked cookie is not logged in, so "Log out on all devices" from it does nothing (and must not hit the owner's NEW sign-ins)."""
+    stolen = device()
+    login_as(stolen, STEAMID)
+    crud.revoke_all_sessions(db, STEAMID)
+    owner = device()
+    login_as(owner, STEAMID)  # the owner signs in again
 
-    client.post("/logout/all")
+    stolen.post("/logout/all")
 
-    assert crud.get_session_version(db, STEAMID) == 1
+    assert is_signed_in(owner)
 
 
 @pytest.mark.parametrize("path", ["/logout", "/logout/all"])
@@ -255,8 +254,9 @@ def test_logging_out_is_not_available_through_a_link(device, login_as, path):
     assert is_signed_in(client)
 
 
-def test_the_pages_offer_both_logouts_as_forms(device, login_as):
-    """"Log out" is on the main page; "Log out on all devices" is on the settings page (templates/settings.html). Both are POST forms, never links."""
+def test_log_out_is_on_the_main_page_and_log_out_everywhere_only_in_the_settings(device, login_as):
+    """"Log out" (this browser) is on the main page; "Log out on all devices" is only on the settings page (templates/settings.html).
+    Both are POST forms, never links."""
     client = device()
     login_as(client, STEAMID)
 
@@ -264,6 +264,7 @@ def test_the_pages_offer_both_logouts_as_forms(device, login_as):
     settings_html = client.get("/settings", headers=BROWSER).text
 
     assert '<form action="/logout" method="post"' in index
+    assert "/logout/all" not in index
     assert '<form action="/logout/all" method="post"' in settings_html
     assert 'href="/logout"' not in index + settings_html and 'href="/logout/all"' not in index + settings_html
 
@@ -298,15 +299,15 @@ def genuine_callback() -> dict:
     }
 
 
-def test_signing_in_issues_a_cookie_that_carries_the_current_version(device, steam_says_valid, db):
-    crud.bump_session_version(db, STEAMID)
-    crud.bump_session_version(db, STEAMID)  # the user has signed out everywhere twice before
+def test_signing_in_after_having_logged_out_everywhere_twice_works(device, steam_says_valid, db):
+    crud.revoke_all_sessions(db, STEAMID)
+    crud.revoke_all_sessions(db, STEAMID)
     client = device()
 
     response = client.get(CALLBACK_PATH, params=genuine_callback())
 
     assert response.status_code == 303
-    assert is_signed_in(client)  # the cookie the callback set is accepted at version 2, not just at 0
+    assert is_signed_in(client)
 
 
 def test_signing_in_after_logging_out_everywhere_works_again(device, steam_says_valid):
@@ -346,7 +347,7 @@ def test_signing_in_replaces_whatever_the_session_held_before(device, steam_says
     other = "76561198000000001"
     crud.get_or_create_user(db, other)
     client = device()
-    forge_cookie(client, {"steamid": other, "sv": 0, "leftover": "x"})
+    forge_cookie(client, {"steamid": other, "leftover": "x"})
 
     client.get(CALLBACK_PATH, params=genuine_callback())
     html = client.get("/", headers=BROWSER).text
@@ -402,7 +403,7 @@ def test_a_failed_sign_in_records_nothing(device, db, monkeypatch):
 @pytest.mark.parametrize(
     "sid",
     [
-        None,  # a cookie from before the devices list existed: the right version, no sign-in named
+        None,  # a cookie from before the devices list existed: no sign-in named
         "no-such-session",
         "",
         123,
@@ -412,7 +413,7 @@ def test_a_failed_sign_in_records_nothing(device, db, monkeypatch):
 )
 def test_a_cookie_whose_sign_in_does_not_exist_is_not_a_login(device, sid):
     client = device()
-    payload = {"steamid": STEAMID, "sv": 0}
+    payload = {"steamid": STEAMID}
     if sid is not None:
         payload["sid"] = sid
     forge_cookie(client, payload)
@@ -428,7 +429,7 @@ def test_another_users_sign_in_id_does_not_make_you_signed_in(device, login_as, 
     victim = device()
     victims_sid = login_as(victim, other)
     attacker = device()
-    forge_cookie(attacker, {"steamid": STEAMID, "sv": 0, "sid": victims_sid})
+    forge_cookie(attacker, {"steamid": STEAMID, "sid": victims_sid})
 
     assert not is_signed_in(attacker)
     assert is_signed_in(victim)

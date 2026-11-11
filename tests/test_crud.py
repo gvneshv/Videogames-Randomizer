@@ -296,58 +296,12 @@ def test_releasing_a_refused_claim_does_nothing(db):
     assert db.get(User, "steam1").last_synced_at == T0
 
 
-# ---- session version --------------------------------------------------------------------------------------------------------------
-
-
-def test_a_new_user_starts_at_session_version_zero(db):
-    crud.get_or_create_user(db, "steam1")
-
-    assert crud.get_session_version(db, "steam1") == 0
-
-
-def test_the_session_version_of_an_unknown_user_is_none(db):
-    assert crud.get_session_version(db, "nobody") is None
-
-
-def test_bumping_raises_the_version_by_one_each_time(db):
-    crud.get_or_create_user(db, "steam1")
-
-    crud.bump_session_version(db, "steam1")
-    assert crud.get_session_version(db, "steam1") == 1
-    crud.bump_session_version(db, "steam1")
-    assert crud.get_session_version(db, "steam1") == 2
-
-
-def test_bumping_one_user_leaves_the_others_alone(db):
-    crud.get_or_create_user(db, "steam1")
-    crud.get_or_create_user(db, "steam2")
-
-    crud.bump_session_version(db, "steam1")
-
-    assert crud.get_session_version(db, "steam2") == 0
-
-
-def test_bumping_an_unknown_user_does_not_create_one(db):
-    crud.bump_session_version(db, "nobody")
-
-    assert crud.get_session_version(db, "nobody") is None
-
-
-def test_the_version_is_read_from_the_database_not_from_a_cached_user(db):
-    """A bump made through another connection must be visible at once, even if this session still holds the User object."""
-    user = crud.get_or_create_user(db, "steam1")
-    assert user.session_version == 0
-
-    crud.bump_session_version(db, "steam1")  # the Core UPDATE does not refresh `user`
-
-    assert crud.get_session_version(db, "steam1") == 1
-
-
 @pytest.mark.parametrize("column", [User.__table__.c.created_at, UserGame.__table__.c.added_at], ids=["users.created_at", "user_games.added_at"])
 def test_timestamp_defaults_are_naive_utc(column):
     """The defaults must be naive UTC: PostgreSQL shifts a timezone-aware value by the server's UTC offset on its way into a naive column.
 
-    Reading the stored value back through SQLite cannot catch this (SQLite drops the offset without converting), so the default callable itself is checked. `ColumnDefault.arg` wraps the plain function in one that takes an execution context, which it ignores.
+    Reading the stored value back through SQLite cannot catch this (SQLite drops the offset without converting), so the default callable itself is checked.
+    `ColumnDefault.arg` wraps the plain function in one that takes an execution context, which it ignores.
     """
     default = cast(Any, column.default)
     value = default.arg(None)

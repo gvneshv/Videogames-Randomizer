@@ -128,7 +128,7 @@ async def test_more_first_visits_than_connections_do_not_lock_the_application_up
         transport = httpx.ASGITransport(app=app)
 
         async def first_visit(index: int) -> int:
-            cookie = "session=" + lt.session_cookie(lt.steamid_for(index), 0, SECRET, lt.session_id_for(index))
+            cookie = "session=" + lt.session_cookie(lt.steamid_for(index), SECRET, lt.session_id_for(index))
             async with httpx.AsyncClient(transport=transport, base_url="http://testserver", headers={"Cookie": cookie}, timeout=30) as client:
                 return (await client.get("/")).status_code
 

@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     # How long a login lasts without the person visiting.
     # The cookie is re-issued on every response, so this is an inactivity limit (30 days from the last visit), not a fixed lifetime.
     # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.
-    # See also users.session_version for revoking sessions before they expire.
+    # See also the user_sessions rows (app/db/models.py): deleting one signs that device out before the time is up.
     session_max_age_seconds: int = 30 * 24 * 60 * 60
     # Where the application also writes its log (the terminal keeps getting it too); see app/log/setup.py.
     # Relative paths are relative to the working directory, i.e. the project root.

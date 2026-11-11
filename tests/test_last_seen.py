@@ -97,13 +97,15 @@ def test_touch_never_creates_a_user(db):
     assert db.get(User, "nobody") is None
 
 
-def test_the_session_state_is_the_version_and_the_date_in_one_read(db):
+def test_the_session_state_is_the_date_and_the_sign_in_in_one_read(db):
     crud.get_or_create_user(db, STEAMID)
-    crud.bump_session_version(db, STEAMID)
     moment = crud.utcnow()
     _set_seen(db, moment)
+    sid = crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30), now=moment)
 
-    assert crud.get_session_state(db, STEAMID) == (1, moment, None)  # no sign-in row asked for: nothing found
+    assert crud.get_session_state(db, STEAMID) == (moment, None)  # no sign-in row asked for: nothing found
+    assert crud.get_session_state(db, STEAMID, sid) == (moment, moment)
+    assert crud.get_session_state(db, STEAMID, "someone-elses") == (moment, None)
     assert crud.get_session_state(db, "nobody") is None
 
 
@@ -182,8 +184,8 @@ def test_a_rejected_cookie_is_not_a_visit(db, db_client, login_as):
     crud.get_or_create_user(db, STEAMID)
     old = crud.utcnow() - 3 * DAY
     _set_seen(db, old)
-    crud.bump_session_version(db, STEAMID)
-    login_as(db_client, STEAMID, version=0)  # the old version
+    login_as(db_client, STEAMID)
+    crud.revoke_all_sessions(db, STEAMID)  # the cookie's sign-in is gone
 
     db_client.get("/")
 

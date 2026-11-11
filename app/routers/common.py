@@ -14,10 +14,9 @@ from app.db import crud
 from app.db.session import get_db, run_db
 from app.steam.client import get_persona_name
 
-# Keys of the signed session cookie: who the login is for, which session_version it was issued under,
-# and which sign-in row (UserSession) it belongs to (see current_steamid).
+# Keys of the signed session cookie: who the login is for, and which sign-in row (UserSession) it belongs to (see current_steamid).
+# Cookies issued before the per-user counter was dropped also carry an "sv" key; it is simply ignored.
 SESSION_STEAMID_KEY = "steamid"
-SESSION_VERSION_KEY = "sv"
 SESSION_ID_KEY = "sid"
 
 # Path is relative to the working directory, so run the app from the project root (same rule as the /static mount in main.py).
@@ -34,11 +33,9 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
     The one place a login is decided.
 
     The cookie is signed, so it cannot be forged without SESSION_SECRET_KEY, but a signature alone cannot be *revoked*: a copied cookie stays valid until it expires.
-    So the cookie also carries the user's `session_version` (key "sv") and is accepted only while it equals the value in the database.
-    That one extra primary-key lookup per request is what makes "log out on all devices" work.
-    The cookie also names its own sign-in (`UserSession`, key "sid") and is accepted only while that row exists and is this user's:
-    deleting the row signs out that one device, from the settings list.
-    The same query reads the row, so this costs no extra round trip.
+    So the cookie names its own sign-in (`UserSession`, key "sid") and is accepted only while that row exists and is this user's.
+    Deleting the row signs out that one device (the settings list, or "Log out"); deleting all of the user's rows is "Log out on all devices".
+    The row is read in the same query as the user (one join per request), so this costs no extra round trip.
     A cookie without a "sid" (issued before the devices list existed) is not accepted: its owner signs in once more.
     Together this means a user who no longer exists (deleted, or never created) is simply not logged in,
     instead of being silently re-created by the next endpoint that calls get_or_create_user.
@@ -50,11 +47,10 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
     if steamid is None:
         return None
 
-    cookie_version = request.session.get(SESSION_VERSION_KEY)
     session_id = request.session.get(SESSION_ID_KEY)
+    # Anything but two strings (a number, a list, a missing key) cannot name a row: it is not looked up at all.
     state = await run_db(crud.get_session_state, db, steamid, session_id) if isinstance(steamid, str) and isinstance(session_id, str) else None
-    # `type(...) is int` (not isinstance) so that a JSON `true` can never pass for version 1.
-    if state is None or state.session_last_used is None or type(cookie_version) is not int or cookie_version != state.version:
+    if state is None or state.session_last_used is None:
         request.session.clear()
         return None
     # Used while signed in: remember the day, for the account (User.last_seen) and for this sign-in (UserSession.last_used).

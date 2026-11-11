@@ -7,6 +7,7 @@ and behaviour checks that data written through `run_db` is there for a different
 """
 
 import ast
+import datetime
 import inspect
 
 import pytest
@@ -66,11 +67,11 @@ async def test_writes_made_through_run_db_survive_the_close(factory, anyio_backe
     await run_db(crud.get_or_create_user, factory(), steamid)
     await run_db(crud.set_persona_name, factory(), steamid, "Ada")
     issued = await run_db(crud.ensure_account_id, factory(), steamid)
-    await run_db(crud.bump_session_version, factory(), steamid)
+    sign_in = await run_db(crud.create_session, factory(), steamid, "Firefox on Linux", datetime.timedelta(days=30))
 
     with factory() as other:
         user = other.get(User, steamid)
         assert user is not None
         assert user.persona_name == "Ada"
         assert issued is not None and crud.get_account_id(other, steamid) == issued
-        assert user.session_version >= 1
+        assert [row.id for row in crud.list_sessions(other, steamid)] == [sign_in]

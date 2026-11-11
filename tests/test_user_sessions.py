@@ -8,12 +8,12 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import UserSession
+from app.db.models import User, UserSession
 from app.db.session import Base
 
 ME, OTHER = "76561198000000001", "76561198000000002"
@@ -170,7 +170,7 @@ def test_deleting_one_that_is_already_gone_is_harmless(db):
     assert crud.delete_session(db, ME, "gone") is False
 
 
-def test_revoking_all_deletes_every_row_and_raises_the_version_for_that_user_only(db):
+def test_revoking_all_deletes_every_row_of_that_user_only(db):
     sign_in(db)
     sign_in(db)
     theirs = sign_in(db, OTHER)
@@ -178,7 +178,26 @@ def test_revoking_all_deletes_every_row_and_raises_the_version_for_that_user_onl
     crud.revoke_all_sessions(db, ME)
 
     assert count(db, ME) == 0 and db.get(UserSession, theirs) is not None
-    assert crud.get_session_version(db, ME) == 1 and crud.get_session_version(db, OTHER) == 0
+
+
+def test_revoking_all_for_an_unknown_user_changes_nothing(db):
+    mine = sign_in(db)
+
+    crud.revoke_all_sessions(db, "nobody")
+
+    assert db.get(UserSession, mine) is not None
+    assert db.get(User, "nobody") is None
+
+
+def test_two_devices_used_on_the_same_day_are_listed_newest_sign_in_first(db):
+    """`last_used` only moves once a day, so the sign-in time breaks the tie."""
+    day = crud.utcnow().replace(hour=12, minute=0, second=0, microsecond=0)
+    older = crud.create_session(db, ME, "Firefox on Linux", datetime.timedelta(days=30), now=day)
+    newer = crud.create_session(db, ME, "Safari on iOS", datetime.timedelta(days=30), now=day)
+    db.execute(update(UserSession).where(UserSession.id == older).values(created_at=day - datetime.timedelta(hours=3)))  # same last_used, signed in earlier
+    db.commit()
+
+    assert [row.id for row in crud.list_sessions(db, ME)] == [newer, older]
 
 
 def test_deleting_the_account_deletes_its_sign_ins_and_only_those(db):
@@ -199,7 +218,7 @@ def test_the_state_reports_the_sign_ins_last_use(db):
 
     state = crud.get_session_state(db, ME, sid)
 
-    assert state is not None and state.session_last_used == NOW and state.version == 0
+    assert state is not None and state.session_last_used == NOW
 
 
 @pytest.mark.parametrize("which", ["unknown", "none", "someone_elses"])
