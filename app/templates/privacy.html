@@ -93,15 +93,15 @@
                     <td>Service, and security</td>
                 </tr>
                 <tr>
-                    <th scope="row">Technical account details (when the account was created, when you last fetched your library, the day you last used the service, a sign-in version number)</th>
+                    <th scope="row">Technical account details (when the account was created, when you last fetched your library, the day you last used the service)</th>
                     <td>Us</td>
-                    <td>To limit how often the library can be fetched from Steam, to sign you out of all devices when you ask, and to delete accounts that have been abandoned (section 7). The day you last used the service is updated at most once a day: it is a date, not a log of your visits</td>
+                    <td>To limit how often the library can be fetched from Steam and to delete accounts that have been abandoned (section 7). The day you last used the service is updated at most once a day: it is a date, not a log of your visits</td>
                     <td>Service, and security</td>
                 </tr>
                 <tr>
                     <th scope="row">Your signed-in devices (for each sign-in: when it started, when it was last used, and a short description of the browser such as "Firefox on Linux")</th>
                     <td>Us, from what your browser says about itself when you sign in</td>
-                    <td>To show you the list in your settings, so that you can sign out of one device instead of all of them, and to recognise your sign-in on each request. The description is made from your browser's identification string, and only the description is kept, not the string itself. The last-used day is updated at most once a day. We do not store your IP address here</td>
+                    <td>To show you the list of active sessions in your settings, so that you can sign out of one device instead of all of them, and to recognise your sign-in on each request. The description is made from your browser's identification string, and only the description is kept, not the string itself. The last-used day is updated at most once a day. We do not store your IP address here</td>
                     <td>Service, and security</td>
                 </tr>
                 <tr>
@@ -164,7 +164,7 @@
                 <tr>
                     <th scope="row"><code>session</code></th>
                     <td>Cookie, sent to our server</td>
-                    <td>That you are signed in: your SteamID, your sign-in version number and a random number that names this sign-in in your devices list, <em>signed</em> so it cannot be altered (it is not encrypted, so your SteamID is readable inside it). It cannot be read by scripts on the page, is only sent to this site, and is marked Secure so browsers send it only over HTTPS</td>
+                    <td>That you are signed in: your SteamID and a random number that names this sign-in in your list of active sessions, <em>signed</em> so it cannot be altered (it is not encrypted, so your SteamID is readable inside it). It cannot be read by scripts on the page, is only sent to this site, and is marked Secure so browsers send it only over HTTPS</td>
                     <td>30 days after your last visit, or until you sign out</td>
                 </tr>
                 <tr>
@@ -183,7 +183,7 @@
         </table>
     </div>
     <p>
-        "Log out" removes the cookie from the browser you are using and cancels this sign-in, so a copy of the cookie stops working too. In your settings you can sign out any one device from the list, or use "Log out on all devices", which cancels every sign-in at once and is useful if you used a shared computer or lost a device.
+        "Log out" removes the cookie from the browser you are using and cancels this sign-in, so a copy of the cookie stops working too. In your settings, under &ldquo;Active sessions&rdquo;, you can sign out any one device from the list, or use "Log out on all devices", which cancels every sign-in at once and is useful if you used a shared computer or lost a device.
     </p>
 
     <h2 id="retention">7. How long we keep it</h2>

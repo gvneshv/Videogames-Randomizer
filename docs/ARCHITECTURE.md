@@ -25,31 +25,33 @@ limits, (c) SQLite's single writer, and (d) heavy jobs such as wallpaper generat
    the assertion was issued for our own callback** (see the security note below), then reads the SteamID64 from
    `claimed_id`.
 4. We create the `users` row if it is new and set the session cookie: Starlette's `SessionMiddleware` stores
-   `{"steamid": ..., "sv": <the user's session_version>, "sid": <this sign-in's id>}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`.
-   The only server-side session state is the `users.session_version` number and one small `user_sessions` row per sign-in (the id, when it started, when it was last used, a short browser label).
+   `{"steamid": ..., "sid": <this sign-in's id>}` in a cookie **signed** (not encrypted) with `SESSION_SECRET_KEY`.
+   The only server-side session state is one small `user_sessions` row per sign-in (the id, when it started, when it was last used, a short browser label).
 
 What an "account" is: a row in `users` keyed by SteamID64. We never see a Steam password and never store tokens.
 
 **Consequences (pros)**: no passwords, resets, e-mail, 2FA or JWT handling; any worker can serve any user; Steam does the identity work.
-The `user_sessions` table is small (at most 20 rows per person, see below) and is read in the same query that already checked `session_version`, so it adds no round trip.
+The `user_sessions` table is small (at most 20 rows per person, see below) and is read in the same query as the user (a join), so it adds no round trip.
 
 **Consequences (cons / things to manage)**:
 
 - **`SESSION_SECRET_KEY` is the master key.** Anyone who has it can forge a cookie for any SteamID. Keep it out of git
   and logs; rotating it logs everyone out.
-- **Revoking sessions: `users.session_version` and `user_sessions`.** A signature alone can't be revoked, so the cookie also carries the user's
-  `session_version` (`sv`) and the id of its own sign-in row (`sid`), and `routers/common.py: current_steamid` accepts it only while `sv` equals the database value
-  **and** a `user_sessions` row with that id exists and belongs to that user: one query per request (`crud.get_session_state`, a join; not measurable against the run-to-run noise of the 2,000-game page benchmark, 18-24 ms, which was measured before the join).
+- **Revoking sessions: the `user_sessions` rows.** A signature alone can't be revoked, so the cookie also carries the id of its own sign-in row (`sid`),
+  and `routers/common.py: current_steamid` accepts it only while a `user_sessions` row with that id exists and belongs to that user: one query per request (`crud.get_session_state`, a join; not measurable against the run-to-run noise of the 2,000-game page benchmark, 18-24 ms, which was measured before the join).
   - *Log out* (`POST /logout`) removes the cookie in this browser **and deletes its sign-in row**, so a copy of the cookie elsewhere stops working at once. The user's other devices have rows of their own and stay signed in.
-  - *Sign out one device* (`POST /settings/devices/{id}/sign-out`, from the list on the settings page) deletes that row; the device is signed out on its very next request. Only the signed-in person's own rows can be reached. Signing out this browser's own row behaves like "Log out".
-  - *Log out on all devices* (`POST /logout/all`, `crud.revoke_all_sessions`) deletes every row **and** increments the version, in one transaction. Either alone would end every login; both are kept on purpose (a row is what the list shows and what one sign-out removes, the version also covers a cookie whose row is somehow missing or still there).
-  - A cookie is accepted only if `sv` is an exact integer match, `sid` names this user's row **and the user exists**. Cookies without a `sid` (before the devices list existed), forged or mistyped values, someone else's `sid`, and cookies of deleted users all count as logged out and are cleared in the response. The last case
+  - *Sign out one device* (`POST /settings/devices/{id}/sign-out`, from "Active sessions" on the settings page) deletes that row; the device is signed out on its very next request. Only the signed-in person's own rows can be reached. Signing out this browser's own row behaves like "Log out".
+  - *Log out on all devices* (`POST /logout/all`, `crud.revoke_all_sessions`; the button is in the settings only, not on the main page) deletes every one of the user's rows, in one statement. That alone ends every login, a stolen or forgotten cookie included, because a cookie without its row is not a login.
+    (Until migration `a9c3e7b25d41` a per-user counter, `users.session_version`, was raised as well and carried in the cookie as `sv`. It had become redundant with the rows, so it was dropped; an old cookie that still carries `sv` is simply accepted or refused by its row.)
+  - A cookie is accepted only if `sid` names this user's row **and the user exists**. Cookies without a `sid` (before the devices list existed), forged or mistyped values, someone else's `sid`, and cookies of deleted users all count as logged out and are cleared in the response. The last case
     matters for the delete-my-data work: a still-signed cookie can no longer re-create a deleted account.
   - Rows: `crud.create_session` runs at sign-in (the callback). It deletes this user's rows unused for longer than the cookie lives (`session_max_age_seconds`), then keeps at most 20 (`MAX_SESSIONS_PER_USER`), dropping the least recently used, in one transaction with the insert. Rows of people who never sign in again stay until their account goes (at most 20 each).
     `last_used` is refreshed at most once a day, like `last_seen` (`crud.touch_session`, one conditional UPDATE). The label ("Firefox on Linux") is guessed from the User-Agent by `app/account/device_label.py`; only the label is stored, never the header, never an IP address.
     The migration `d7a2f5c9e813` starts the table empty, so **every cookie issued before it stops working once**: everyone signs in again (harmless before launch; a deliberate step to know about if it is ever applied to a live site).
+    The later migration `a9c3e7b25d41` (drops `users.session_version`) signs nobody out: the rows stay. Its downgrade puts the column back at 0 but an older version of the code also wants `sv` in the cookie, so after going back everyone signs in once more.
+    `list_sessions` orders by `last_used`, then `created_at`, newest first (`last_used` is a date, so two devices used the same day are told apart by their sign-in time); the settings page puts this browser's own row on top.
   - Both logouts are POST (a GET that changes state can be fired by any page that embeds a link or image).
-  - Nothing bumps the version automatically yet, apart from "Log out on all devices". A future "my account was compromised" flow would.
+  - Nothing ends sessions automatically yet, apart from the cookie's own expiry and "Log out on all devices". A future "my account was compromised" flow would call `revoke_all_sessions`.
 - **Steam being down means nobody can log in** (people already logged in keep working).
 - **Cookie settings (configured in `app/main.py`):** `HttpOnly` and `SameSite=Lax` (both set by Starlette), `Max-Age` from
   `SESSION_MAX_AGE_SECONDS` (default 30 days), and the `Secure` flag whenever `APP_BASE_URL` starts with `https://`
@@ -96,7 +98,7 @@ The `user_sessions` table is small (at most 20 rows per person, see below) and i
 
 | Action | What happens | Cost |
 |---|---|---|
-| Open the page | Read cookie -> check its session version (one primary-key lookup) -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
+| Open the page | Read cookie -> check its sign-in row (one join with the user) -> read the user's games from the DB -> render HTML | 18 ms for a 2,000-game library, 577 KB raw but **14 KB gzipped** (measured) |
 | Tick games + Apply | One `POST /games/inclusion`: a single UPDATE for the whole batch | 7 ms for 500 changes (measured) |
 | Pick a game | Read the user's included games, choose one in Python | cheap |
 | Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core). On a local PostgreSQL 16 over loopback, no PgBouncer: ~0.24 s first sync, ~0.22 s re-sync (median of 5, measured); a real network adds a round trip per statement, and a sync is two statements per 150 games |
@@ -326,7 +328,7 @@ created_at, consented_at)` or columns on `users`. It is derived data: if the vol
 
 **Per user (always filtered by SteamID)**
 
-- `users` (exists) + `last_synced_at`, `session_version`, `persona_name` and `account_id_encrypted` (the account ID, section 9).
+- `users` (exists) + `last_synced_at`, `persona_name` and `account_id_encrypted` (the account ID, section 9). (`session_version` was added and later dropped, see section 2.)
 - `user_sessions` (exists): one row per signed-in browser (`id`, `steamid`, `created_at`, `last_used`, `device`); see section 2. Listed in the privacy policy and the data export (without the id); `crud.delete_user` removes the rows (no `ON DELETE CASCADE`).
 - `user_games` (exists): `included_in_random`, `completed`.
 - **Hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
@@ -397,8 +399,10 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
-- *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the account ID.
-  Sections: account (name, the ID), the library (when it was last fetched, and the existing `POST /games/refresh`), signed-in devices (the list from `user_sessions`: browser label, when it started, last active day, "This device" marked, a Sign out button for each other device, plus the existing `POST /logout/all`),
+- *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the ids of the person's sign-ins.
+  A wide panel (`.workspace.settings-page`) with a grid of cards, so it fits the screen without scrolling and a new card (the wallpaper generator) needs no CSS. The name and the account ID are **not** here: the main page shows them.
+  Cards: the library (when it was last fetched, and the existing `POST /games/refresh`), sessions (how many browsers are logged in; an "Active sessions" button that opens a pop-up, a native `<dialog>` opened by `js/open-dialog.js`, and the existing `POST /logout/all`, which is outside the pop-up and works without script),
+  and the pop-up itself lists `user_sessions`: browser label with "This device" next to it (this browser first, then the others, most recently used first), when it started, last active day, a Sign out button for each other device; signing one out returns to `/settings#sessions`, which reopens the pop-up,
   and **delete your account**: `POST /settings/delete` needs the word `delete` typed (compared without case and spaces; a plain form, no script needed; the form field is read by hand from the first 1 KiB of the body because FastAPI's `Form` would add the python-multipart dependency for one field),
   is limited to 5 an hour per address, calls `app.account.erase.erase_account` (the same wallpaper-then-rows deletion as the operator command), clears the session cookie and redirects to `/?notice=account_deleted`, which shows a dialog.
   Other devices stop working by themselves: their cookie names a user that no longer exists. A wrong word changes nothing (`/settings?notice=confirmation_failed`, a dialog).
@@ -463,7 +467,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
    and credentials written at start-up from `POSTGRES_PASSWORD`, a `migrate` service that runs `alembic upgrade head` before the app starts, and the `backup` service: daily, 7 days kept, `pg_dump` -> `age`
    encryption to a public key -> `rclone` off-site; the Fernet key and the age private key are in no backup). Migrations go to PostgreSQL directly (`MIGRATION_DATABASE_URL`); migrating through PgBouncer has not been tried.
    The restore was practiced with the scripts outside Docker; the first real host must repeat it (docs/DEPLOYMENT.md, sections 4 and 8). Still open: TLS to PostgreSQL/PgBouncer (the hops stay inside Docker networks), an alert when a backup fails (only the healthcheck shows it).
-3. Session hardening: ~~`https_only`, explicit `max_age`, `session_version`, logout as POST~~ done (section 2). Built in step 5: the secrets come from `.env.production`,
+3. Session hardening: ~~`https_only`, explicit `max_age`, per-session revocation, logout as POST~~ done (section 2). Built in step 5: the secrets come from `.env.production`,
    `APP_BASE_URL` is required to be set (use `https://`; that is what turns on the `Secure` flag), and uvicorn runs with `--proxy-headers --forwarded-allow-ips 172.29.250.10`, the fixed address of the Nginx container
    (a test checks the two agree). Trusted: **only** the proxy's address, never `*`, because the rate limits (item 5) identify people by that IP. Measured with real Nginx in front of real uvicorn:
    forged `X-Forwarded-For` headers do not change the bucket (Nginx overwrites the header with `$remote_addr`). The app's own port is not published; only Nginx publishes 80 and 443.
