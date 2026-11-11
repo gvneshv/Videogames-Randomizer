@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
 # (see routers/library.py and routers/auth.py).
 # A whitelist (never echoing the parameter back) so a crafted link can only ever show one of our own messages.
-NOTICES = {"sync_cooldown", "sync_busy", "steam_unavailable", "login_failed"}
+NOTICES = {"sync_cooldown", "sync_busy", "steam_unavailable", "login_failed", "account_deleted"}
 
 
 def notice_from_query(request: Request) -> dict:

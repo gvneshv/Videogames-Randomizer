@@ -85,6 +85,7 @@
 
         {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login; the second button ends
            every login of this account, including a stolen or forgotten cookie (see users.session_version). #}
+        <a class="btn" href="/settings">Settings</a>
         <form action="/logout" method="post" class="inline-form">
             <button class="btn" type="submit">Log out</button>
         </form>
@@ -103,6 +104,12 @@
         {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
         {% if notice == "login_failed" %}
             {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
+        {# Set by POST /settings/delete after it has erased the account and cleared the cookie (?notice=account_deleted); the person is signed out by now, hence this branch. #}
+        {% elif notice == "account_deleted" %}
+            {% call alert("account-deleted-dialog", "Your account was deleted") %}
+                Your library, your choices, your account ID and your wallpaper were removed, and you were signed out on every device.
+                You can sign in through Steam again at any time to start over with a fresh account.
+            {% endcall %}
         {% endif %}
     {% elif error == "no_games" %}
         {# "Pick a game" was pressed before any library was fetched. #}

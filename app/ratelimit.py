@@ -49,4 +49,9 @@ INCLUSION_LIMIT = "30/minute"
 # Nobody legitimately presses "Pick a random game" more often than every couple of seconds.
 RANDOMIZE_LIMIT = "30/minute"
 
+# "Delete my account" is the one irreversible button.
+# The typed confirmation word already guards against a slip; this stops a script holding a stolen cookie from trying in a loop.
+# A person deletes their account once, so 5 an hour is far more than any honest use needs.
+DELETE_ACCOUNT_LIMIT = "5/hour"
+
 limiter = Limiter(key_func=get_remote_address)
