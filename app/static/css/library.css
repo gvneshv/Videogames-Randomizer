@@ -51,21 +51,4 @@
     .library-list { flex: none; max-height: 55dvh; }
 }
 
-/* Modal dialogs: the one pattern for every message on the site (see templates/_dialogs.html).
- * Opened by auto-open-dialog.js (messages the server decides to show) or by library.js (things that went wrong after a click).
- * A native <dialog> is centered and focus-trapped by the browser when shown with showModal(). */
-.dialog {
-    width: min(28rem, calc(100vw - 2rem));
-    padding: 1.25rem;
-    border: 2px solid var(--color-accent);
-    border-radius: 12px;
-    background: var(--color-surface);
-    color: var(--color-text);
-}
-/* A neutral dimming scrim; ::backdrop does not reliably inherit custom properties, so this one color is deliberately literal. */
-.dialog::backdrop { background: rgb(0 0 0 / 0.55); }
-.dialog h2 { margin-bottom: 0.5rem; }
-.dialog p { margin: 0 0 1rem; }
-.dialog form { margin: 0; text-align: right; }
-/* Several buttons (each in its own form, because one of them posts and one just closes): one row, main action last. */
-.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+/* The modal dialogs themselves (`.dialog`) are styled in app.css: pages without the library panel have them too. */

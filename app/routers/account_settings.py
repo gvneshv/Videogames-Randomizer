@@ -1,5 +1,6 @@
-"""The settings page: the account ID, fetching the library again, the signed-in devices, and deleting the account.
+"""The settings page: fetching the library again, the active sessions, and deleting the account.
 
+The name and the account ID are not here: the main page already shows them, and a second copy would only be a second place to keep secret.
 Everything here is about the signed-in person's own account, so a visitor who is not signed in is sent to the main page, and nothing on this page is cached.
 Deleting is the one destructive action: it needs the confirmation word typed (not just a click), is rate limited, and ends the session.
 Signing out on every device (`POST /logout/all`) and fetching the library (`POST /games/refresh`) are the existing endpoints (routers/auth.py, routers/library.py);
@@ -7,22 +8,20 @@ this page only gives them a home.
 Signing out ONE device (`POST /settings/devices/{id}/sign-out`) lives here, next to the list it belongs to.
 """
 
-import logging
 from urllib.parse import parse_qs
 
-from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.account.erase import erase_account
 from app.db import crud
+from app.db.models import UserSession
 from app.db.session import get_db, run_db
 from app.ratelimit import DELETE_ACCOUNT_LIMIT, limiter
 from app.routers.common import SESSION_ID_KEY, CurrentSteamId, templates
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
 
 #: The word a person types to delete their account.
 #  Compared without regard to case and surrounding spaces; shown in the template from this same value.
@@ -39,37 +38,33 @@ async def typed_confirmation(request: Request) -> str:
     return parse_qs(body).get("confirmation", [""])[0]
 
 
-async def load_account_id(db: Session, steamid: str) -> str | None:
-    """The person's own account ID, issued on first use; None if the key cannot read the stored one.
+def current_device_first(devices: list[UserSession], current_session_id: object) -> list[UserSession]:
+    """The list as the page shows it: this browser's own sign-in on top, then the others, most recently used first.
 
-    A key that cannot read the stored IDs is the operator's problem and must not take the page down with it: the page shows no ID, and this log line is the signal.
-    The ID itself (and the SteamID) stay out of the log.
+    `devices` arrives newest-use first (`crud.list_sessions`); the sort is stable, so that order is kept within the two groups.
+    `current_session_id` is whatever the cookie holds (a string for a real login).
     """
-    try:
-        return await run_db(crud.ensure_account_id, db, steamid)
-    except InvalidToken:
-        logger.error("A stored account ID cannot be decrypted: is USER_ID_ENCRYPTION_KEY the key the data was written with?")
-        return None
+    return sorted(devices, key=lambda device: device.id != current_session_id)
 
 
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     if steamid is None:
         return RedirectResponse("/", status_code=303)
+    current_session_id = request.session.get(SESSION_ID_KEY)
     context = {
         "steamid": steamid,
-        "display_name": await run_db(crud.get_persona_name, db, steamid),
-        "account_id": await load_account_id(db, steamid),
         "last_fetched": await run_db(crud.get_last_synced_at, db, steamid),
-        "devices": await run_db(crud.list_sessions, db, steamid),
-        # Which row is this browser: it is marked "This device" and has no sign-out button (that is what "Log out" on the main page is for).
-        "current_session_id": request.session.get(SESSION_ID_KEY),
+        # Which row is this browser: it is marked "This device", listed first, and has no sign-out button (that is what "Log out" on the main page is for).
+        "devices": current_device_first(await run_db(crud.list_sessions, db, steamid), current_session_id),
+        "current_session_id": current_session_id,
         "confirmation_word": CONFIRMATION_WORD,
         # A whitelist, like the main page's notices: a crafted link can only ever show one of our own messages.
         "notice": "confirmation_failed" if request.query_params.get("notice") == "confirmation_failed" else None,
     }
     response = templates.TemplateResponse(request, "settings.html", context)
-    # The account ID is a secret (a deletion request has to quote it): never let a cache that someone else could read later (the back/forward cache on a shared computer) keep it.
+    # The page carries the ids of the person's sign-ins (in the sign-out forms):
+    # never let a cache that someone else could read later (the back/forward cache on a shared computer) keep it.
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -80,6 +75,8 @@ async def sign_out_device(session_id: str, request: Request, steamid: CurrentSte
     Idempotent: an id that is already gone (or is not this person's) simply changes nothing.
 
     If it is THIS browser's own sign-in, the cookie is cleared as well and the person lands on the main page, exactly like "Log out".
+    Otherwise they return to the settings with the list of sessions open again (`#sessions`, see js/open-dialog.js),
+    because signing out several devices in a row is the usual use.
     Only the signed-in person's own rows can be reached: `delete_session` matches the id AND the user.
     """
     if steamid is None:
@@ -88,7 +85,7 @@ async def sign_out_device(session_id: str, request: Request, steamid: CurrentSte
     if session_id == request.session.get(SESSION_ID_KEY):
         request.session.clear()
         return RedirectResponse("/", status_code=303)
-    return RedirectResponse("/settings", status_code=303)
+    return RedirectResponse("/settings#sessions", status_code=303)
 
 
 @router.post("/settings/delete")

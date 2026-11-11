@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import settings
 from app.db import crud
-from app.db.models import User, UserGame
+from app.db.models import User, UserGame, UserSession
 from app.db.session import Base, get_db
 from app.main import app
 from app.steam.client import Game as SteamGame
@@ -64,7 +64,7 @@ def test_a_visitor_who_is_not_signed_in_is_sent_to_the_main_page(client):
     assert response.status_code == 303 and response.headers["location"] == "/"
 
 
-def test_the_page_shows_the_account_the_library_and_the_two_actions(db, client, login_as):
+def test_the_page_offers_the_library_the_sessions_and_the_deletion(db, client, login_as):
     member(db, ME)
     login_as(client, ME)
 
@@ -72,23 +72,47 @@ def test_the_page_shows_the_account_the_library_and_the_two_actions(db, client, 
     html = response.text
 
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
-    assert f">{crud.get_account_id(db, ME)}</button>" in html
-    assert '<script src="/static/js/account-id.js" defer></script>' in html
     assert '<form action="/games/refresh" method="post"' in html
     assert '<form action="/logout/all" method="post"' in html
     assert '<form action="/settings/delete" method="post"' in html
     assert "Type <strong>delete</strong> to confirm" in html
     assert 'name="confirmation"' in html and "required" in html
+    # The list of sessions is a pop-up opened by a button.
+    assert 'data-opens-dialog="sessions-dialog"' in html and '<dialog id="sessions-dialog"' in html
+    assert '<script src="/static/js/open-dialog.js" defer></script>' in html
 
 
-def test_only_my_own_id_is_on_the_page(db, client, login_as):
+def test_the_name_and_the_account_id_are_on_the_main_page_and_not_repeated_here(db, client, login_as):
+    """They moved on purpose (one place to keep secret).
+    If they ever come back to the settings, this test is the one to change."""
     member(db, OTHER)
     member(db, ME)
     login_as(client, ME)
 
-    html = client.get("/settings", headers=BROWSER).text
+    settings_html = client.get("/settings", headers=BROWSER).text
+    index = client.get("/", headers=BROWSER).text
 
-    assert crud.get_account_id(db, OTHER) not in html
+    assert crud.get_account_id(db, ME) in index
+    assert crud.get_account_id(db, ME) not in settings_html and crud.get_account_id(db, OTHER) not in settings_html
+    assert 'id="account-id"' not in settings_html and "Logged in as" not in settings_html
+    assert "account-id.js" not in settings_html
+
+
+def test_the_library_text_does_not_promise_a_fetch_rate(db, client, login_as):
+    member(db, ME)
+    login_as(client, ME)
+
+    assert "every few minutes" not in client.get("/settings", headers=BROWSER).text
+
+
+def test_the_page_says_how_many_browsers_are_logged_in(db, client, login_as):
+    member(db, ME)
+    login_as(client, ME)
+    assert "1 browser is logged in" in client.get("/settings", headers=BROWSER).text
+
+    crud.create_session(db, ME, "Safari on iOS", datetime.timedelta(days=30))
+
+    assert "2 browsers are logged in" in client.get("/settings", headers=BROWSER).text
 
 
 def test_the_page_says_when_the_library_was_last_fetched(db, client, login_as):
@@ -114,7 +138,10 @@ def test_an_unknown_notice_shows_nothing(db, client, login_as):
     member(db, ME)
     login_as(client, ME)
 
-    assert "<dialog" not in client.get("/settings?notice=<script>alert(1)</script>", headers=BROWSER).text
+    html = client.get("/settings?notice=<script>alert(1)</script>", headers=BROWSER).text
+
+    # No message dialog (the page always contains the closed list of sessions, which is not a message), and nothing echoed back.
+    assert "data-auto-open" not in html and "confirmation-failed-dialog" not in html and "<script>alert(1)</script>" not in html
 
 
 # --- deleting --------------------------------------------------------------------------------------------------------------------------
@@ -244,10 +271,32 @@ def test_the_page_lists_each_device_and_marks_this_one(db, client, login_as):
     html = client.get("/settings", headers=BROWSER).text
 
     assert "Firefox on Linux" in html and "Safari on iOS" in html
-    assert html.count("This device") == 1 and html.index("This device") > html.index("Firefox on Linux")
+    # "This device" sits right after the name, on the same line, as plain text in the theme colour (no box).
+    assert '<strong>Firefox on Linux</strong> <span class="device-current">This device</span>' in html
+    assert html.count("This device") == 1
     # Only the OTHER device has a sign-out button: this one is what "Log out" on the main page is for.
     assert _forms_for_devices(html) == [f"/settings/devices/{other}/sign-out"]
     assert mine not in "".join(_forms_for_devices(html))
+
+
+def _listed_devices(html: str) -> list[str]:
+    return re.findall(r'<div class="device-name">\s*<strong>([^<]+)</strong>', html)
+
+
+def test_this_device_is_first_and_the_others_follow_most_recently_used_first(db, client, login_as):
+    member(db, ME)
+    mine = login_as(client, ME, device="Firefox on Linux")
+    now = crud.utcnow()
+    for name, ago in (("Edge on Windows", datetime.timedelta(days=10)), ("Safari on iOS", datetime.timedelta(0)), ("Chrome on Android", datetime.timedelta(days=2))):
+        crud.create_session(db, ME, name, datetime.timedelta(days=30), now=now - ago)
+    # Used today, like the Safari one, but signed in the longest ago of all: by the sorting rules of the list alone it would come SECOND.
+    # (Used long ago would not do as a test: the request itself refreshes this browser's day, see crud.touch_session.)
+    db.execute(update(UserSession).where(UserSession.id == mine).values(last_used=now, created_at=now - datetime.timedelta(days=30)))
+    db.commit()
+
+    html = client.get("/settings", headers=BROWSER).text
+
+    assert _listed_devices(html) == ["Firefox on Linux", "Safari on iOS", "Chrome on Android", "Edge on Windows"]
 
 
 def test_the_list_never_shows_another_accounts_devices(db, client, login_as):
@@ -280,7 +329,8 @@ def test_signing_out_another_device_ends_that_login_and_keeps_this_one(db, clien
 
     response = client.post(f"/settings/devices/{phone_sid}/sign-out")
 
-    assert response.status_code == 303 and response.headers["location"] == "/settings"
+    # Back to the settings with the list of sessions open again (js/open-dialog.js reads the #sessions), to sign out the next one.
+    assert response.status_code == 303 and response.headers["location"] == "/settings#sessions"
     assert 'class="steam-signin"' in phone.get("/", headers=BROWSER).text  # the phone is signed out
     assert client.get("/settings", headers=BROWSER).status_code == 200  # this browser is not
     assert "Chrome on Android" not in client.get("/settings", headers=BROWSER).text
@@ -315,7 +365,7 @@ def test_signing_out_an_unknown_device_changes_nothing(db, client, login_as):
 
     response = client.post("/settings/devices/no-such-id/sign-out")
 
-    assert response.status_code == 303 and response.headers["location"] == "/settings"
+    assert response.status_code == 303 and response.headers["location"] == "/settings#sessions"
     assert len(crud.list_sessions(db, ME)) == 1
 
 

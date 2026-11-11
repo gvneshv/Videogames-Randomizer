@@ -1,0 +1,45 @@
+/*
+ * Opens a closed <dialog> from a button, as a real modal (centered, page dimmed, focus inside, Esc closes it).
+ *
+ * Markup: <button type="button" data-opens-dialog="some-id">, and a <dialog id="some-id"> somewhere on the page.
+ * Used by the settings page for the list of active sessions (templates/settings.html).
+ *
+ * The address can also ask for a dialog: for a <dialog class="dialog-wide"> the hash is its id without the "-dialog" ending,
+ * so `/settings#sessions` opens `sessions-dialog`.
+ * The server uses this to bring the person back to the open list after signing a device out, so that several devices can be signed out in a row.
+ * Closing the dialog removes the hash, so a reload does not open it again.
+ *
+ * Server-decided messages (a `?notice=` redirect) are a different pattern: see auto-open-dialog.js.
+ * Without script the buttons do nothing and the dialog stays closed; nothing else on the page depends on it.
+ */
+(function () {
+  "use strict";
+
+  function open(dialog) {
+    if (dialog && typeof dialog.showModal === "function" && !dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  document.querySelectorAll("[data-opens-dialog]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      open(document.getElementById(button.getAttribute("data-opens-dialog")));
+    });
+  });
+
+  document.querySelectorAll("dialog.dialog-wide").forEach(function (dialog) {
+    var name = dialog.id.replace(/-dialog$/, "");
+    dialog.addEventListener("close", function () {
+      if (window.location.hash === "#" + name) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      }
+    });
+    if (window.location.hash === "#" + name) {
+      open(dialog);
+    }
+  });
+})();

@@ -112,6 +112,30 @@ a { color: var(--color-accent); }
  * Long reading text in the usual single panel: wider than the default 44rem so the data table is readable, left-aligned (the main panel centers by default),
  * and scrolling inside the panel like every other long content here. */
 .workspace.legal-page .main-panel { width: min(100%, 60rem); max-height: 100%; align-self: stretch; }
+
+/* Modal dialogs: the one pattern for every message on the site (see templates/_dialogs.html), here because every page can show one.
+ * Opened by auto-open-dialog.js (messages the server decides to show),
+ * by library.js (things that went wrong after a click) or by open-dialog.js (a button on the settings page).
+ * A native <dialog> is centered and focus-trapped by the browser when shown with showModal(). */
+.dialog {
+    width: min(28rem, calc(100vw - 2rem));
+    padding: 1.25rem;
+    border: 2px solid var(--color-accent);
+    border-radius: 12px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    /* A dialog opened from inside the (centered) main panel would inherit its centering; every dialog reads the same way. */
+    text-align: left;
+}
+/* A dialog that holds a list rather than a sentence or two. */
+.dialog.dialog-wide { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+/* A neutral dimming scrim; ::backdrop does not reliably inherit custom properties, so this one color is deliberately literal. */
+.dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+.dialog h2 { margin-bottom: 0.5rem; }
+.dialog p { margin: 0 0 1rem; }
+.dialog form { margin: 0; text-align: right; }
+/* Several buttons (each in its own form, because one of them posts and one just closes): one row, main action last. */
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 .legal { text-align: left; }
 .legal h1 { margin-bottom: 0.25rem; }
 .legal h2 { margin-top: 2rem; font-size: 1.3rem; }
@@ -301,17 +325,27 @@ a { color: var(--color-accent); }
 
 /* The big title of the main panel: the same pixel font as the ID and the badges, sized so "Videogames Randomizer" fits one line on a phone.
  * Only the main page uses it; the smaller title in the header stays in the heading font, which stays readable at that size. */
-/* ---- Settings page (templates/settings.html) ---- */
-.settings-section { max-width: 34rem; margin: 1.5rem auto 0; padding-top: 1rem; border-top: 1px solid var(--color-border); }
-.settings-section h2 { margin-bottom: 0.4rem; font-size: 1.15rem; }
-.settings-danger { border-top-color: var(--color-error); }
+/* ---- Settings page (templates/settings.html) ----
+ * Wider than the default single panel, so the cards sit side by side and the page fits the screen without scrolling.
+ * The grid wraps by itself: a new card (the wallpaper generator) needs no CSS, and a phone gets one card per row. */
+.workspace.settings-page .main-panel { width: min(100%, 66rem); }
+.settings-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.settings-head h1 { margin: 0; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--gap); margin-top: 1.25rem; align-items: start; }
+.settings-card { padding: 1rem; border: 1px solid var(--color-border); border-radius: 10px; }
+.settings-card h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.settings-card p { margin: 0 0 0.75rem; }
+.settings-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.settings-danger { border-color: var(--color-error); }
 .settings-danger h2 { color: var(--color-error); }
-/* The signed-in devices list: one row per browser, the sign-out button at the right; on a narrow screen the button wraps under the text. */
+/* The list of active sessions (in the dialog): one row per browser, the sign-out button at the right; on a narrow screen the button wraps under the text. */
 .device-list { margin: 0.75rem 0; padding: 0; list-style: none; text-align: left; }
 .device-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--color-border); }
-.device-info { display: flex; flex-direction: column; gap: 0.15rem; }
+/* The text takes the room and wraps; the button stays at the right instead of dropping under it as soon as the line is a little long. */
+.device-info { display: flex; flex: 1 1 14rem; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .device-meta { color: var(--color-muted); font-size: 0.9rem; }
-.device-current { margin-left: 0.4rem; padding: 0.05rem 0.45rem; border: 1px solid var(--color-accent); border-radius: 999px; color: var(--color-accent); font-size: 0.8rem; }
+/* "This device" is just coloured text next to the name: no box. */
+.device-current { margin-left: 0.4rem; color: var(--color-accent); font-size: 0.9rem; }
 .delete-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
 .delete-form label { flex-basis: 100%; }
 .text-input {
