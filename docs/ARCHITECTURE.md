@@ -103,7 +103,7 @@ The `user_sessions` table is small (at most 20 rows per person, see below) and i
 | Pick a game | Read the user's included games, choose one in Python | cheap |
 | Fetch my games | Call Steam's `GetOwnedGames`, then insert/update every game | **the expensive one**; after the bulk upsert (section 5, item 1) ~0.27 s first sync and ~0.29 s re-sync of 2,000 games on a local SQLite file, down from ~2.1 s and ~1.0 s (measured, sandbox, one core). On a local PostgreSQL 16 over loopback, no PgBouncer: ~0.24 s first sync, ~0.22 s re-sync (median of 5, measured); a real network adds a round trip per statement, and a sync is two statements per 150 games |
 | 404 page | Render a template | ~1 ms (measured) |
-| (future) wallpaper | Download ~150 covers, render, encode | ~1-3 s CPU and ~255 MB RAM at 4K (measured, excluding download time) |
+| `POST /settings/wallpaper` | Download ~150 covers, render, encode (synchronous, one at a time per process, 6 an hour per address) | ~1-3 s CPU and ~255 MB RAM at 4K (measured, excluding download time) |
 
 ## 4. What is stored where
 
@@ -113,7 +113,7 @@ The `user_sessions` table is small (at most 20 rows per person, see below) and i
 | Browser localStorage | `theme`, `unlockedThemes` | per browser, never sent to the server |
 | DB, **global** (shared by everyone) | `games`: appid + name (+ future metadata, genres, content flags) | one row per game ever seen, however many users own it |
 | DB, **per user** | `users` (steamid, persona_name, created_at, encrypted account ID), `user_games` (steamid, appid, included_in_random, completed, added_at), future lists | scoped by SteamID |
-| Disk (future) | one wallpaper JPEG per user | regenerable, so it needs no backup |
+| Disk | one wallpaper JPEG per user | regenerable, so it needs no backup |
 | Nowhere | passwords, e-mail, Steam tokens, cover art copies | |
 
 Sizes **(estimate)**: a `user_games` row is on the order of 100 bytes with its index. 100,000 users x 300 games =
@@ -303,9 +303,15 @@ built, keeps nothing on disk except the finished wallpaper. If load ever demands
 front of the CDN does it without touching the database - but that is still storing copies, so decide the legal
 question first.
 
-Wallpapers: one file per user (`MEDIA_DIR/wallpapers/<steamid>.jpg`, the name built only from the numeric SteamID),
-overwritten on regeneration, served to its owner only. Track it with `user_wallpapers(steamid PK, width, height,
-created_at, consented_at)` or columns on `users`. It is derived data: if the volume is lost, users regenerate it.
+Wallpapers (built): one file per user (`MEDIA_DIR/wallpapers/<steamid>.jpg`, the name built only from the numeric SteamID),
+replaced atomically (`.jpg.part` then `os.replace`) on regeneration and served to its owner only. The file is the truth for
+"does this person have one"; the only database state is `users.use_wallpaper`, whether it is the page background.
+`GET /wallpaper.css` is a per-user stylesheet (`body { background-image: url(/wallpaper.jpg?v=<mtime>) }` while the switch is on, empty
+otherwise; `private, no-cache, Vary: Cookie`), because the CSP forbids inline styles. `/wallpaper.jpg?v=` is `immutable` for a year: the
+version in the URL changes with every new file. The build runs inside the request (limit 45 s, under Nginx's 60 s `proxy_read_timeout`);
+a per-process guard refuses a second build for the same person. This replaces the background job + polling that was planned: simpler, and
+enough while the limit is 6 an hour and one render runs at a time. If it ever times out in practice, move `build_wallpaper` into a worker.
+It is derived data: if the volume is lost, users regenerate it.
 
 ## 8. Proposed data model
 
@@ -400,9 +406,10 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
 - *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the ids of the person's sign-ins.
-  A wide panel (`.workspace.settings-page`) with a grid of cards, so it fits the screen without scrolling and a new card (the wallpaper generator) needs no CSS. The name and the account ID are **not** here: the main page shows them.
-  Cards: the library (when it was last fetched, and the existing `POST /games/refresh`), sessions (how many browsers are logged in; an "Active sessions" button that opens a pop-up, a native `<dialog>` opened by `js/open-dialog.js`, and the existing `POST /logout/all`, which is outside the pop-up and works without script),
-  and the pop-up itself lists `user_sessions`: browser label with "This device" next to it (this browser first, then the others, most recently used first), when it started, last active day, a Sign out button for each other device; signing one out returns to `/settings#sessions`, which reopens the pop-up,
+  A wide panel (`.workspace.settings-page`) with a grid of cards (one column on a phone, two from 40rem, four from 62rem; `.settings-wide` spans two columns, `.settings-full` the row), so it fits a 1366x768 screen without scrolling: library, sessions and the wide wallpaper card share the first row, the deletion card is the second. The name and the account ID are **not** here: the main page shows them.
+  Cards: the library (when it was last fetched, and the existing `POST /games/refresh`), sessions (how many browsers are logged in; an "Active sessions" button that opens a pop-up, a native `<dialog>` opened by `js/open-dialog.js`; without script the pop-up cannot be opened),
+  and the pop-up itself lists `user_sessions`: browser label with "This device" next to it (this browser first, then the others, most recently used first), when it started, last active day, a Sign out button for each other device; signing one out returns to `/settings#sessions`, which reopens the pop-up.
+  The pop-up's button row holds the existing `POST /logout/all` ("Log out on all devices") next to Close,
   and **delete your account**: `POST /settings/delete` needs the word `delete` typed (compared without case and spaces; a plain form, no script needed; the form field is read by hand from the first 1 KiB of the body because FastAPI's `Form` would add the python-multipart dependency for one field),
   is limited to 5 an hour per address, calls `app.account.erase.erase_account` (the same wallpaper-then-rows deletion as the operator command), clears the session cookie and redirects to `/?notice=account_deleted`, which shows a dialog.
   Other devices stop working by themselves: their cookie names a user that no longer exists. A wrong word changes nothing (`/settings?notice=confirmation_failed`, a dialog).
@@ -492,7 +499,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
    `tests/test_security.py` scans the templates and scripts, so a change the policy would block fails the test run. **Not checked in a real browser:**
    the policy was checked against the templates and the HTTP responses only, so open every page once with the devtools console visible and look for
    "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
-   use an inline `style=` attribute.
+   use an inline `style=` attribute (done: `GET /wallpaper.css`).
 9. ~~Privacy policy, terms, footer links.~~ Done (section 9): `/privacy`, `/tos`, the footer, and the guard tests. Delete-my-data: the account ID, its display with click-to-copy and the deletion command exist;
    still to do: self-delete in a settings page, a lawyer's review. Log and backup retention are built (items 2 and 6; docs/DEPLOYMENT.md has the key-backup notes), but unproven until the acceptance checks have run on a real host.
 10. ~~Health check~~ `/healthz` done (`routers/health.py`: 200, or 503 when `SELECT 1` through the app's own pool fails; the error goes to the log, not
@@ -508,8 +515,10 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
 **Before metadata/enrichment** - tables and migration above; a background worker that fetches each game once, slowly,
 with status and backoff; HTML sanitizing; hotlink decision implemented.
 
-**Before wallpaper goes live** - consent flag; endpoint that takes the browser's screen size and starts a background build;
-status polling; per-user storage; per-user rate limit; separate worker if memory is tight; no download button (decided).
+**Wallpaper** - built (settings card: create, switch default/own, download). The earlier "no download button" decision was reversed by the
+owner: the picture is the person's own, and the note beside the button states it is for personal, non-commercial use and that the covers belong
+to their rights holders. Still open: run it once against Valve's real CDN (the cover URL pattern is unverified from the sandbox), and check the
+production volume is writable by the app's user while the container is read-only (`/data`).
 
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
@@ -547,7 +556,7 @@ app/
   steam/           everything that talks to Steam
     client.py        owned games, display name, timeouts, the two error types
     auth.py          OpenID login URL and assertion check
-  wallpaper/       collage background (not yet wired to the site)
+  wallpaper/       collage background (used by routers/wallpaper.py)
     engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool;  storage.py  the file path per user
     delete.py        operator command: delete one person's wallpaper (`python -m app.wallpaper.delete`)
   templates/  static/

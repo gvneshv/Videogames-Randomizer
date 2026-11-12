@@ -52,7 +52,7 @@
 
     <h2 id="collect">3. What we collect, and why</h2>
     <p>
-        The first seven rows are the data that is stored with your account. The last two are technical data that every website produces.
+        The first eight rows are the data that is stored with your account. The last two are technical data that every website produces.
         "Legal basis" refers to the GDPR and similar laws: <em>service</em> means we need it to give you the service you asked for;
         <em>security</em> means our legitimate interest in keeping the service working and safe.
     </p>
@@ -105,6 +105,12 @@
                     <td>Service, and security</td>
                 </tr>
                 <tr>
+                    <th scope="row">Your wallpaper (one picture made from the covers of your games) and whether it is your page background</th>
+                    <td>Us, when you press "Create my wallpaper" in your settings</td>
+                    <td>To show it as your background if you choose that, and to let you download it. It is built from the cover images of the games in your library, which our server downloads from Valve for that moment; only the finished picture is kept. Only you can fetch it</td>
+                    <td>Service</td>
+                </tr>
+                <tr>
                     <th scope="row">IP address, time, the address requested, the response status, and (in the web server's log) your browser's identification string</th>
                     <td>Your browser, with every request</td>
                     <td>To keep the service running and safe: finding errors, blocking abuse, and limiting how many requests one address can make in a short time</td>
@@ -144,8 +150,9 @@
             can technically access it; it may not use it for its own purposes. The server may be outside your country.
         </li>
         <li>
-            <strong>Valve's content network (planned).</strong> When game cover images are shown, your browser will load them directly from Valve's servers, so Valve will see your IP address
-            and the fact that you requested those images. We do not store the images.
+            <strong>Valve's content network.</strong> When you create a wallpaper, our server (not your browser) downloads the cover images of your games from Valve's servers.
+            Valve sees our server's address and the images requested, not your address, and we do not keep the downloaded images, only the finished picture.
+            When cover images are shown on the pages themselves (planned, section 12), your browser will load them directly from Valve, and Valve will see your IP address.
         </li>
         <li>
             <strong>GitHub.</strong> The footer links to the author's GitHub profile. Nothing from GitHub is loaded on our pages; if you follow the link, GitHub's policy applies.
@@ -188,9 +195,9 @@
 
     <h2 id="retention">7. How long we keep it</h2>
     <ul>
-        <li><strong>Account data</strong> (everything in the first seven rows of section 3): until you ask for it to be deleted.</li>
+        <li><strong>Account data</strong> (everything in the first eight rows of section 3): until you ask for it to be deleted.</li>
         <li>
-            <strong>Inactive accounts:</strong> an account that has not been used for 12 months will be deleted, with everything in the first seven rows of section 3, as if you had asked for it.
+            <strong>Inactive accounts:</strong> an account that has not been used for 12 months will be deleted, with everything in the first eight rows of section 3, as if you had asked for it.
             <em>This is not in effect yet.</em> It starts only on a date that we will announce here, at least 30 days in advance. We began recording the day of your last visit on the day
             this version of the policy took effect, and accounts that already existed count from that day, so no account can be deleted for inactivity before a full 12 months have passed since then.
             Signing in and using the service again at any time starts the 12 months over.
@@ -198,13 +205,14 @@
         <li><strong>Server logs</strong> (IP addresses and so on): at most 30 days, then they are overwritten or deleted.</li>
         <li><strong>Backups:</strong> deleted data can remain in our backups, which we do not alter, for at most 30 days after the deletion. If a backup is ever restored, we delete again whatever was already deleted.</li>
         <li><strong>Signed-in devices:</strong> each entry until you sign that device out, until you log out everywhere, or until it has gone unused for 30 days (the cookie expires then, and the entry is removed the next time you sign in), with your account at the latest. You can keep at most 20; signing in on one more drops the one unused the longest.</li>
+        <li><strong>Wallpaper:</strong> until you create a new one to replace it, or until your account is deleted. It is stored as a file outside the database and is not part of the backups.</li>
         <li><strong>Request counters:</strong> briefly, in memory only.</li>
         <li><strong>Your browser's storage and cookie:</strong> as in section 6; you control it.</li>
     </ul>
 
     <h2 id="delete">8. Deleting your data and your account ID</h2>
     <p>
-        Everything we hold about you can be deleted: your account, your library and choices, your account ID and (once it exists) your generated wallpaper.
+        Everything we hold about you can be deleted: your account, your library and choices, your account ID and your generated wallpaper.
         Games themselves are shared by everyone and contain no personal data, so they stay.
     </p>
     <h3>Why there is an account ID</h3>
@@ -224,8 +232,8 @@
     <h2 id="rights">9. Your rights</h2>
     <p>
         Depending on where you live, laws such as the EU and UK GDPR give you rights over your data. In short, you can ask us to: tell you what we hold about you and give you a copy;
-        correct it; delete it; limit how we use it; give it to you in a portable form; and stop using it where we rely on our legitimate interest. Where we ask for your consent
-        (for example, for the planned wallpaper feature), you can withdraw it at any time, which does not affect what we did before.
+        correct it; delete it; limit how we use it; give it to you in a portable form; and stop using it where we rely on our legitimate interest. Where we ask for your consent,
+        you can withdraw it at any time, which does not affect what we did before.
     </p>
     <p>
         Ask at {{ contact() }}. We may need your account ID to confirm it is you, as explained in section 8. We do not charge for this. A copy of your data comes as a ZIP file with a JSON file (for programs) and a CSV file (which opens in Excel), plus your wallpaper if you generated one. If you ask for it by e-mail, we send it to the address you give us, use that address only for this and do not store it in the service; your mail provider and ours handle the message under their own rules.
@@ -256,7 +264,6 @@
     <ul>
         <li><strong>Game details</strong> (descriptions, release dates, ratings, links, trailers, content warnings). They describe games, not you, and are shared by everyone. Cover images will load from Valve's servers (section 5).</li>
         <li><strong>Your own lists and folders</strong> to organise your games, stored with your account. The ability to hide games and to re-sync or wipe your library from your settings.</li>
-        <li><strong>Wallpapers</strong> built from the covers of your games. Each is stored as one file per person, only you can fetch it, we will ask for your consent first, and it is deleted with your account.</li>
         <li><strong>A second language</strong> (Ukrainian), which does not change what is collected.</li>
         <li><strong>Automatic deletion of inactive accounts</strong> after 12 months (section 7); it is ready, and will be switched on only after the announcement described there.</li>
     </ul>

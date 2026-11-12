@@ -29,8 +29,8 @@ from app.routers.common import templates
 #
 # Two things the metadata slice will have to revisit (they are NOT allowed today, on purpose):
 # - Game covers hotlinked from Valve's CDN need that host in `img-src`.
-# - Per-user wallpapers must not use an inline `style=` attribute (see the note in app.css);
-#   a class, a served stylesheet, or `element.style.setProperty()` from a script all pass this policy, a `style=` attribute does not.
+# - Per-user wallpapers must not use an inline `style=` attribute (see the note in app.css); they arrive as the served stylesheet `/wallpaper.css`.
+# A class, a served stylesheet, or `element.style.setProperty()` from a script all pass this policy, a `style=` attribute does not.
 #
 # `form-action 'self'` is safe for the Steam login because that is a plain link (a GET navigation), not a form submission.
 CONTENT_SECURITY_POLICY = "; ".join(

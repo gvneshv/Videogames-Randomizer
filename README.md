@@ -224,10 +224,12 @@ see `docs/ARCHITECTURE.md`, section 9, for the promises they make that the deplo
 
 The name shown in the header, titles and footer is the `SITE_NAME` setting (default "Videogames Randomizer"); set it in `.env` to change it.
 
-## Wallpaper generator (developer tool for now)
+## Wallpaper
 
-`app/wallpaper/engine.py`, `covers.py` and `job.py` build a collage background from a list of game covers; it is not connected
-to the website yet. Needs Pillow (`poetry add pillow`) and network access to Steam's CDN. Try it on your own library:
+Signed-in users create their own collage background in Settings, under "Wallpaper": create it (the picture matches the screen), switch between it
+and the default background, or download it. It is stored under `MEDIA_DIR` (`/data/media` in production) and is not in the backups; it is
+made from the covers of all the games in the library, downloaded from Steam's CDN by the server at that moment. The same builder is a command-line tool,
+`app/wallpaper/engine.py`, `covers.py` and `job.py`; try it on your own library:
 
     poetry run python -m app.wallpaper.cli --steamid <your SteamID> --size 3840x2160 --out wallpaper.jpg
 
