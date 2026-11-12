@@ -1,10 +1,11 @@
-"""The settings page: fetching the library again, the active sessions, and deleting the account.
+"""The settings page: fetching the library again, the active sessions, the wallpaper, and deleting the account.
 
 The name and the account ID are not here: the main page already shows them, and a second copy would only be a second place to keep secret.
 Everything here is about the signed-in person's own account, so a visitor who is not signed in is sent to the main page, and nothing on this page is cached.
 Deleting is the one destructive action: it needs the confirmation word typed (not just a click), is rate limited, and ends the session.
 Signing out on every device (`POST /logout/all`) and fetching the library (`POST /games/refresh`) are the existing endpoints (routers/auth.py, routers/library.py);
 this page only gives them a home.
+The wallpaper card is shown here; making, switching and downloading it are in routers/wallpaper.py.
 Signing out ONE device (`POST /settings/devices/{id}/sign-out`) lives here, next to the list it belongs to.
 """
 
@@ -20,8 +21,13 @@ from app.db.models import UserSession
 from app.db.session import get_db, run_db
 from app.ratelimit import DELETE_ACCOUNT_LIMIT, limiter
 from app.routers.common import SESSION_ID_KEY, CurrentSteamId, templates
+from app.wallpaper.storage import wallpaper_version
 
 router = APIRouter()
+
+#: The messages `?notice=` may ask this page to show (a whitelist, so a crafted link can only ever show one of our own).
+#  The wallpaper ones are sent by routers/wallpaper.py.
+SETTINGS_NOTICES = {"confirmation_failed", "wallpaper_failed", "wallpaper_busy", "wallpaper_no_games"}
 
 #: The word a person types to delete their account.
 #  Compared without regard to case and surrounding spaces; shown in the template from this same value.
@@ -59,8 +65,11 @@ async def settings_page(request: Request, steamid: CurrentSteamId, db: Session =
         "devices": current_device_first(await run_db(crud.list_sessions, db, steamid), current_session_id),
         "current_session_id": current_session_id,
         "confirmation_word": CONFIRMATION_WORD,
+        # None = no wallpaper made yet (the file decides); the number goes into the preview's address so a new picture is never shown from an old cache.
+        "wallpaper_version": wallpaper_version(steamid),
+        "use_wallpaper": bool(getattr(request.state, "use_wallpaper", False)),
         # A whitelist, like the main page's notices: a crafted link can only ever show one of our own messages.
-        "notice": "confirmation_failed" if request.query_params.get("notice") == "confirmation_failed" else None,
+        "notice": request.query_params.get("notice") if request.query_params.get("notice") in SETTINGS_NOTICES else None,
     }
     response = templates.TemplateResponse(request, "settings.html", context)
     # The page carries the ids of the person's sign-ins (in the sign-out forms):

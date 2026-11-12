@@ -60,6 +60,8 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
         await run_db(crud.touch_last_seen, db, steamid)
     if now - state.session_last_used >= crud.LAST_SEEN_INTERVAL:
         await run_db(crud.touch_session, db, session_id)
+    # For routers/wallpaper.py, which answers `/wallpaper.css` on every page and must not cost a second query to do it.
+    request.state.use_wallpaper = state.use_wallpaper
     return steamid
 
 

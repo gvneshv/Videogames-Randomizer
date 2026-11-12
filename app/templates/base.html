@@ -12,6 +12,9 @@
     <link rel="stylesheet" href="/static/css/fonts.css">
     <link rel="stylesheet" href="/static/css/themes.css">
     <link rel="stylesheet" href="/static/css/app.css">
+    {# This visitor's own background, if they made one and use it (routers/wallpaper.py). After app.css on purpose: it overrides the default image.
+       Empty for everyone else. Not under /static because it depends on who is asking. #}
+    <link rel="stylesheet" href="/wallpaper.css">
     {# Blocking on purpose: sets data-theme before first paint. See the header comment in theme.js. #}
     <script src="/static/js/theme.js"></script>
     {% block head %}{% endblock %}

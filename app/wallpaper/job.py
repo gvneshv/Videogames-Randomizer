@@ -1,7 +1,6 @@
 """One end-to-end wallpaper build: choose covers -> download -> render -> encode.
 
-This is the single entry point the web layer will call
-(the endpoint, background execution, consent check, per-user storage and rate limiting are NOT here yet - they belong to the next step).
+This is the single entry point the web layer calls (routers/wallpaper.py, which also owns the deadline, the per-person guard, the rate limit and the storage).
 It is deliberately free of any request/session/database types.
 """
 

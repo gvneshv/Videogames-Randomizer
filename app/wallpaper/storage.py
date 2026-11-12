@@ -1,9 +1,11 @@
-"""Where a user's generated wallpaper lives on disk.
+"""Where a person's generated wallpaper lives on disk.
 
-One file per user, `<media_dir>/wallpapers/<steamid>.jpg`, overwritten on regeneration (docs/ARCHITECTURE.md, section 7).
-The wallpaper endpoint will build on this too; today only the account deletion uses it.
+One file per person, `<media_dir>/wallpapers/<steamid>.jpg`, replaced whenever they make a new one (docs/ARCHITECTURE.md, section 7).
+The file is the only record that a wallpaper exists: whether it is USED is the `users.use_wallpaper` choice, kept apart on purpose.
+routers/wallpaper.py serves and writes it; the account deletion, the purge and the data export find it through `wallpaper_path`.
 """
 
+import os
 from pathlib import Path
 
 from app.config import settings
@@ -19,3 +21,31 @@ def wallpaper_path(steamid: str, media_dir: str | Path | None = None) -> Path:
         raise ValueError(f"not a SteamID: {steamid!r}")
     root = Path(settings.media_dir if media_dir is None else media_dir)
     return root / "wallpapers" / f"{steamid}.jpg"
+
+
+def wallpaper_version(steamid: str, media_dir: str | Path | None = None) -> int | None:
+    """None if the person has no wallpaper; otherwise a number that changes every time the file is replaced (its modification time, in nanoseconds).
+
+    It goes into the image's address (`/wallpaper.jpg?v=...`), so a browser can keep the picture for a year and still fetch the new one the moment there is one.
+    One `stat`, no read of the file.
+    """
+    try:
+        return wallpaper_path(steamid, media_dir).stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def save_wallpaper(steamid: str, data: bytes, media_dir: str | Path | None = None) -> None:
+    """Store the person's wallpaper, replacing the one they had.
+
+    Written beside the target and renamed over it, so a reader (the page background, a download) sees either the old picture or the whole new one, never half of it,
+    and a crash mid-write leaves the old wallpaper untouched. Blocking file I/O: call it through `asyncio.to_thread`.
+    """
+    target = wallpaper_path(steamid, media_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(".jpg.part")
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)

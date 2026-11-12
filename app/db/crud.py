@@ -40,6 +40,8 @@ class SessionState(NamedTuple):
 
     last_seen: datetime.datetime | None
     session_last_used: datetime.datetime | None = None
+    # Rides along because every page asks for the wallpaper stylesheet (routers/wallpaper.py): one more column here instead of one more query there.
+    use_wallpaper: bool = False
 
 
 #: `last_seen` is written at most this often per user, so it costs one small UPDATE a day instead of one per request.
@@ -55,12 +57,12 @@ def get_session_state(db: Session, steamid: str, session_id: str | None = None) 
     `session_id=None` finds no row (that is what a cookie without one means).
     """
     row = db.execute(
-        select(User.last_seen, UserSession.last_used)
+        select(User.last_seen, UserSession.last_used, User.use_wallpaper)
         .select_from(User)
         .outerjoin(UserSession, and_(UserSession.id == session_id, UserSession.steamid == User.steamid))
         .where(User.steamid == steamid)
     ).first()
-    return None if row is None else SessionState(row.last_seen, row.last_used)
+    return None if row is None else SessionState(row.last_seen, row.last_used, bool(row.use_wallpaper))
 
 
 #: A person can have this many devices signed in at once; signing in on one more drops the one unused the longest.
@@ -240,6 +242,23 @@ def set_persona_name(db: Session, steamid: str, name: str) -> None:
 def get_last_synced_at(db: Session, steamid: str) -> datetime.datetime | None:
     """When the library was last fetched from Steam (naive UTC); None if never, or if there is no such user."""
     return db.scalar(select(User.last_synced_at).where(User.steamid == steamid))
+
+
+def get_owned_appids(db: Session, steamid: str) -> list[int]:
+    """Every game the user owns, as Steam appids only: all the wallpaper builder needs (no names, no sorting, no flags)."""
+    return list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid)))
+
+
+def set_use_wallpaper(db: Session, steamid: str, value: bool) -> bool:
+    """Choose the person's wallpaper (True) or the default background (False).
+    True if the user exists.
+
+    The answer matters to the caller that has just written a wallpaper file: False means the account was deleted meanwhile, so the file must go too.
+    Never creates a user.
+    """
+    result = cast(CursorResult, db.execute(update(User).where(User.steamid == steamid).values(use_wallpaper=value)))
+    db.commit()
+    return result.rowcount == 1
 
 
 def get_persona_name(db: Session, steamid: str) -> str | None:

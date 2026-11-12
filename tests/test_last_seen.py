@@ -103,9 +103,9 @@ def test_the_session_state_is_the_date_and_the_sign_in_in_one_read(db):
     _set_seen(db, moment)
     sid = crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30), now=moment)
 
-    assert crud.get_session_state(db, STEAMID) == (moment, None)  # no sign-in row asked for: nothing found
-    assert crud.get_session_state(db, STEAMID, sid) == (moment, moment)
-    assert crud.get_session_state(db, STEAMID, "someone-elses") == (moment, None)
+    assert crud.get_session_state(db, STEAMID) == (moment, None, False)  # no sign-in row asked for: nothing found
+    assert crud.get_session_state(db, STEAMID, sid) == (moment, moment, False)
+    assert crud.get_session_state(db, STEAMID, "someone-elses") == (moment, None, False)
     assert crud.get_session_state(db, "nobody") is None
 
 

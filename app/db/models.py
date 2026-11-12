@@ -9,6 +9,7 @@ so keying on appid is what actually avoids conflating them.
 import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy.sql import expression
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -46,6 +47,12 @@ class User(Base):
     # NULL only on a row that arrived without it (a database moved by an old copy of the copy script);
     # the purge never deletes such a row, it reports them, because "unknown" must not read as "inactive".
     last_seen: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True, default=utcnow)
+
+    # Whether this person's own wallpaper (app/wallpaper/storage.py) is their page background instead of the default one.
+    # Only a choice: the file itself is the truth about whether a wallpaper EXISTS, so there is no second copy of that fact to keep in step.
+    # Switching it off keeps the file (it can still be downloaded or switched back on); creating a wallpaper switches it on.
+    # Read on every page, in the same query as the sign-in (crud.get_session_state), because routers/wallpaper.py answers `/wallpaper.css` from it.
+    use_wallpaper: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
 
     # Our own identifier for the account, shown only to its owner (while signed in) and asked for when someone requests deletion by hand.
     # It exists because a SteamID and a display name are both public, so on their own they prove nothing about who is asking.

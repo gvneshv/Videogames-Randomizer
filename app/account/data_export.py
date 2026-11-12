@@ -61,6 +61,7 @@ USER_FIELDS: Mapping[str, str] = {
     "persona_name": "steam_display_name",
     "last_synced_at": "library_last_fetched_at",
     "last_seen": "last_seen_at",
+    "use_wallpaper": "use_wallpaper",
     # Stored encrypted; the person gets the readable form (they could read it on the main page anyway).
     # Exported under another name, see `collect`.
     "account_id_encrypted": "account_id",
@@ -140,6 +141,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["created_at"]: _iso(user.created_at),
             USER_FIELDS["last_synced_at"]: _iso(user.last_synced_at),
             USER_FIELDS["last_seen"]: _iso(user.last_seen),
+            USER_FIELDS["use_wallpaper"]: user.use_wallpaper,
         },
         "games": games,
         "sign_ins": sign_ins,
@@ -188,6 +190,7 @@ FIELDS
     account_created_at       When your account was created here (first sign-in).
     library_last_fetched_at  When you last pressed "Fetch my games" (empty if never).
     last_seen_at             The last time you used the service while signed in (recorded at most once a day). Accounts unused for a year are deleted.
+    use_wallpaper            true if your own wallpaper is your page background, false if the default background is.
   games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.

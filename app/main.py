@@ -20,7 +20,7 @@ from app.db.errors import DATABASE_UNAVAILABLE, describe
 from app.log.filters import RedactQueryString
 from app.log.setup import configure_logging
 from app.ratelimit import limiter
-from app.routers import account_settings, auth, health, legal, library, pages
+from app.routers import account_settings, auth, health, legal, library, pages, wallpaper
 from app.routers.common import templates
 from app.security import SECURITY_HEADERS, OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
 from app.steam.client import SteamRequestError
@@ -68,6 +68,7 @@ app.include_router(library.router)
 app.include_router(health.router)
 app.include_router(legal.router)
 app.include_router(account_settings.router)
+app.include_router(wallpaper.router)
 
 
 # The statuses that get a themed page when a person navigates to them; anything else keeps FastAPI's default JSON.

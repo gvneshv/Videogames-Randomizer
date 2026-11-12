@@ -140,3 +140,42 @@ def test_slots_needed_is_bounded_and_grows_with_size():
 def test_encode_jpeg_produces_a_jpeg():
     data = wallpaper.encode_jpeg(Image.new("RGB", (64, 64), (1, 2, 3)))
     assert data[:3] == b"\xff\xd8\xff"
+
+# ---- storage -------------------------------------------------------------------------------------------------------------------------
+
+
+def test_saving_replaces_the_old_file_atomically_and_leaves_no_partial_file(tmp_path):
+    from app.wallpaper.storage import save_wallpaper, wallpaper_path, wallpaper_version
+
+    assert wallpaper_version("1", tmp_path) is None
+    save_wallpaper("1", b"one", tmp_path)
+    save_wallpaper("1", b"two", tmp_path)
+
+    assert wallpaper_path("1", tmp_path).read_bytes() == b"two" and wallpaper_version("1", tmp_path) is not None
+    assert [p.name for p in wallpaper_path("1", tmp_path).parent.iterdir()] == ["1.jpg"]
+
+
+def test_a_failed_write_keeps_the_old_file_and_cleans_up(tmp_path, monkeypatch):
+    import os
+
+    from app.wallpaper.storage import save_wallpaper, wallpaper_path
+
+    save_wallpaper("1", b"old", tmp_path)
+
+    def broken(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", broken)
+    with pytest.raises(OSError):
+        save_wallpaper("1", b"new", tmp_path)
+
+    assert wallpaper_path("1", tmp_path).read_bytes() == b"old"
+    assert [p.name for p in wallpaper_path("1", tmp_path).parent.iterdir()] == ["1.jpg"]
+
+
+@pytest.mark.parametrize("bad", ["../x", "1/2", "", "abc", "１２"])
+def test_a_steamid_that_is_not_digits_never_becomes_a_path(bad, tmp_path):
+    from app.wallpaper.storage import wallpaper_path
+
+    with pytest.raises(ValueError):
+        wallpaper_path(bad, tmp_path)
