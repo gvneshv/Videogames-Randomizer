@@ -8,7 +8,7 @@
     </div>
 
     {# A grid of cards, one per topic, each with a heading so a screen reader can jump between them.
-       New topics (the wallpaper generator is next) are one more card: the grid fills the width and wraps by itself.
+       New topics are one more card: the grid fills the width and wraps by itself.
        The name and the account ID are on the main page, not here. #}
     <div class="settings-grid">
         <section class="settings-card" aria-labelledby="settings-library">
@@ -26,19 +26,56 @@
             <h2 id="settings-sessions">Sessions</h2>
             <p>
                 {{ devices|length }} {{ "browser is" if devices|length == 1 else "browsers are" }} logged in to your account.
-                If you see one you don't know, sign it out, or log out everywhere.
+                If you see one you don't know, open Active sessions to sign it out, or to log out everywhere.
             </p>
-            {# The list is in a pop-up (a native <dialog>) so the page stays short. The button needs script (js/open-dialog.js);
-               "Log out on all devices" is outside the pop-up on purpose, a plain form that works without it. #}
+            {# The list, and "Log out on all devices" beside it, are in a pop-up (a native <dialog>) so the page stays short.
+               The button needs script (js/open-dialog.js). #}
             <div class="settings-actions">
                 <button type="button" class="btn" data-opens-dialog="sessions-dialog" aria-haspopup="dialog">Active sessions</button>
-                <form action="/logout/all" method="post" class="inline-form">
-                    <button class="btn" type="submit" title="Signs you out on every browser and device where you are logged in, this one included">Log out on all devices</button>
-                </form>
             </div>
         </section>
 
-        <section class="settings-card settings-danger" aria-labelledby="settings-delete">
+        <section class="settings-card settings-wide" aria-labelledby="settings-wallpaper">
+            <h2 id="settings-wallpaper">Wallpaper</h2>
+            {# Preview on the left, controls on the right (css: .wallpaper-layout), so this card is wide but short and the page keeps fitting the screen. #}
+            <div class="wallpaper-layout{{ " has-preview" if wallpaper_version is not none }}">
+            {% if wallpaper_version is not none %}
+                <div class="wallpaper-show">
+                    <img class="wallpaper-preview" src="/wallpaper.jpg?v={{ wallpaper_version }}" width="320" height="180"
+                         alt="Your wallpaper: a collage of the covers of your games">
+                    <p>Now showing: <strong>{{ "your wallpaper" if use_wallpaper else "the default background" }}</strong>.</p>
+                </div>
+            {% endif %}
+            <div class="wallpaper-controls">
+            {% if wallpaper_version is not none %}
+                <div class="settings-actions">
+                    <form action="/settings/wallpaper/use" method="post" class="inline-form">
+                        <input type="hidden" name="use" value="{{ "0" if use_wallpaper else "1" }}">
+                        <button class="btn" type="submit">{{ "Use default background" if use_wallpaper else "Use my wallpaper" }}</button>
+                    </form>
+                    <a class="btn" href="/settings/wallpaper/download">Download</a>
+                </div>
+            {% else %}
+                <p>A background made from the covers of your games, matched to your screen.</p>
+            {% endif %}
+            {# Plain form: works without script (the size then falls back to 1920x1080). js/wallpaper-form.js fills in the real screen size and shows the "creating" message. #}
+            <form action="/settings/wallpaper" method="post" class="wallpaper-form" data-wallpaper-form>
+                <input type="hidden" name="width" value="1920">
+                <input type="hidden" name="height" value="1080">
+                <p class="settings-note">
+                    Covers come from Steam's servers; only the finished picture is kept, for you alone
+                    (<a href="/tos#third-parties" target="_blank" rel="noopener">terms<span class="visually-hidden"> (opens in a new tab)</span></a>).
+                </p>
+                <p class="settings-note wallpaper-rights"><span class="note-mark" aria-hidden="true">!</span>
+                    <span><strong class="visually-hidden">Important: </strong>The image is generated for personal, non-commercial use. All rights to the covers belong to their respective rights holders.</span></p>
+                <button class="btn" type="submit">{{ "Create a new one" if wallpaper_version is not none else "Create my wallpaper" }}</button>
+                <p class="settings-note" data-wallpaper-status role="status" hidden>Creating your wallpaper. This can take up to half a minute.</p>
+            </form>
+            </div>
+            </div>
+        </section>
+
+        <section class="settings-card settings-danger settings-full" aria-labelledby="settings-delete">
             <h2 id="settings-delete">Delete your account</h2>
             <p>
                 This deletes your account, your library and your choices, your account ID and your wallpaper. It cannot be undone, and it signs you out everywhere.
@@ -82,7 +119,11 @@
                 </li>
             {% endfor %}
         </ul>
+        {# "Log out on all devices" is the other thing you do with this list, so it sits with it: same row as Close, Close last (the main action). #}
         <div class="dialog-actions">
+            <form action="/logout/all" method="post">
+                <button class="btn" type="submit" title="Signs you out on every browser and device where you are logged in, this one included">Log out on all devices</button>
+            </form>
             <form method="dialog"><button class="btn btn-primary">Close</button></form>
         </div>
     </dialog>
@@ -93,7 +134,20 @@
         {% call alert("confirmation-failed-dialog", "Account not deleted") %}
             The word you typed was not "{{ confirmation_word }}", so nothing was deleted.
         {% endcall %}
+    {% elif notice == "wallpaper_failed" %}
+        {% call alert("wallpaper-failed-dialog", "Wallpaper not created") %}
+            We could not download the cover images from Steam just now. Your previous wallpaper, if you had one, is unchanged. Please try again in a few minutes.
+        {% endcall %}
+    {% elif notice == "wallpaper_busy" %}
+        {% call alert("wallpaper-busy-dialog", "Already creating") %}
+            A wallpaper for your account is being created right now. Wait for it to finish, then reload this page.
+        {% endcall %}
+    {% elif notice == "wallpaper_no_games" %}
+        {% call alert("wallpaper-no-games-dialog", "No games yet") %}
+            There are no games in your library to make a wallpaper from. Use &ldquo;Fetch my games&rdquo; first.
+        {% endcall %}
     {% endif %}
     <script src="/static/js/auto-open-dialog.js" defer></script>
+    <script src="/static/js/wallpaper-form.js" defer></script>
     <script src="/static/js/open-dialog.js" defer></script>
 {% endblock %}

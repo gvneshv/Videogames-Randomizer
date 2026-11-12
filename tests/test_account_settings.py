@@ -98,6 +98,20 @@ def test_the_name_and_the_account_id_are_on_the_main_page_and_not_repeated_here(
     assert "account-id.js" not in settings_html
 
 
+def test_log_out_on_all_devices_is_in_the_pop_up_on_the_row_of_the_close_button(db, client, login_as):
+    member(db, ME)
+    login_as(client, ME)
+
+    html = client.get("/settings", headers=BROWSER).text
+
+    dialog = html[html.index('<dialog id="sessions-dialog"') : html.index("</dialog>", html.index('<dialog id="sessions-dialog"'))]
+    outside = html.replace(dialog, "")
+    row = dialog[dialog.index('<div class="dialog-actions">') :]
+    assert '<form action="/logout/all" method="post">' in row and "Close" in row
+    assert row.index("/logout/all") < row.index("Close")  # Close is the last button
+    assert "/logout/all" not in outside
+
+
 def test_the_library_text_does_not_promise_a_fetch_rate(db, client, login_as):
     member(db, ME)
     login_as(client, ME)
