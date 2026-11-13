@@ -35,19 +35,11 @@
             </div>
         </section>
 
-        <section class="settings-card settings-wide" aria-labelledby="settings-wallpaper">
+        <section class="settings-card" aria-labelledby="settings-wallpaper">
             <h2 id="settings-wallpaper">Wallpaper</h2>
-            {# Preview on the left, controls on the right (css: .wallpaper-layout), so this card is wide but short and the page keeps fitting the screen. #}
-            <div class="wallpaper-layout{{ " has-preview" if wallpaper_version is not none }}">
+            {# No preview on purpose: the download button gives the picture itself, and a preview only took room on a page that has to fit one screen. #}
             {% if wallpaper_version is not none %}
-                <div class="wallpaper-show">
-                    <img class="wallpaper-preview" src="/wallpaper.jpg?v={{ wallpaper_version }}" width="320" height="180"
-                         alt="Your wallpaper: a collage of the covers of your games">
-                    <p>Now showing: <strong>{{ "your wallpaper" if use_wallpaper else "the default background" }}</strong>.</p>
-                </div>
-            {% endif %}
-            <div class="wallpaper-controls">
-            {% if wallpaper_version is not none %}
+                <p>Now showing: <strong>{{ "your wallpaper" if use_wallpaper else "the default background" }}</strong>.</p>
                 <div class="settings-actions">
                     <form action="/settings/wallpaper/use" method="post" class="inline-form">
                         <input type="hidden" name="use" value="{{ "0" if use_wallpaper else "1" }}">
@@ -56,26 +48,22 @@
                     <a class="btn" href="/settings/wallpaper/download">Download</a>
                 </div>
             {% else %}
-                <p>A background made from the covers of your games, matched to your screen.</p>
+                <p>A 4K background made from the covers of your games.</p>
             {% endif %}
-            {# Plain form: works without script (the size then falls back to 1920x1080). js/wallpaper-form.js fills in the real screen size and shows the "creating" message. #}
-            <form action="/settings/wallpaper" method="post" class="wallpaper-form" data-wallpaper-form>
-                <input type="hidden" name="width" value="1920">
-                <input type="hidden" name="height" value="1080">
-                <p class="settings-note">
-                    Covers come from Steam's servers; only the finished picture is kept, for you alone
-                    (<a href="/tos#third-parties" target="_blank" rel="noopener">terms<span class="visually-hidden"> (opens in a new tab)</span></a>).
-                </p>
-                <p class="settings-note wallpaper-rights"><span class="note-mark" aria-hidden="true">!</span>
-                    <span><strong class="visually-hidden">Important: </strong>The image is generated for personal, non-commercial use. All rights to the covers belong to their respective rights holders.</span></p>
-                <button class="btn" type="submit">{{ "Create a new one" if wallpaper_version is not none else "Create my wallpaper" }}</button>
-                <p class="settings-note" data-wallpaper-status role="status" hidden>Creating your wallpaper. This can take up to half a minute.</p>
-            </form>
-            </div>
-            </div>
+            <p class="settings-note wallpaper-rights"><span class="note-mark" aria-hidden="true">!</span>
+                <span><strong class="visually-hidden">Important: </strong>The image is generated for personal, non-commercial use. All rights to the covers belong to their respective rights holders.</span></p>
+            {% if wallpaper_wait_hours %}
+                <p class="settings-note">A new wallpaper can be made once a day. Yours was made recently: try again in about {{ wallpaper_wait_hours }} {{ "hour" if wallpaper_wait_hours == 1 else "hours" }}.</p>
+            {% else %}
+                {# A plain form that works without script; js/wallpaper-form.js only adds the "creating" message and stops a second press. #}
+                <form action="/settings/wallpaper" method="post" class="wallpaper-form" data-wallpaper-form>
+                    <button class="btn" type="submit">{{ "Create a new one" if wallpaper_version is not none else "Create my wallpaper" }}</button>
+                    <p class="settings-note" data-wallpaper-status role="status" hidden>Creating your wallpaper. This can take up to half a minute.</p>
+                </form>
+            {% endif %}
         </section>
 
-        <section class="settings-card settings-danger settings-full" aria-labelledby="settings-delete">
+        <section class="settings-card settings-danger" aria-labelledby="settings-delete">
             <h2 id="settings-delete">Delete your account</h2>
             <p>
                 This deletes your account, your library and your choices, your account ID and your wallpaper. It cannot be undone, and it signs you out everywhere.
@@ -141,6 +129,10 @@
     {% elif notice == "wallpaper_busy" %}
         {% call alert("wallpaper-busy-dialog", "Already creating") %}
             A wallpaper for your account is being created right now. Wait for it to finish, then reload this page.
+        {% endcall %}
+    {% elif notice == "wallpaper_cooldown" %}
+        {% call alert("wallpaper-cooldown-dialog", "Not just yet") %}
+            A new wallpaper can be made once a day, and you made one recently. Your current wallpaper stays as it is; please try again later.
         {% endcall %}
     {% elif notice == "wallpaper_no_games" %}
         {% call alert("wallpaper-no-games-dialog", "No games yet") %}

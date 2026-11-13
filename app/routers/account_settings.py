@@ -9,6 +9,8 @@ The wallpaper card is shown here; making, switching and downloading it are in ro
 Signing out ONE device (`POST /settings/devices/{id}/sign-out`) lives here, next to the list it belongs to.
 """
 
+import datetime
+import math
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Request
@@ -21,13 +23,13 @@ from app.db.models import UserSession
 from app.db.session import get_db, run_db
 from app.ratelimit import DELETE_ACCOUNT_LIMIT, limiter
 from app.routers.common import SESSION_ID_KEY, CurrentSteamId, templates
-from app.wallpaper.storage import wallpaper_version
+from app.wallpaper.storage import cooldown_remaining, wallpaper_version
 
 router = APIRouter()
 
 #: The messages `?notice=` may ask this page to show (a whitelist, so a crafted link can only ever show one of our own).
 #  The wallpaper ones are sent by routers/wallpaper.py.
-SETTINGS_NOTICES = {"confirmation_failed", "wallpaper_failed", "wallpaper_busy", "wallpaper_no_games"}
+SETTINGS_NOTICES = {"confirmation_failed", "wallpaper_failed", "wallpaper_busy", "wallpaper_no_games", "wallpaper_cooldown"}
 
 #: The word a person types to delete their account.
 #  Compared without regard to case and surrounding spaces; shown in the template from this same value.
@@ -65,9 +67,12 @@ async def settings_page(request: Request, steamid: CurrentSteamId, db: Session =
         "devices": current_device_first(await run_db(crud.list_sessions, db, steamid), current_session_id),
         "current_session_id": current_session_id,
         "confirmation_word": CONFIRMATION_WORD,
-        # None = no wallpaper made yet (the file decides); the number goes into the preview's address so a new picture is never shown from an old cache.
+        # None = no wallpaper made yet (the file decides);
+        # the number goes into the background's address (routers/wallpaper.py) so a new picture is never shown from an old cache.
         "wallpaper_version": wallpaper_version(steamid),
         "use_wallpaper": bool(getattr(request.state, "use_wallpaper", False)),
+        # Whole hours (rounded up, at least 1) until a new one may be made; 0 = now. While it is above 0 the page offers no "create" button.
+        "wallpaper_wait_hours": math.ceil(cooldown_remaining(steamid) / datetime.timedelta(hours=1)),
         # A whitelist, like the main page's notices: a crafted link can only ever show one of our own messages.
         "notice": request.query_params.get("notice") if request.query_params.get("notice") in SETTINGS_NOTICES else None,
     }

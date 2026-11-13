@@ -226,7 +226,7 @@ The name shown in the header, titles and footer is the `SITE_NAME` setting (defa
 
 ## Wallpaper
 
-Signed-in users create their own collage background in Settings, under "Wallpaper": create it (the picture matches the screen), switch between it
+Signed-in users create their own collage background in Settings, under "Wallpaper": create it (always 4K, once a day), switch between it
 and the default background, or download it. It is stored under `MEDIA_DIR` (`/data/media` in production) and is not in the backups; it is
 made from the covers of all the games in the library, downloaded from Steam's CDN by the server at that moment. The same builder is a command-line tool,
 `app/wallpaper/engine.py`, `covers.py` and `job.py`; try it on your own library:

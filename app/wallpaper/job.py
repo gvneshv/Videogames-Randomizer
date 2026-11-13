@@ -32,7 +32,7 @@ async def build_wallpaper(appids: Sequence[int], width: int, height: int, seed: 
     chosen = covers.pick_appids(appids, engine.slots_needed(*size), seed)
 
     async with _RENDER_SLOT:
-        images = await covers.fetch_covers(chosen, target_height=round(engine.COVER_HEIGHT * (1 + engine.SIZE_VARIATION)))
+        images = await covers.fetch_covers(chosen, target_height=engine.COVER_HEIGHT)
         if not images:
             raise NoCoversError(f"no cover art could be downloaded for {len(chosen)} chosen games")
         image = await asyncio.to_thread(engine.render_wallpaper, images, *size, seed)

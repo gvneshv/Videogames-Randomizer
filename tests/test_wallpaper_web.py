@@ -4,6 +4,8 @@ The real builder (engine + cover downloads) has its own tests in tests/test_wall
 """
 
 import asyncio
+import os
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +21,7 @@ from app.main import app
 from app.routers import wallpaper as wallpaper_routes
 from app.steam.client import Game as SteamGame
 from app.wallpaper.job import NoCoversError
-from app.wallpaper.storage import save_wallpaper, wallpaper_path, wallpaper_version
+from app.wallpaper.storage import COOLDOWN, save_wallpaper, wallpaper_path, wallpaper_version
 
 BROWSER = {"accept": "text/html"}
 ME, OTHER = "76561198000000001", "76561198000000002"
@@ -64,6 +66,12 @@ def member(db, steamid, games=(10, 20)):
         crud.upsert_owned_games(db, steamid, [SteamGame(appid=a, name=f"G{a}") for a in games])
 
 
+def aged(steamid, hours):
+    """Make the person's wallpaper file look `hours` old (what the one-a-day rule reads)."""
+    then = time.time() - hours * 3600
+    os.utime(wallpaper_path(steamid), (then, then))
+
+
 def uses(db, steamid) -> bool:
     db.expire_all()
     user = db.get(User, steamid)
@@ -78,26 +86,26 @@ def create(client, body="width=2560&height=1440"):
 # --- creating ------------------------------------------------------------------------------------------------------------------------
 
 
-def test_creating_builds_from_the_owned_games_at_the_screen_size_stores_it_and_switches_it_on(db, client, login_as, builds):
+def test_creating_builds_from_the_owned_games_always_at_4k_stores_it_and_switches_it_on(db, client, login_as, builds):
     member(db, ME, games=(10, 20))
     login_as(client, ME)
 
     response = create(client)
 
     assert response.status_code == 303 and response.headers["location"] == "/settings"
-    assert sorted(builds[0][0]) == [10, 20] and builds[0][1:] == (2560, 1440)
+    assert sorted(builds[0][0]) == [10, 20] and builds[0][1:] == (3840, 2160)
     assert wallpaper_path(ME).read_bytes() == b"NEW-JPEG"
     assert uses(db, ME) is True
 
 
-@pytest.mark.parametrize("body", ["", "width=abc&height=1080", "width=0&height=0", "width=-5&height=10", "height=1080", "garbage"])
-def test_a_missing_or_unreadable_size_falls_back_to_full_hd(db, client, login_as, builds, body):
+@pytest.mark.parametrize("body", ["", "width=2560&height=1440", "width=abc&height=1080", "width=99999&height=99999", "garbage"])
+def test_the_size_is_4k_whatever_the_form_says(db, client, login_as, builds, body):
     member(db, ME)
     login_as(client, ME)
 
     create(client, body)
 
-    assert builds[0][1:] == (1920, 1080)
+    assert builds[0][1:] == (3840, 2160)
 
 
 def test_an_anonymous_visitor_is_sent_to_the_main_page_and_nothing_is_built(client, builds):
@@ -120,6 +128,7 @@ def test_with_no_games_nothing_is_built(db, client, login_as, builds):
 def test_a_failed_build_keeps_the_old_wallpaper_and_the_choice(db, client, login_as, monkeypatch, error):
     member(db, ME)
     save_wallpaper(ME, b"OLD")
+    aged(ME, 48)  # old enough that a new one is allowed: the build is what fails here
     login_as(client, ME)
 
     async def failing(appids, width, height, seed):
@@ -326,19 +335,107 @@ def test_the_card_offers_creating_only_when_there_is_no_wallpaper(db, client, lo
     assert "/settings/wallpaper/download" not in html and "/settings/wallpaper/use" not in html and "wallpaper-preview" not in html
 
 
-def test_the_card_shows_the_preview_the_switch_and_the_download_once_there_is_one(db, client, login_as):
+def test_the_card_shows_the_switch_and_the_download_but_no_preview_once_there_is_a_wallpaper(db, client, login_as):
     member(db, ME)
     save_wallpaper(ME, b"X")
+    aged(ME, 48)
     login_as(client, ME)
 
     html = client.get("/settings", headers=BROWSER).text
-    assert f"/wallpaper.jpg?v={wallpaper_version(ME)}" in html
+    assert "<img" not in html.split('id="settings-wallpaper"')[1].split("</section>")[0] and "wallpaper-preview" not in html
     assert "Create a new one" in html and "/settings/wallpaper/download" in html
     assert "the default background</strong>" in html and 'name="use" value="1"' in html and "Use my wallpaper" in html
 
     crud.set_use_wallpaper(db, ME, True)
     html = client.get("/settings", headers=BROWSER).text
     assert "your wallpaper</strong>" in html and 'name="use" value="0"' in html and "Use default background" in html
+
+
+def test_the_card_has_no_terms_note_any_more_the_sign_in_checkbox_covers_it(db, client, login_as):
+    member(db, ME)
+    login_as(client, ME)
+
+    assert "Covers come from Steam" not in client.get("/settings", headers=BROWSER).text
+
+
+# --- one a day ------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_second_wallpaper_within_a_day_is_refused_and_changes_nothing(db, client, login_as, builds):
+    member(db, ME)
+    login_as(client, ME)
+    create(client)
+    first = wallpaper_version(ME)
+
+    response = create(client)
+
+    assert response.headers["location"] == "/settings?notice=wallpaper_cooldown"
+    assert len(builds) == 1 and wallpaper_version(ME) == first
+
+
+def test_after_a_day_a_new_one_is_allowed_and_replaces_the_old(db, client, login_as, builds):
+    member(db, ME)
+    login_as(client, ME)
+    create(client)
+    aged(ME, 24.1)
+
+    assert create(client).headers["location"] == "/settings"
+    assert len(builds) == 2 and wallpaper_version(ME) is not None
+
+
+def test_the_wait_is_per_person_not_per_address(db, client, login_as, builds):
+    member(db, ME)
+    member(db, OTHER)
+    login_as(client, ME)
+    create(client)
+
+    client.cookies.clear()
+    login_as(client, OTHER)
+
+    assert create(client).headers["location"] == "/settings" and len(builds) == 2
+
+
+def test_a_failed_try_does_not_start_the_wait(db, client, login_as, monkeypatch):
+    member(db, ME)
+    login_as(client, ME)
+    attempts = []
+
+    async def fails_once(appids, width, height, seed):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise NoCoversError("none")
+        return b"OK"
+
+    monkeypatch.setattr(wallpaper_routes, "build_wallpaper", fails_once)
+
+    assert create(client).headers["location"] == "/settings?notice=wallpaper_failed"
+    assert create(client).headers["location"] == "/settings"  # nothing was made, so nothing to wait for
+    assert wallpaper_path(ME).read_bytes() == b"OK"
+
+
+def test_the_card_offers_no_button_while_waiting_and_says_for_how_long(db, client, login_as):
+    member(db, ME)
+    save_wallpaper(ME, b"X")
+    aged(ME, 20.5)
+    login_as(client, ME)
+
+    html = client.get("/settings", headers=BROWSER).text
+
+    assert 'action="/settings/wallpaper"' not in html and "Create a new one" not in html
+    assert "try again in about 4 hours" in html
+
+
+def test_the_last_hour_is_said_in_the_singular(db, client, login_as):
+    member(db, ME)
+    save_wallpaper(ME, b"X")
+    aged(ME, 23.9)
+    login_as(client, ME)
+
+    assert "in about 1 hour." in client.get("/settings", headers=BROWSER).text
+
+
+def test_cooldown_is_a_day():
+    assert COOLDOWN.total_seconds() == 24 * 3600
 
 
 def test_the_rights_note_sits_next_to_the_button(db, client, login_as):
@@ -353,7 +450,12 @@ def test_the_rights_note_sits_next_to_the_button(db, client, login_as):
 
 @pytest.mark.parametrize(
     ("notice", "dialog"),
-    [("wallpaper_failed", "wallpaper-failed-dialog"), ("wallpaper_busy", "wallpaper-busy-dialog"), ("wallpaper_no_games", "wallpaper-no-games-dialog")],
+    [
+        ("wallpaper_failed", "wallpaper-failed-dialog"),
+        ("wallpaper_busy", "wallpaper-busy-dialog"),
+        ("wallpaper_no_games", "wallpaper-no-games-dialog"),
+        ("wallpaper_cooldown", "wallpaper-cooldown-dialog"),
+    ],
 )
 def test_each_notice_opens_its_own_message(db, client, login_as, notice, dialog):
     member(db, ME)

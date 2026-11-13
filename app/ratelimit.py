@@ -55,8 +55,8 @@ RANDOMIZE_LIMIT = "30/minute"
 DELETE_ACCOUNT_LIMIT = "5/hour"
 
 # Making a wallpaper downloads up to ~150 cover images from Valve's servers and renders for a second or two, so it is the most expensive button on the site.
-# A person tries a few layouts ("Create a new one" until they like it) and then stops: 6 an hour allows that,
-# and stops a script from using us as a way to hammer Valve's content network.
+# The real rule, one wallpaper a day per person, is in routers/wallpaper.py (it counts successes, per account). This per-address limit is the backstop for
+# what that rule cannot see: failed tries, which make no wallpaper but still download covers, and scripts that stop a script from using us to hammer Valve's content network.
 WALLPAPER_LIMIT = "6/hour"
 
 limiter = Limiter(key_func=get_remote_address)

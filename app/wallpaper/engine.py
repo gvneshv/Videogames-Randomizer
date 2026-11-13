@@ -12,6 +12,8 @@ What changed for the app, and why:
   The original built an oversized canvas, rotated it with expand=True (a ~63-megapixel image at 4K) and then cropped the middle.
   Here the output pixels are sampled straight from the unrotated collage with one affine transform,
   so the rotated canvas never exists and the source canvas has no extra margin (see _source_size).
+- Every cover is scaled to ONE height and neighbours are separated by a thin GAP.
+  The original varied each cover's size by +/-5%, which left uneven dark slivers under the shorter ones; the owner wanted the covers close together.
 - The random seed is a parameter, so each user (and each regeneration) can get a different layout.
 - The screen size comes from the browser and is untrusted, so clamp_size() bounds it before anything is allocated.
 
@@ -30,8 +32,8 @@ from PIL import Image, ImageChops
 
 # ---- The look (not user-facing) ----------------------------------------------------------------------------------------------------
 
-COVER_HEIGHT = 300  # px, in the unrotated collage, before the per-cover size variation below
-SIZE_VARIATION = 0.05  # each cover is scaled by a random factor in 1 +/- this
+COVER_HEIGHT = 300  # px, in the unrotated collage; every cover is scaled to exactly this height, so a row has no ragged bottom edge
+GAP = 3  # px of background between neighbouring covers (and rows), in the unrotated collage, which is about 1:1 with the output pixels at 4K. 0 = touching
 ROTATION_DEGREES = -50.0  # of the whole collage; negative = clockwise (same convention as Pillow's Image.rotate)
 BACKGROUND = (10, 10, 12)  # shows through only if covers don't fill the canvas (they always should)
 CORNER_RADIUS = 0.45  # size of each darkened corner zone, as a fraction of the image width/height
@@ -86,18 +88,17 @@ def slots_needed(width: int, height: int) -> int:
     return min(MAX_UNIQUE_COVERS, math.ceil(source_w * source_h / cover_area))
 
 
-def _prepare(covers: Sequence[Image.Image], rng: random.Random) -> list[Image.Image]:
-    """Resize every cover to COVER_HEIGHT with a little random size variation, which breaks up the grid."""
+def _prepare(covers: Sequence[Image.Image]) -> list[Image.Image]:
+    """Resize every cover to COVER_HEIGHT, keeping its proportions."""
     prepared = []
     for cover in covers:
-        height = max(1, round(COVER_HEIGHT * rng.uniform(1 - SIZE_VARIATION, 1 + SIZE_VARIATION)))
-        width = max(1, round(cover.width * height / cover.height))
-        prepared.append(cover.convert("RGB").resize((width, height), Image.Resampling.LANCZOS))
+        width = max(1, round(cover.width * COVER_HEIGHT / cover.height))
+        prepared.append(cover.convert("RGB").resize((width, COVER_HEIGHT), Image.Resampling.LANCZOS))
     return prepared
 
 
 def _build_collage(covers: list[Image.Image], size: tuple[int, int], rng: random.Random) -> Image.Image:
-    """Lay covers out left-to-right in rows, repeating (reshuffled) when they run out.
+    """Lay covers out left-to-right in rows, repeating (reshuffled) when they run out, GAP pixels apart.
 
     A row is complete once it reaches the right edge, so its last cover overhangs the canvas (paste() clips it), just as the last row overhangs the bottom.
     Wrapping BEFORE a cover that doesn't fit would leave a background-colored strip along the right edge,
@@ -114,11 +115,11 @@ def _build_collage(covers: list[Image.Image], size: tuple[int, int], rng: random
             index = 0
         cover = order[index]
         canvas.paste(cover, (x, y))
-        x += cover.width
+        x += cover.width + GAP
         row_height = max(row_height, cover.height)
         index += 1
         if x >= canvas_w:  # row is full: next row
-            x, y, row_height = 0, y + row_height, 0
+            x, y, row_height = 0, y + row_height + GAP, 0
     return canvas
 
 
@@ -180,7 +181,7 @@ def render_wallpaper(covers: Sequence[Image.Image], width: int, height: int, see
 
     shuffled = list(covers)
     rng.shuffle(shuffled)
-    collage = _build_collage(_prepare(shuffled, rng), _source_size(*size, ROTATION_DEGREES), rng)
+    collage = _build_collage(_prepare(shuffled), _source_size(*size, ROTATION_DEGREES), rng)
     return _darken_corners(_rotated_crop(collage, size, ROTATION_DEGREES))
 
 

@@ -327,10 +327,9 @@ a { color: var(--color-accent); }
  * Only the main page uses it; the smaller title in the header stays in the heading font, which stays readable at that size. */
 /* ---- Settings page (templates/settings.html) ----
  * Wider than the default single panel, so the cards sit side by side and the page fits the screen without scrolling.
- * One card per row on a phone, two columns from 40rem, four from 62rem.
- * A card that needs room takes `.settings-wide` (two columns) or `.settings-full` (the whole row);
- * at 62rem the wallpaper card (wide) shares the first row with the library and sessions cards and the deletion card (full) gets the second,
- * which is what keeps a 1366x768 screen from scrolling. */
+ * One card per row on a phone, two columns from 40rem, four from 62rem: library, sessions, wallpaper and deletion share ONE row on a desktop,
+ * which is what keeps a 1280x720 screen from scrolling.
+ * A fifth card would wrap to a second row. */
 .workspace.settings-page .main-panel { width: min(100%, 80rem); }
 .settings-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
 .settings-head h1 { margin: 0; }
@@ -339,31 +338,19 @@ a { color: var(--color-accent); }
 .settings-card h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
 .settings-card p { margin: 0 0 0.75rem; }
 .settings-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+/* The sign-in form (templates/index.html). Valve's button image must stay unaltered, so the <button> around it only removes the browser's own button look. */
+.signin-form { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+.terms-check { display: flex; gap: 0.5rem; align-items: flex-start; max-width: 28rem; text-align: left; font-size: 0.95rem; }
+.terms-check input { flex: none; margin-top: 0.2rem; }
+.steam-signin { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
 .settings-note { margin: 0 0 0.6rem; color: var(--color-muted); font-size: 0.9rem; }
 /* The rights notice: an exclamation mark in a ring, so it reads as a warning without a coloured box. */
 .wallpaper-rights { display: flex; gap: 0.5rem; align-items: flex-start; }
 .note-mark { flex: none; width: 1.25rem; height: 1.25rem; border: 2px solid var(--color-accent); border-radius: 50%; color: var(--color-accent);
              font-weight: 700; font-size: 0.8rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-.wallpaper-preview { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin: 0 0 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; }
 .wallpaper-form { margin-top: 0.75rem; }
-.wallpaper-layout { display: grid; gap: 0.75rem 1.25rem; }
-.wallpaper-preview { margin-bottom: 0.5rem; }
-.wallpaper-show p { margin-bottom: 0; }
-@media (min-width: 40rem) {
-    .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .settings-wide, .settings-full { grid-column: 1 / -1; }
-    .wallpaper-layout.has-preview { grid-template-columns: 4fr 7fr; align-items: center; }
-}
-@media (min-width: 62rem) {
-    .settings-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .settings-wide { grid-column: span 2; }
-    /* The deletion card: the explanation on the left, the confirmation on the right, so it is one short row. */
-    .settings-danger.settings-full { display: grid; grid-template-columns: minmax(0, 1fr) minmax(26rem, 30rem); column-gap: 1.5rem; align-items: center; }
-    .settings-danger.settings-full > h2, .settings-danger.settings-full > p { grid-column: 1; }
-    .settings-danger.settings-full > .delete-form { grid-column: 2; grid-row: 1 / span 2; flex-wrap: nowrap; }
-    .settings-danger.settings-full .delete-form label { flex-basis: auto; }
-    .settings-danger.settings-full .delete-form .text-input { min-width: 0; flex: 1 1 6rem; }
-}
+@media (min-width: 40rem) { .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 62rem) { .settings-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .settings-danger { border-color: var(--color-error); }
 .settings-danger h2 { color: var(--color-error); }
 /* The list of active sessions (in the dialog): one row per browser, the sign-out button at the right; on a narrow screen the button wraps under the text. */

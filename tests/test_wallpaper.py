@@ -82,8 +82,9 @@ def test_rotated_crop_matches_pillow_rotate_then_center_crop():
     assert red_range(ImageChops.difference(big.crop((left, top, left + out[0], top + out[1])), wrong))[1] > 20
 
 
-def test_collage_has_no_gaps_and_the_rotated_window_never_samples_outside_it():
-    # Covers of one identical size, laid out directly (skipping _prepare's deliberate +/-5% size variation, which leaves thin gaps under the shorter covers by design).
+def test_collage_has_no_gaps_and_the_rotated_window_never_samples_outside_it(monkeypatch):
+    # With the gap between covers switched off, covers of one identical size must leave NO pixel of the collage as background (the gap itself has its own test below);
+    monkeypatch.setattr(wallpaper, "GAP", 0)
     # Then NO pixel of the collage may be background, and a window sampled from it must be uniformly bright:
     # a dark pixel would mean either a gap along an edge (rows must overhang the right edge) or that the source canvas was too small and the window reached outside it.
     rng = random.Random(1)
@@ -93,6 +94,24 @@ def test_collage_has_no_gaps_and_the_rotated_window_never_samples_outside_it():
         assert red_range(collage)[0] == 250, f"gap in the collage for {size}"
         window = wallpaper._rotated_crop(collage, size, wallpaper.ROTATION_DEGREES)
         assert red_range(window)[0] == 250, f"window sampled outside the collage for {size}"
+
+
+def test_covers_sit_exactly_the_gap_apart_and_the_gap_is_thin():
+    rng = random.Random(1)
+    cover = make_cover((250, 250, 250))
+    prepared = wallpaper._prepare([cover])
+    assert prepared[0].height == wallpaper.COVER_HEIGHT  # one height for every cover, so no ragged bottoms
+
+    canvas = wallpaper._build_collage(prepared, (wallpaper.COVER_HEIGHT * 4, wallpaper.COVER_HEIGHT * 3), rng)
+    width = prepared[0].width
+    inside = rgb_at(canvas, (width // 2, wallpaper.COVER_HEIGHT // 2))
+    between = rgb_at(canvas, (width + wallpaper.GAP // 2, wallpaper.COVER_HEIGHT // 2))
+    next_cover = rgb_at(canvas, (width + wallpaper.GAP + 2, wallpaper.COVER_HEIGHT // 2))
+    assert inside[0] == 250 and next_cover[0] == 250 and between == wallpaper.BACKGROUND
+    assert 1 <= wallpaper.GAP <= 5  # "2-5 px" was the brief; the exact value is a taste
+
+    dark = sum(canvas.crop((0, 0, wallpaper.COVER_HEIGHT * 3, wallpaper.COVER_HEIGHT * 2)).convert("L").histogram()[:100])
+    assert dark / (wallpaper.COVER_HEIGHT * 3 * wallpaper.COVER_HEIGHT * 2) < 0.05
 
 
 def test_render_returns_the_clamped_size_as_rgb():
@@ -179,3 +198,20 @@ def test_a_steamid_that_is_not_digits_never_becomes_a_path(bad, tmp_path):
 
     with pytest.raises(ValueError):
         wallpaper_path(bad, tmp_path)
+
+
+def test_nobody_waits_who_has_no_wallpaper_and_the_wait_counts_down_from_the_file_time(tmp_path):
+    import datetime
+    import time
+
+    from app.wallpaper.storage import COOLDOWN, cooldown_remaining, save_wallpaper, wallpaper_path
+
+    assert cooldown_remaining("1", tmp_path) == datetime.timedelta(0)
+
+    save_wallpaper("1", b"x", tmp_path)
+    made = wallpaper_path("1", tmp_path).stat().st_mtime_ns
+    hour = 3600 * 10**9
+    assert abs(cooldown_remaining("1", tmp_path, now_ns=made) - COOLDOWN) < datetime.timedelta(seconds=1)
+    assert abs(cooldown_remaining("1", tmp_path, now_ns=made + 5 * hour) - datetime.timedelta(hours=19)) < datetime.timedelta(seconds=1)
+    assert cooldown_remaining("1", tmp_path, now_ns=made + 25 * hour) == datetime.timedelta(0)
+    assert cooldown_remaining("1", tmp_path, now_ns=time.time_ns()) > datetime.timedelta(hours=23)
