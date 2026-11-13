@@ -67,6 +67,18 @@ def _fresh_rate_limits():
 
 
 @pytest.fixture
+def accept_terms():
+    """Return a function that makes a TestClient do what a browser does when the terms box is ticked and "Sign in through Steam" is pressed:
+    it ends up with the cookie that says so.
+    The login callback refuses anyone without it (routers/auth.py), so a test of the callback itself needs this first."""
+
+    def _accept_terms(client) -> None:
+        assert client.post("/auth/steam/login", data={"accept": "1"}).status_code == 303  # the real thing, so the cookie is the real one too
+
+    return _accept_terms
+
+
+@pytest.fixture
 def login_as():
     """Return a function that logs a TestClient in as the given SteamID without a live Steam login.
 
@@ -98,6 +110,7 @@ def login_as():
                 if inspect.isgenerator(made):
                     made.close()
         payload = base64.b64encode(json.dumps({"steamid": steamid, "sid": session_id}).encode("utf-8"))
+        client.cookies.clear()  # one session cookie only: a jar that already holds one (say, from a sign-in that was started) would send both
         client.cookies.set("session", TimestampSigner("test-secret").sign(payload).decode("utf-8"))
         return session_id
 

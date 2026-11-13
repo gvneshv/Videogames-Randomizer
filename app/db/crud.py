@@ -29,6 +29,22 @@ def get_or_create_user(db: Session, steamid: str) -> User:
     return user
 
 
+def record_terms_acceptance(db: Session, steamid: str, now: datetime.datetime | None = None) -> bool:
+    """Remember when this person first accepted the terms. True if the time was written now.
+
+    Only fills an EMPTY value: the first acceptance is the one worth keeping, and a later sign-in must not move it.
+    One conditional UPDATE, so it needs no read first and two simultaneous sign-ins cannot both write.
+    Does nothing for an unknown SteamID: this must never create a user.
+    `now` is injectable for tests.
+    """
+    result = cast(
+        CursorResult,
+        db.execute(update(User).where(User.steamid == steamid, User.terms_accepted_at.is_(None)).values(terms_accepted_at=now or utcnow())),
+    )
+    db.commit()
+    return result.rowcount == 1
+
+
 class SessionState(NamedTuple):
     """What a request needs to know about its user and its own sign-in, read in ONE query.
 

@@ -2,7 +2,9 @@
 Steam itself is replaced by a stub, so these never touch the network."""
 
 import asyncio
+import base64
 import datetime
+import json
 
 import httpx
 import pytest
@@ -179,25 +181,35 @@ def client(steam, monkeypatch):
     session.close()
 
 
-def test_the_callback_route_logs_in_a_genuine_assertion(client):
+def signed_in(response) -> bool:
+    """Whether the cookie this response set says who is logged in.
+    (Not "is there a cookie": once the terms box has been ticked the session is never empty, so the cookie is sent on every answer.)"""
+    raw = response.cookies.get("session")
+    return raw is not None and "steamid" in json.loads(base64.b64decode(raw.split(".")[0]))
+
+
+def test_the_callback_route_logs_in_a_genuine_assertion(client, accept_terms):
+    accept_terms(client)
     response = client.get(CALLBACK_PATH, params=callback_params())
 
     assert response.status_code == 303 and response.headers["location"] == "/"
-    assert "session" in response.cookies  # logged in
+    assert signed_in(response)
 
 
-def test_the_callback_route_refuses_a_replayed_assertion(client):
+def test_the_callback_route_refuses_a_replayed_assertion(client, accept_terms):
+    accept_terms(client)
     response = client.get(CALLBACK_PATH, params=callback_params(**{"openid.return_to": "https://evil.example/cb"}))
 
     assert response.status_code == 303 and response.headers["location"] == "/?notice=login_failed"
-    assert "session" not in response.cookies  # no login happened
+    assert not signed_in(response)  # no login happened
 
 
-def test_a_stale_assertion_is_a_failed_login_not_a_crash(client):
+def test_a_stale_assertion_is_a_failed_login_not_a_crash(client, accept_terms):
+    accept_terms(client)
     response = client.get(CALLBACK_PATH, params=callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=30)}))
 
     assert response.headers["location"] == "/?notice=login_failed"
-    assert "session" not in response.cookies
+    assert not signed_in(response)
 
 
 # ---- Steam unreachable -------------------------------------------------------------------------------------------------------------
@@ -242,7 +254,8 @@ def test_the_verification_call_has_a_timeout(monkeypatch, steam):
     assert seen == [STEAM_TIMEOUT]
 
 
-def test_the_callback_route_shows_the_steam_unavailable_page_instead_of_a_login_error(client, monkeypatch):
+def test_the_callback_route_shows_the_steam_unavailable_page_instead_of_a_login_error(client, accept_terms, monkeypatch):
+    accept_terms(client)
     async def fake_post(self, url, **kwargs):
         raise httpx.ConnectTimeout("Steam is down")
 
@@ -252,8 +265,8 @@ def test_the_callback_route_shows_the_steam_unavailable_page_instead_of_a_login_
 
     assert response.status_code == 503
     assert "Steam isn't answering" in response.text
-    assert 'href="/auth/steam/login"' in response.text  # a way to retry
-    assert "session" not in response.cookies  # nobody got logged in
+    assert 'action="/auth/steam/login" method="post"' in response.text  # a way to retry (a button: signing in is a POST now)
+    assert not signed_in(response)  # nobody got logged in
 
 
 def test_a_failed_login_is_explained_on_the_page_it_lands_on(client):

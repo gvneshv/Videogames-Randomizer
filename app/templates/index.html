@@ -48,7 +48,17 @@
         <p>Log in with Steam to fetch your library.</p>
         {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this
            image. Put Valve's approved file at app/static/img/sits_01.png. Until it exists, the alt text is shown as the link text. #}
-        <a class="steam-signin" href="/auth/steam/login"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></a>
+        {# Pressing the button is the acceptance: the box is required (the browser refuses to submit without it, and routers/auth.py checks again),
+           and the time of the first acceptance is stored with the account (users.terms_accepted_at). The button's wrapper has no styling of its own (css: .steam-signin). #}
+        <form action="/auth/steam/login" method="post" class="signin-form">
+            <label class="terms-check">
+                <input type="checkbox" name="accept" value="1" required>
+                <span>I have read and accept the
+                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and the
+                    <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>.</span>
+            </label>
+            <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></button>
+        </form>
     {% else %}
         <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
 
@@ -99,7 +109,12 @@
        A logged-out visitor can only see the failed-login message; the others describe the library, which they don't have. #}
     {% if not steamid %}
         {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
-        {% if notice == "login_failed" %}
+        {% if notice == "terms_required" %}
+            {# Set by POST /auth/steam/login (and the callback) when the box was not ticked (?notice=terms_required). #}
+            {% call alert("terms-required-dialog", "Please accept the terms") %}
+                To sign in, please tick the box to accept the Terms of Service and the Privacy Policy, then press &ldquo;Sign in through Steam&rdquo; again.
+            {% endcall %}
+        {% elif notice == "login_failed" %}
             {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
         {# Set by POST /settings/delete after it has erased the account and cleared the cookie (?notice=account_deleted); the person is signed out by now, hence this branch. #}
         {% elif notice == "account_deleted" %}

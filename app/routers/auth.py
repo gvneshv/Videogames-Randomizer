@@ -12,7 +12,15 @@ from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.ratelimit import AUTH_LIMIT, limiter
-from app.routers.common import SESSION_ID_KEY, SESSION_STEAMID_KEY, CurrentSteamId, refresh_persona_name, templates
+from app.routers.common import (
+    SESSION_ID_KEY,
+    SESSION_STEAMID_KEY,
+    SESSION_TERMS_KEY,
+    CurrentSteamId,
+    form_values,
+    refresh_persona_name,
+    templates,
+)
 from app.steam.auth import build_login_redirect_url, verify_login_callback
 from app.steam.client import SteamUnavailableError
 
@@ -20,17 +28,34 @@ router = APIRouter()
 
 CALLBACK_PATH = "/auth/steam/callback"
 
+#: The checkbox's name in the sign-in form.
+TERMS_FIELD = "accept"
 
-@router.get("/auth/steam/login")
+
+@router.post("/auth/steam/login")
 @limiter.limit(AUTH_LIMIT)
 async def login(request: Request):  # `request` is required by the rate-limit decorator
+    """Start the Steam sign-in, but only for someone who accepted the Terms of Service and the Privacy Policy.
+
+    It is a POST from a form with a required checkbox (templates/index.html) so that pressing the button IS the acceptance,
+    and a link or a script cannot skip the box.
+    The acceptance travels to the callback in the signed session cookie, because the person leaves our site for Steam in between.
+    A browser that has already ticked the box in this session may start again without the field (the "Try again" button on the outage page does).
+    """
+    accepted = (await form_values(request)).get(TERMS_FIELD) == "1" or request.session.get(SESSION_TERMS_KEY) is True
+    if not accepted:
+        return RedirectResponse("/?notice=terms_required", status_code=303)
+    request.session[SESSION_TERMS_KEY] = True
     redirect_url = build_login_redirect_url(settings.app_base_url, CALLBACK_PATH)
-    return RedirectResponse(redirect_url)
+    return RedirectResponse(redirect_url, status_code=303)
 
 
 @router.get(CALLBACK_PATH)
 @limiter.limit(AUTH_LIMIT)
 async def steam_callback(request: Request, db: Session = Depends(get_db)):
+    # A sign-in that did not start from the form with the ticked box (a typed-in or old address) is refused before Steam is even asked.
+    if request.session.get(SESSION_TERMS_KEY) is not True:
+        return RedirectResponse("/?notice=terms_required", status_code=303)
     try:
         steamid = await verify_login_callback(dict(request.query_params), f"{settings.app_base_url}{CALLBACK_PATH}")
     except SteamUnavailableError:
@@ -41,6 +66,7 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse("/?notice=login_failed", status_code=303)
 
     await run_db(crud.get_or_create_user, db, steamid)
+    await run_db(crud.record_terms_acceptance, db, steamid)  # the box was ticked (checked above); only the first time is kept
     await run_db(crud.ensure_account_id, db, steamid)  # also how users who signed up before account IDs existed get theirs
     expire_after = datetime.timedelta(seconds=settings.session_max_age_seconds)
     session_id = await run_db(crud.create_session, db, steamid, describe_browser(request.headers.get("user-agent")), expire_after)
@@ -48,7 +74,8 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse("/?notice=login_failed", status_code=303)
     await refresh_persona_name(db, steamid)
 
-    # Start from an empty session so nothing from a previous login (another account on a shared browser) can carry over.
+    # Start from an empty session (this also drops the terms flag: it did its job, and the next sign-in must tick the box again)
+    # so nothing from a previous login (another account on a shared browser) can carry over.
     request.session.clear()
     request.session[SESSION_STEAMID_KEY] = steamid
     request.session[SESSION_ID_KEY] = session_id

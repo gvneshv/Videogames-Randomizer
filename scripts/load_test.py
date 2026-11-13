@@ -271,7 +271,8 @@ async def preflight(base_url: str, secret: str, origin: str, transport: httpx.As
             return f"{base_url}/healthz answered {health.status_code}: the app or its database is not healthy, so a load test would measure the failure."
 
         # The login redirect is limited to 10 a minute per address (AUTH_LIMIT); it only redirects, and we do not follow it, so Steam is never contacted.
-        answers = [(await client.get("/auth/steam/login")).status_code for _ in range(15)]
+        # It is a POST from the sign-in form, which has to carry the terms box ("accept"), and like every POST it carries the origin.
+        answers = [(await client.post("/auth/steam/login", data={"accept": "1"}, headers={"origin": origin})).status_code for _ in range(15)]
         if 429 in answers:
             return "The server is still rate limiting (HTTP 429). Restart it with RATELIMIT_ENABLED=false, otherwise the report would measure the limiter."
 

@@ -5,6 +5,7 @@
     {# Shown only when our server could not reach Steam to confirm a login (see steam_callback in main.py). #}
     <p>We couldn't reach Steam to confirm your login. This is usually temporary and not caused by anything on your side.</p>
     <p>Give it a few minutes and try again. If you were already logged in, your library still works.</p>
-    <a class="btn btn-primary" href="/auth/steam/login">Try again</a>
+    {# A POST like the main page's button; the box was ticked just now, and the session remembers it (routers/auth.py: login). #}
+    <form action="/auth/steam/login" method="post" class="inline-form"><button class="btn btn-primary" type="submit">Try again</button></form>
     <a class="btn" href="/">Back to the main page</a>
 {% endblock %}

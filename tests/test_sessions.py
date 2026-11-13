@@ -47,7 +47,9 @@ def device(db):
     app.dependency_overrides[get_db] = lambda: db
 
     def make() -> TestClient:
-        return TestClient(app, follow_redirects=False)
+        client = TestClient(app, follow_redirects=False)
+        client.post("/auth/steam/login", data={"accept": "1"})  # ticked the box and left for Steam: the callback refuses a browser that did not
+        return client
 
     yield make
     app.dependency_overrides.clear()
@@ -56,6 +58,7 @@ def device(db):
 def forge_cookie(client: TestClient, payload: dict) -> None:
     """Put a correctly SIGNED cookie with an arbitrary payload in the jar: what a bug (not an attacker without the key) could produce."""
     data = base64.b64encode(json.dumps(payload).encode("utf-8"))
+    client.cookies.clear()  # replace, never add a second "session" cookie
     client.cookies.set("session", TimestampSigner("test-secret").sign(data).decode("utf-8"))
 
 
@@ -315,6 +318,7 @@ def test_signing_in_after_logging_out_everywhere_works_again(device, steam_says_
     client.get(CALLBACK_PATH, params=genuine_callback())
     client.post("/logout/all")
     assert not is_signed_in(client)
+    client.post("/auth/steam/login", data={"accept": "1"})  # signing in again starts from the form again: the box is ticked every time
 
     client.get(CALLBACK_PATH, params=genuine_callback())
 
@@ -347,7 +351,7 @@ def test_signing_in_replaces_whatever_the_session_held_before(device, steam_says
     other = "76561198000000001"
     crud.get_or_create_user(db, other)
     client = device()
-    forge_cookie(client, {"steamid": other, "leftover": "x"})
+    forge_cookie(client, {"steamid": other, "leftover": "x", "terms_accepted": True})
 
     client.get(CALLBACK_PATH, params=genuine_callback())
     html = client.get("/", headers=BROWSER).text

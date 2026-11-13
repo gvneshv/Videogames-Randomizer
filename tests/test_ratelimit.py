@@ -51,7 +51,7 @@ def exhaust_randomize(client: TestClient) -> None:
 @pytest.mark.parametrize(
     ("method", "path", "budget", "kwargs"),
     [
-        ("GET", "/auth/steam/login", 10, {}),
+        ("POST", "/auth/steam/login", 10, {"data": {"accept": "1"}}),
         ("GET", CALLBACK_PATH, 10, {}),
         ("POST", "/games/refresh", 5, {}),
         ("POST", "/randomize", 30, {}),

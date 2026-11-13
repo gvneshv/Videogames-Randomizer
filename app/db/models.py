@@ -48,6 +48,11 @@ class User(Base):
     # the purge never deletes such a row, it reports them, because "unknown" must not read as "inactive".
     last_seen: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True, default=utcnow)
 
+    # When this person FIRST ticked "I accept the Terms of Service and the Privacy Policy" at sign-in (naive UTC, crud.record_terms_acceptance).
+    # It is the record that the agreement happened, and it is never overwritten: a later sign-in does not move it.
+    # NULL for accounts made before the checkbox existed; they fill it in the next time they sign in (the box has to be ticked every time).
+    terms_accepted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
     # Whether this person's own wallpaper (app/wallpaper/storage.py) is their page background instead of the default one.
     # Only a choice: the file itself is the truth about whether a wallpaper EXISTS, so there is no second copy of that fact to keep in step.
     # Switching it off keeps the file (it can still be downloaded or switched back on); creating a wallpaper switches it on.

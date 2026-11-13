@@ -4,6 +4,7 @@ Kept out of main.py so routers can import them without importing the app itself 
 """
 
 from typing import Annotated
+from urllib.parse import parse_qs
 
 from fastapi import Depends, Request
 from fastapi.templating import Jinja2Templates
@@ -18,6 +19,8 @@ from app.steam.client import get_persona_name
 # Cookies issued before the per-user counter was dropped also carry an "sv" key; it is simply ignored.
 SESSION_STEAMID_KEY = "steamid"
 SESSION_ID_KEY = "sid"
+#: Set in the (signed) cookie when the person ticked the terms box and pressed "Sign in through Steam"; read by the callback after the round trip to Steam.
+SESSION_TERMS_KEY = "terms_accepted"
 
 # Path is relative to the working directory, so run the app from the project root (same rule as the /static mount in main.py).
 templates = Jinja2Templates(directory="app/templates")
@@ -75,3 +78,14 @@ async def refresh_persona_name(db: Session, steamid: str) -> None:
     name = await get_persona_name(steamid, settings.steam_api_key)
     if name:
         await run_db(crud.set_persona_name, db, steamid, name)
+
+
+#: The forms on this site have a few short fields; anything longer is not our form.
+#  (FastAPI's `Form` would need the python-multipart package, see routers/account_settings.py.)
+MAX_FORM_BYTES = 1024
+
+
+async def form_values(request: Request) -> dict[str, str]:
+    """The fields of a plain urlencoded form, the first value of each; empty if the body is not one."""
+    body = (await request.body())[:MAX_FORM_BYTES].decode("utf-8", errors="replace")
+    return {name: values[0] for name, values in parse_qs(body).items()}
