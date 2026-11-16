@@ -18,7 +18,7 @@ class RedactQueryString(logging.Filter):
     Only the exact `path` is touched. Other requests keep their query strings, which are useful when debugging.
 
     uvicorn's access record has `args == (client_addr, method, path_with_query, http_version, status_code)`.
-    If that shape ever changes, the filter leaves the record alone rather than guess (and tests/test_log_filters.py fails).
+    If that shape ever changes, the filter leaves the record alone rather than guess (and tests/unit/test_log_filters.py fails).
     """
 
     def __init__(self, path: str) -> None:

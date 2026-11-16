@@ -24,7 +24,7 @@ from app.main import app
 from app.security import SECURITY_HEADERS, SecurityHeadersMiddleware, origin_of
 from app.steam.client import Game as SteamGame
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OWN_ORIGIN = "http://localhost:8000"  # APP_BASE_URL in the forced test environment (tests/conftest.py)
 FOREIGN_ORIGIN = "https://evil.example"
 BROWSER = {"accept": "text/html"}

@@ -106,7 +106,7 @@ class UserSession(Base):
     These rows are the ONLY server-side login state: there is no separate per-user counter to keep in step with them.
 
     Deliberately small: no IP address and no raw User-Agent string, only a short label made from the latter (app/account/device_label.py).
-    The privacy policy lists exactly these columns (tests/test_legal.py fails if they drift).
+    The privacy policy lists exactly these columns (tests/api/test_legal.py fails if they drift).
     Rows are removed on sign-out, on "sign out everywhere", when the same user signs in again after they expired, and with the account (`crud.delete_user`).
     """
 

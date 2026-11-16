@@ -83,7 +83,7 @@ Rolling back is `git checkout <older commit>` and the same `up -d --build`. A mi
 **On the day of the first real deploy, set two calendar reminders.** The privacy policy (section 7) promises that inactive accounts are deleted after 12 months, but only from a date announced at least 30 days ahead, and nothing deletes by itself.
 The 12 months are counted from the day the migration `b6e3a9d14c58` ran (every existing account was given that day; new accounts start from their creation), so write down the deploy date and set:
 
-1. **Deploy + 11 months: announce.** Edit section 7 of `app/templates/privacy.html` with the start date, remove "This is not in effect yet" and its line in `tests/test_legal.py`, bump `LEGAL_UPDATED`, deploy. The notice must be public at least 30 days before the first deletion.
+1. **Deploy + 11 months: announce.** Edit section 7 of `app/templates/privacy.html` with the start date, remove "This is not in effect yet" and its line in `tests/api/test_legal.py`, bump `LEGAL_UPDATED`, deploy. The notice must be public at least 30 days before the first deletion.
 2. **Deploy + 12 months: look.** `dc exec app python -m app.account.purge_inactive` (a dry run) and read the list. Only then `--execute --notice-published <the day of step 1>` (see `docs/ARCHITECTURE.md`, "Inactive accounts").
 
 If the date is lost, `select min(last_seen) from users;` is the migration day (or a little later, if the very first account was created after it).
@@ -164,7 +164,7 @@ Nginx's *error* log line for the failed connection quotes the callback's query s
 
 | Promise | Kept by | Check |
 |---|---|---|
-| Server logs: at most 30 days | `logrotate.conf` (29), `tests/test_deployment_files.py` | acceptance check 8 |
+| Server logs: at most 30 days | `logrotate.conf` (29), `tests/ops/test_deployment_files.py` | acceptance check 8 |
 | Backups: deleted data gone within 30 days | `backup.sh` (7, hard limit 29) | acceptance check 9 |
 | No query string of the login callback in logs | access log format | acceptance check 6 |
 | Data copies are short-lived | `exports-cleanup` | acceptance check 10 |

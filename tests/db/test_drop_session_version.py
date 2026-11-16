@@ -1,7 +1,7 @@
 """The migration that drops `users.session_version` (alembic/versions/*_drop_session_version_from_users.py).
 
 Since the devices list, a login is its `user_sessions` row and nothing else, so the old per-user counter decides nothing.
-A SQLite FILE on purpose, like tests/test_user_sessions.py; on PostgreSQL `alembic upgrade head` + `alembic check` (scripts/check.sh, CI) cover it.
+A SQLite FILE on purpose, like tests/db/test_user_sessions.py; on PostgreSQL `alembic upgrade head` + `alembic check` (scripts/check.sh, CI) cover it.
 """
 
 import importlib.util
@@ -15,7 +15,7 @@ from app.db.models import User
 
 
 def _migration():
-    path = next((Path(__file__).resolve().parent.parent / "alembic" / "versions").glob("*_drop_session_version_from_users.py"))
+    path = next((Path(__file__).resolve().parents[2] / "alembic" / "versions").glob("*_drop_session_version_from_users.py"))
     spec = importlib.util.spec_from_file_location("drop_session_version", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

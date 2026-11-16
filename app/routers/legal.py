@@ -4,7 +4,7 @@ Plain templates with no data of their own: the text lives in templates/tos.html 
 They are public (no login needed, because a visitor must be able to read them before signing in) and are linked from the footer of every page.
 
 Keep the privacy policy true: it lists every piece of data the app stores, every cookie and browser-storage key, and the retention periods.
-`tests/test_legal.py` fails when the database columns, the cookie name or the storage keys change without the policy being looked at again.
+`tests/api/test_legal.py` fails when the database columns, the cookie name or the storage keys change without the policy being looked at again.
 """
 
 from fastapi import APIRouter, Request

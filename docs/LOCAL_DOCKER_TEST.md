@@ -83,7 +83,7 @@ the first real run of this guide found CRLF in `docker/nginx/conf.d/site.conf` a
 Since then the three images strip CRs from what they copy in, so a CRLF checkout no longer breaks the build. The test suite still reports it, because the same files are also read from your disk (PgBouncer's file is mounted, not copied):
 
 ```
-poetry run pytest tests/test_deployment_files.py -q -k line_endings      # all must pass
+poetry run pytest tests/ops/test_deployment_files.py -q -k line_endings      # all must pass
 ```
 
 If any fail, find out why first (it takes a second, changes nothing):

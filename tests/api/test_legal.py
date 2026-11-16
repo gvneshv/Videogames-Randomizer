@@ -22,7 +22,7 @@ from app.routers.common import templates
 from app.routers.legal import LEGAL_UPDATED
 
 BROWSER = {"accept": "text/html"}
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture

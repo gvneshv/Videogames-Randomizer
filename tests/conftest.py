@@ -19,7 +19,7 @@ from itsdangerous import TimestampSigner
 # must not be able to change what the tests exercise.
 # With `setdefault` a stray DATABASE_URL made every test module fail at collection with "Could not parse SQLAlchemy URL".
 # Environment variables take precedence over `.env` in pydantic-settings, so forcing them here also shields the tests from that file.
-# Anything a test depends on must be listed; tests/test_environment.py fails if this block and the settings drift apart.
+# Anything a test depends on must be listed; tests/ops/test_environment.py fails if this block and the settings drift apart.
 TEST_ENVIRONMENT = {
     "STEAM_API_KEY": "test-key",
     "SESSION_SECRET_KEY": "test-secret",
@@ -68,8 +68,7 @@ def _fresh_rate_limits():
 
 @pytest.fixture
 def accept_terms():
-    """Return a function that makes a TestClient do what a browser does when the terms box is ticked and "Sign in through Steam" is pressed:
-    it ends up with the cookie that says so.
+    """Return a function that makes a TestClient do what a browser does when the terms box is ticked and "Sign in through Steam" is pressed: it ends up with the cookie that says so.
     The login callback refuses anyone without it (routers/auth.py), so a test of the callback itself needs this first."""
 
     def _accept_terms(client) -> None:
@@ -104,7 +103,7 @@ def login_as():
                 if session.get(User, steamid) is not None:
                     session.add(UserSession(id=session_id, steamid=steamid, device=device))
                     session.commit()
-            except Exception:  # a test double that is a broken or dead database on purpose (tests/test_error_pages.py): there is nothing to write into, and the test is about that
+            except Exception:  # a test double that is a broken or dead database on purpose (tests/api/test_error_pages.py): there is nothing to write into, and the test is about that
                 pass
             finally:
                 if inspect.isgenerator(made):

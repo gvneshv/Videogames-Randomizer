@@ -121,7 +121,7 @@ def test_the_no_games_dialog_is_not_shown_when_games_exist_but_all_are_unticked(
     html = db_client.post("/randomize").text
 
     assert "no-games-dialog" not in html
-    assert "Every game is unticked" in html  # shown as a dialog (see tests/test_alerts.py); the library panel stays on the page behind it
+    assert "Every game is unticked" in html  # shown as a dialog (see tests/api/test_alerts.py); the library panel stays on the page behind it
 
 
 def test_the_no_games_dialog_does_not_appear_on_an_ordinary_visit(db, db_client, login_as):

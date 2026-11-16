@@ -1,6 +1,6 @@
 """The wallpaper on the website (routers/wallpaper.py, the Wallpaper card in templates/settings.html).
 
-The real builder (engine + cover downloads) has its own tests in tests/test_wallpaper.py; here it is replaced by a fake, so no test touches the network.
+The real builder (engine + cover downloads) has its own tests in tests/unit/test_wallpaper.py; here it is replaced by a fake, so no test touches the network.
 """
 
 import asyncio
@@ -235,7 +235,7 @@ def test_a_missing_file_is_not_styled_even_if_the_switch_says_on(db, client, log
 def test_every_page_links_the_stylesheet_after_the_main_one():
     from pathlib import Path
 
-    base = (Path(__file__).resolve().parent.parent / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    base = (Path(__file__).resolve().parents[2] / "app" / "templates" / "base.html").read_text(encoding="utf-8")
     assert base.index("/static/css/app.css") < base.index('href="/wallpaper.css"')
 
 

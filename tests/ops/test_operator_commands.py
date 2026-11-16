@@ -8,8 +8,8 @@ from app.account import show as show_account
 from app.config import settings
 from app.db import crud
 from app.wallpaper.storage import wallpaper_path
-from tests.test_data_export import OTHER, STEAMID
-from tests.test_data_export import world as _world  # noqa: F401  (re-registered below)
+from tests.ops.test_data_export import OTHER, STEAMID
+from tests.ops.test_data_export import world as _world  # noqa: F401  (re-registered below)
 
 
 @pytest.fixture

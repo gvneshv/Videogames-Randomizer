@@ -206,7 +206,7 @@ def test_a_visitor_who_is_not_signed_in_is_not_recorded(db, client):
 
 
 def _migration():
-    path = next((Path(__file__).resolve().parent.parent / "alembic" / "versions").glob("*_add_last_seen_to_users.py"))
+    path = next((Path(__file__).resolve().parents[2] / "alembic" / "versions").glob("*_add_last_seen_to_users.py"))
     spec = importlib.util.spec_from_file_location("add_last_seen", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -241,7 +241,7 @@ def test_the_migration_chain_has_one_head_and_this_one_is_in_it():
     from alembic.script import ScriptDirectory
 
     config = Config()
-    config.set_main_option("script_location", str(Path(__file__).resolve().parent.parent / "alembic"))
+    config.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "alembic"))
     heads = ScriptDirectory.from_config(config).get_heads()
     assert len(heads) == 1
     assert "b6e3a9d14c58" in [revision.revision for revision in ScriptDirectory.from_config(config).walk_revisions()]

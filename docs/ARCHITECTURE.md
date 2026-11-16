@@ -254,8 +254,8 @@ With more simultaneous requests than connections, every connection was held by a
 Things that were tried and made no difference, so nobody repeats them: a bigger PgBouncer pool on warm data, `VACUUM`, `CHECKPOINT`, a faster disk. Fifty concurrent `ensure_account_id` calls alone took 0.25 s: the code is cheap, only the waiting was the problem.
 
 **The rule now:** a request never holds a database connection while it waits. Request code calls `crud` only through `app.db.session.run_db`, which runs the function in a worker thread and closes the session in a `finally`, so the connection goes back before control returns to the event loop.
-That is safe because every writer in `crud` commits for itself (`tests/test_crud_commits.py` fails on a writer that does not) and because `close()`, unlike commit, leaves loaded objects readable for the template.
-`tests/test_db_connections.py` reproduces the knot in miniature (a pool of 2, 60 simultaneous first visits) and fails with the pool timeout when `run_db` stops closing.
+That is safe because every writer in `crud` commits for itself (`tests/db/test_crud_commits.py` fails on a writer that does not) and because `close()`, unlike commit, leaves loaded objects readable for the template.
+`tests/db/test_db_connections.py` reproduces the knot in miniature (a pool of 2, 60 simultaneous first visits) and fails with the pool timeout when `run_db` stops closing.
 
 **What this means for production:** the same knot could have formed there on a burst of first visits (for example a link shared in a popular place), so this is a real fix and not only a test-tool curiosity. Not changed, and still true: the library page is rendered on the event loop (~30 ms CPU for 1500 games), which caps one worker at roughly 30-40 pages a second.
 Not yet confirmed on the author's own machines: the sandbox numbers above are mine; the Windows and Ubuntu runs need repeating with this change.
@@ -408,7 +408,7 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
   **There is no `ON DELETE CASCADE`** on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
-- *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the ids of the person's sign-ins.
+- *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/api/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the ids of the person's sign-ins.
   A wide panel (`.workspace.settings-page`) with a grid of cards (one column on a phone, two from 40rem, four from 62rem), so it fits a 1280x720 screen without scrolling: library, sessions, wallpaper and deletion share one row. The name and the account ID are **not** here: the main page shows them.
   Cards: the library (when it was last fetched, and the existing `POST /games/refresh`), sessions (how many browsers are logged in; an "Active sessions" button that opens a pop-up, a native `<dialog>` opened by `js/open-dialog.js`; without script the pop-up cannot be opened),
   and the pop-up itself lists `user_sessions`: browser label with "This device" next to it (this browser first, then the others, most recently used first), when it started, last active day, a Sign out button for each other device; signing one out returns to `/settings#sessions`, which reopens the pop-up.
@@ -427,7 +427,7 @@ is what a deletion request must quote when the person can no longer sign in (Ste
   deletes at most `--limit` (500) accounts per run, longest-inactive first, re-checks each account just before deleting it (the owner may have returned), and removes the same things as `app.account.delete` (wallpaper first, then rows; backups untouched).
   Exit codes: 0 done or dry run, 1 refused by a guard, 2 failed part-way (run again). The command is run by hand on purpose and is not scheduled.
   *Switching it on:* (1) deploy this version (the policy already says "not in effect yet" and the column starts filling); (2) after the first full period has passed, edit the date sentence in `templates/privacy.html` section 7, remove "This is not in effect yet" and its line in
-  `tests/test_legal.py`, bump `LEGAL_UPDATED`, deploy; (3) wait 30 days; (4) dry run, read the list, then `--execute --notice-published <date of step 2>`. **Not run against a real host;** run for real on PostgreSQL in the sandbox (migration with existing users, dry run, refusal, execution, NULL left alone).
+  `tests/api/test_legal.py`, bump `LEGAL_UPDATED`, deploy; (3) wait 30 days; (4) dry run, read the list, then `--execute --notice-published <date of step 2>`. **Not run against a real host;** run for real on PostgreSQL in the sandbox (migration with existing users, dry run, refusal, execution, NULL left alone).
 - *Shown to its owner* on the settings page (`templates/settings.html`, `static/js/account-id.js`; it used to be on the main page): small pixel-font text in the accent color with a theme-dependent glow (`--glow`, see DESIGN.md); a click copies it and "COPIED!" is spelled over it for two seconds
   (the clipboard API where the page is on HTTPS, a text-selection fallback otherwise). Checked in a real browser in all three themes and at 320-1280 px. The page that carries it is sent with
   `Cache-Control: no-store` (`routers/pages.py: render_index`) so the browser and any cache keep it out of the back/forward cache and shared caches. The index page also issues the ID
@@ -439,7 +439,7 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 **Privacy Policy and Terms of Service** (`/privacy`, `/tos`; `routers/legal.py`, `templates/privacy.html`, `templates/tos.html`, linked from the footer of every page, in a new tab so the
 "unsaved changes" dialog does not fire). They describe the service as it is today and list what is planned in one place (policy section 12), so a feature going live is a visible edit.
 `LEGAL_UPDATED` in `routers/legal.py` is the date shown; change it with every substantive edit. `CONTACT_EMAIL` and `RELEASE_STAGE` are settings (`.env.example`).
-`tests/test_legal.py` keeps the policy honest: it fails when a database column or table, the session cookie, or a browser-storage key changes without the policy being reread,
+`tests/api/test_legal.py` keeps the policy honest: it fails when a database column or table, the session cookie, or a browser-storage key changes without the policy being reread,
 and when a template loads anything from another site or a script sets a cookie. **Written by an AI assistant from how the code behaves; it is not legal advice. Have a lawyer who knows
 the laws of your country and of your users read both pages before a public launch.**
 
@@ -499,7 +499,7 @@ the minimum age (13, Steam's own, or higher where the local age of digital conse
 7. ~~CSRF: Origin check on state-changing requests.~~ Done (section 2).
 8. ~~Security headers: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.~~ Done (`app/security.py`; the policy allows only our own
    origin and no inline scripts or styles, so the three inline `style=` attributes became the existing `inline-form` class).
-   `tests/test_security.py` scans the templates and scripts, so a change the policy would block fails the test run. **Not checked in a real browser:**
+   `tests/api/test_security.py` scans the templates and scripts, so a change the policy would block fails the test run. **Not checked in a real browser:**
    the policy was checked against the templates and the HTTP responses only, so open every page once with the devtools console visible and look for
    "Refused to ..." messages. To revisit later: `img-src` needs Valve's CDN once covers are hotlinked (section 7), and per-user wallpapers must not
    use an inline `style=` attribute (done: `GET /wallpaper.css`).
@@ -563,7 +563,12 @@ app/
     engine.py        rendering;  covers.py  cover downloads;  job.py  the one entry point;  cli.py  developer tool;  storage.py  the file path per user
     delete.py        operator command: delete one person's wallpaper (`python -m app.wallpaper.delete`)
   templates/  static/
-tests/             flat, roughly one file per area
+tests/             one file per area, in folders by what a test needs (conftest.py and pg_shim.py stay at the top)
+  unit/              pure logic: no web server, no database state worth speaking of (account IDs, the renderer, the Steam client, log filters)
+  api/               a request through the whole app with TestClient: pages, forms, sessions, security headers, rate limits, the policy pages
+  db/                the database layer: crud, connections and pooling, and one file per migration that is worth a test of its own
+  ops/               what runs outside a request and what guards the repository: operator commands, exports, purge, logging, deployment files, load test, NOTICE
+  (a new test goes where its main subject lives; a file that needs the repository root finds it with `Path(__file__).resolve().parents[2]`)
 Dockerfile, .dockerignore      the app image (and, via compose, the `migrate` and `exports-cleanup` services); the ignore file is a whitelist
 docker-compose.prod.yml        the production stack; docker-compose.yml is the development database only
 docker/nginx/      Nginx image, nginx.conf, conf.d/site.conf, snippets/, the pages Nginx itself answers with
@@ -584,7 +589,7 @@ Rules that keep it from turning back into a flat pile:
   `static/js/auto-open-dialog.js` turns it into a real modal (and removes `?notice=` from the address once it is dismissed, so a reload does not repeat it);
   dialogs that a script opens after a click (the save-error dialog in `library.js`) use the same macro with `auto_open=false`.
   The status line next to Apply is for progress only (saving, saved, unsaved). Whole-page errors (404, 405, 403, 429, 500, "Steam isn't answering" at login) stay pages.
-  `tests/test_alerts.py` fails if a template gets an inline message paragraph.
+  `tests/api/test_alerts.py` fails if a template gets an inline message paragraph.
 - **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name
   where it is *used* (e.g. `app.routers.library.get_owned_games`), not where it is defined.
 - **When to split further:** `db/crud.py` into a `db/crud/` package by domain (users, library, lists, metadata) once it passes ~400 lines.

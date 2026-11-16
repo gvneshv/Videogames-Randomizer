@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from app import mailer
 from app.account import export as export_account
 from app.config import Settings, settings
-from tests.test_data_export import STEAMID, world  # noqa: F401  (the fixture is shared; pytest finds it by name)
+from tests.ops.test_data_export import STEAMID, world  # noqa: F401  (the fixture is shared; pytest finds it by name)
 
 
 class FakeSMTP:

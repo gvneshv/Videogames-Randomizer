@@ -15,7 +15,7 @@ from app.db.models import User
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.auth import CALLBACK_PATH
-from tests.test_steam_auth import STEAMID, callback_params
+from tests.api.test_steam_auth import STEAMID, callback_params
 
 BROWSER = {"accept": "text/html"}
 FORM = {"content-type": "application/x-www-form-urlencoded"}

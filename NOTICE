@@ -2,7 +2,7 @@ Videogames Randomizer
 Copyright (c) 2026 gvneshv. All rights reserved. See the LICENSE file: the project's own code and content are proprietary.
 
 This file lists the third-party material the project includes or depends on, and the terms it comes under.
-It is a good-faith summary, kept in step with pyproject.toml by tests/test_notice.py; each component's own licence text is the authority.
+It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_notice.py; each component's own licence text is the authority.
 
 1. FONTS (shipped in app/static/fonts/ and served to visitors' browsers)
    Exo 2, Inter and Press Start 2P, under the SIL Open Font License, Version 1.1.

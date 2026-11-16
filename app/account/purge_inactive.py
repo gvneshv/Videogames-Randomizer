@@ -42,7 +42,7 @@ from app.db.session import SessionLocal
 from app.wallpaper.storage import wallpaper_path
 
 #: How long an account may go unused before it is deleted.
-# The privacy policy states the same figure; tests/test_legal.py keeps the two together.
+# The privacy policy states the same figure; tests/api/test_legal.py keeps the two together.
 INACTIVE_AFTER_DAYS = 365
 #: The least notice the privacy policy promises before automatic deletion starts.
 NOTICE_DAYS = 30

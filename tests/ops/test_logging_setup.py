@@ -200,7 +200,7 @@ def test_the_default_setting_points_into_the_ignored_logs_folder():
 
     default = Settings.model_fields["log_file"].default
     assert default == "logs/app.log"
-    gitignore = (Path(__file__).resolve().parent.parent / ".gitignore").read_text(encoding="utf-8").splitlines()
+    gitignore = (Path(__file__).resolve().parents[2] / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "logs/" in gitignore
 
 
@@ -210,6 +210,6 @@ def test_importing_the_app_sets_up_the_log_file_from_the_settings(tmp_path):
     code = "import logging, app.main; logging.getLogger('app.check').warning('wired-ok')"
     env = {**os.environ, "LOG_FILE": str(log), "LOG_LEVEL": "INFO", "PYTHONDONTWRITEBYTECODE": "1"}
 
-    subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parent.parent, env=env, check=True, capture_output=True)
+    subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[2], env=env, check=True, capture_output=True)
 
     assert "app.check: wired-ok" in log.read_text(encoding="utf-8")

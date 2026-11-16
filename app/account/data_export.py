@@ -15,7 +15,7 @@ Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
 Whenever a column is added to `users`, `user_games` or `user_sessions`, it must be added here as well (or explicitly left out, with the reason):
-`tests/test_data_export.py` fails until it is, and `tests/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
+`tests/ops/test_data_export.py` fails until it is, and `tests/api/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
 
 from __future__ import annotations

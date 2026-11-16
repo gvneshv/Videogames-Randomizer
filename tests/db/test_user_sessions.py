@@ -240,7 +240,7 @@ def test_the_state_of_an_unknown_user_is_none(db):
 
 
 def _migration():
-    path = next((Path(__file__).resolve().parent.parent / "alembic" / "versions").glob("*_add_user_sessions.py"))
+    path = next((Path(__file__).resolve().parents[2] / "alembic" / "versions").glob("*_add_user_sessions.py"))
     spec = importlib.util.spec_from_file_location("add_user_sessions", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -249,7 +249,7 @@ def _migration():
 
 
 def test_the_migration_builds_the_table_the_model_describes_and_undoes_it(tmp_path):
-    """A SQLite FILE on purpose, like tests/test_last_seen.py; on PostgreSQL `alembic upgrade head` + `alembic check` (scripts/check.sh, CI) cover it."""
+    """A SQLite FILE on purpose, like tests/db/test_last_seen.py; on PostgreSQL `alembic upgrade head` + `alembic check` (scripts/check.sh, CI) cover it."""
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     with engine.begin() as connection:
         connection.execute(sa.text("CREATE TABLE users (steamid VARCHAR PRIMARY KEY)"))

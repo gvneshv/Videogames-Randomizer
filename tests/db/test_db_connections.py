@@ -21,7 +21,7 @@ from app.db.models import User
 from app.db.session import Base, get_db, run_db
 from app.main import app
 from app.ratelimit import limiter
-from scripts import load_test as lt  # a namespace package: see tests/test_load_test.py
+from scripts import load_test as lt  # a namespace package: see tests/ops/test_load_test.py
 
 SECRET = "test-secret"  # tests/conftest.py
 

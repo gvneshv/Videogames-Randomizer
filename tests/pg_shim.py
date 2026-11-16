@@ -61,7 +61,7 @@ def _fresh_postgres_engine() -> Engine:
             conn.exec_driver_sql("CREATE SCHEMA public")
     finally:
         wiper.dispose()
-    # Same driver argument the app uses behind PgBouncer (see connect_args_for in app/db/session.py, checked by tests/test_db_session.py).
+    # Same driver argument the app uses behind PgBouncer (see connect_args_for in app/db/session.py, checked by tests/unit/test_db_session.py).
     # Repeated here because this plugin loads before the app's settings exist, so it cannot import the app.
     engine = _real_create_engine(_test_url, connect_args={"prepare_threshold": None})
     _live_engines.append(engine)

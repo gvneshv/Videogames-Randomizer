@@ -22,7 +22,7 @@ Three facts decide how far to trust these numbers:
 To limit a route:
 put `@limiter.limit(...)` BELOW the `@router.<method>(...)` line, and give the function a `request: Request` parameter, which SlowAPI needs to find the client.
 Above the route decorator it still runs, but the route has already been registered without the limit, so nothing is limited and nothing complains.
-tests/test_ratelimit.py fails in that case, which is the reason every limited route has a test there.
+tests/api/test_ratelimit.py fails in that case, which is the reason every limited route has a test there.
 
 SlowAPI itself reads `RATELIMIT_ENABLED` (and a few other `RATELIMIT_*` keys) from the environment or `.env`.
 `RATELIMIT_ENABLED=false` is how a load test switches the limiter off (docs/ARCHITECTURE.md, section 10, item 10); never leave it set in production.

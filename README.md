@@ -217,7 +217,7 @@ Their output is personal data: do not paste it into tickets or chats.
 ## Privacy Policy and Terms of Service
 
 `/privacy` and `/tos` are linked from the footer of every page. The text is in `app/templates/privacy.html` and `tos.html`; change the date in `app/routers/legal.py` when you change it in a way a reader would care about.
-`tests/test_legal.py` fails when the stored data, the cookie or the browser storage change without the policy being reread. The pages are a draft written from how the code behaves, not legal advice:
+`tests/api/test_legal.py` fails when the stored data, the cookie or the browser storage change without the policy being reread. The pages are a draft written from how the code behaves, not legal advice:
 see `docs/ARCHITECTURE.md`, section 9, for the promises they make that the deployment must keep and for the points that are still open. `RELEASE_STAGE` (default "Private Beta") is the label in the footer.
 
 ## Site name
@@ -348,4 +348,4 @@ login and browser redirect, so that part needs manual testing locally.
 ## License
 
 Proprietary: all rights reserved (see `LICENSE`). Third-party fonts and libraries stay under their own licences, listed in `NOTICE`.
-The list is guarded by `tests/test_notice.py`: adding a dependency without naming it in `NOTICE` fails the suite.
+The list is guarded by `tests/ops/test_notice.py`: adding a dependency without naming it in `NOTICE` fails the suite.

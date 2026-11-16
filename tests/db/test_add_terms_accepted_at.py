@@ -1,6 +1,6 @@
 """The migration that adds `users.terms_accepted_at` (alembic/versions/*_add_terms_accepted_at_to_users.py).
 
-A SQLite FILE on purpose, like tests/test_add_use_wallpaper.py; on PostgreSQL `alembic upgrade head` + `alembic check` cover it.
+A SQLite FILE on purpose, like tests/db/test_add_use_wallpaper.py; on PostgreSQL `alembic upgrade head` + `alembic check` cover it.
 """
 
 import importlib.util
@@ -12,7 +12,7 @@ from alembic.operations import Operations
 
 
 def _migration():
-    path = next((Path(__file__).resolve().parent.parent / "alembic" / "versions").glob("*_add_terms_accepted_at_to_users.py"))
+    path = next((Path(__file__).resolve().parents[2] / "alembic" / "versions").glob("*_add_terms_accepted_at_to_users.py"))
     spec = importlib.util.spec_from_file_location("add_terms_accepted_at", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

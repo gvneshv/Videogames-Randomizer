@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.models import Game, User, UserGame
 from app.db.session import Base
 
-SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "copy_sqlite_to_postgres.py"
+SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "copy_sqlite_to_postgres.py"
 _spec = importlib.util.spec_from_file_location("copy_sqlite_to_postgres", SCRIPT)
 assert _spec is not None and _spec.loader is not None
 copier = importlib.util.module_from_spec(_spec)

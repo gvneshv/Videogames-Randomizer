@@ -20,7 +20,7 @@ from app.main import app
 from app.steam.client import Game as SteamGame
 
 BROWSER = {"accept": "text/html"}
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "templates"
+TEMPLATES = Path(__file__).resolve().parents[2] / "app" / "templates"
 
 # (address, dialog id, title, a phrase from the body)
 NOTICE_DIALOGS = [
