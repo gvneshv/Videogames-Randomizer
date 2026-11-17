@@ -24,7 +24,17 @@ logger = logging.getLogger(__name__)
 # selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
 # (see routers/library.py and routers/auth.py).
 # A whitelist (never echoing the parameter back) so a crafted link can only ever show one of our own messages.
-NOTICES = {"sync_cooldown", "sync_busy", "steam_unavailable", "login_failed", "account_deleted", "terms_required"}
+NOTICES = {
+    "sync_cooldown",
+    "sync_busy",
+    "steam_unavailable",
+    "sync_hid",
+    "sync_empty",
+    "sync_threshold",
+    "login_failed",
+    "account_deleted",
+    "terms_required",
+}
 
 
 def notice_from_query(request: Request) -> dict:
@@ -35,7 +45,12 @@ def notice_from_query(request: Request) -> dict:
         wait_minutes = min(max(int(request.query_params.get("wait", "1")), 1), 24 * 60)
     except ValueError:
         wait_minutes = 1
-    return {"notice": notice if notice in NOTICES else None, "wait_minutes": wait_minutes}
+    # `count` is "how many games were hidden" (sync_hid); like `wait`, a number only ever reaches the page as a number.
+    try:
+        count = min(max(int(request.query_params.get("count", "0")), 0), 1_000_000)
+    except ValueError:
+        count = 0
+    return {"notice": notice if notice in NOTICES else None, "wait_minutes": wait_minutes, "hidden_count": count}
 
 
 async def index_context(db: Session, steamid: str | None) -> dict:

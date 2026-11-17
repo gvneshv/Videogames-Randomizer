@@ -6,6 +6,7 @@ Deleting is the one destructive action: it needs the confirmation word typed (no
 Signing out on every device (`POST /logout/all`) and fetching the library (`POST /games/refresh`) are the existing endpoints (routers/auth.py, routers/library.py);
 this page only gives them a home.
 The wallpaper card is shown here; making, switching and downloading it are in routers/wallpaper.py.
+Bringing back a hidden game (`POST /settings/hidden/unhide`) is here, next to the list it belongs to; hiding one is `POST /games/hidden` (routers/library.py).
 Signing out ONE device (`POST /settings/devices/{id}/sign-out`) lives here, next to the list it belongs to.
 """
 
@@ -21,8 +22,8 @@ from app.account.erase import erase_account
 from app.db import crud
 from app.db.models import UserSession
 from app.db.session import get_db, run_db
-from app.ratelimit import DELETE_ACCOUNT_LIMIT, limiter
-from app.routers.common import SESSION_ID_KEY, CurrentSteamId, templates
+from app.ratelimit import DELETE_ACCOUNT_LIMIT, HIDDEN_LIMIT, limiter
+from app.routers.common import SESSION_ID_KEY, CurrentSteamId, form_values, templates
 from app.wallpaper.storage import cooldown_remaining, wallpaper_version
 
 router = APIRouter()
@@ -67,6 +68,8 @@ async def settings_page(request: Request, steamid: CurrentSteamId, db: Session =
         "devices": current_device_first(await run_db(crud.list_sessions, db, steamid), current_session_id),
         "current_session_id": current_session_id,
         "confirmation_word": CONFIRMATION_WORD,
+        # The games the person (or a sync) hid, by name: the "Hidden games" pop-up lists them, each with an Unhide button.
+        "hidden_games": await run_db(crud.get_hidden_games, db, steamid),
         # None = no wallpaper made yet (the file decides);
         # the number goes into the background's address (routers/wallpaper.py) so a new picture is never shown from an old cache.
         "wallpaper_version": wallpaper_version(steamid),
@@ -100,6 +103,24 @@ async def sign_out_device(session_id: str, request: Request, steamid: CurrentSte
         request.session.clear()
         return RedirectResponse("/", status_code=303)
     return RedirectResponse("/settings#sessions", status_code=303)
+
+
+@router.post("/settings/hidden/unhide")
+@limiter.limit(HIDDEN_LIMIT)
+async def unhide_games(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):  # `request`: see app/ratelimit.py
+    """Bring one hidden game back (`appid=<number>`) or all of them (`all=1`), then return to the settings with the pop-up open again (`#hidden`).
+
+    A plain form POST, so it works without script.
+    Anything that is not a number (or not this person's game) changes nothing.
+    """
+    if steamid is None:
+        return RedirectResponse("/", status_code=303)
+    fields = await form_values(request)
+    if fields.get("all") == "1":
+        await run_db(crud.unhide_all, db, steamid)
+    elif fields.get("appid", "").isdigit():
+        await run_db(crud.set_hidden, db, steamid, [int(fields["appid"])], False)
+    return RedirectResponse("/settings#hidden", status_code=303)
 
 
 @router.post("/settings/delete")

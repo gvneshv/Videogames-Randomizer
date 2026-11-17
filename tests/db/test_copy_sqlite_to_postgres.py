@@ -92,7 +92,7 @@ def test_a_failure_halfway_leaves_the_target_empty(engines):
     source, target = engines
     _fill_source(source)
     with source.begin() as conn:  # SQLite does not enforce foreign keys by default, so the source may hold an orphan row
-        conn.execute(text("insert into user_games values ('1', 777, 1, 0, '2026-10-01 12:00:00')"))
+        conn.execute(text("insert into user_games (steamid, appid, included_in_random, completed, added_at) values ('1', 777, 1, 0, '2026-10-01 12:00:00')"))
 
     with pytest.raises(IntegrityError):
         copier.copy_database(source, target)

@@ -340,22 +340,23 @@ It is derived data: if the volume is lost, users regenerate it.
 - `users` (exists) + `last_synced_at`, `persona_name` and `account_id_encrypted` (the account ID, section 9). (`session_version` was added and later dropped, see section 2.)
 - `user_sessions` (exists): one row per signed-in browser (`id`, `steamid`, `created_at`, `last_used`, `device`); see section 2. Listed in the privacy policy and the data export (without the id); `crud.delete_user` removes the rows (no `ON DELETE CASCADE`).
 - `user_games` (exists): `included_in_random`, `completed`.
-- **Hidden games (planned, arrives with the user-settings re-sync/wipe feature).** One new per-user column on `user_games` (name still open,
-  e.g. `availability`) with two states: `visible` (the default) and `hidden`. A game becomes `hidden` in one of two ways: the user hides it on
-  purpose, or a re-sync no longer finds it in the Steam library. The row is never deleted and keeps `included_in_random`, `completed` and its list
-  memberships, so a game that comes back has lost nothing. The randomizer and the main list skip `hidden` rows.
+- **Hidden games (built).** `user_games.hidden`, a boolean with two states: visible (the default) and hidden. A game becomes hidden in one of two ways:
+  the user hides it on purpose (the "Hide" button on a library row, `POST /games/hidden`), or a re-sync no longer finds it in the Steam library
+  (`crud.sync_library`). The row is never deleted and keeps `included_in_random`, `completed` and (later) its list memberships, so a game that comes back
+  has lost nothing. The library list, the random pool, the counters and the wallpaper skip hidden rows; the data export lists them with `hidden: true`.
+  The person brings games back in the settings ("Hidden games", `POST /settings/hidden/unhide`, one or all).
   An earlier draft had three states (`visible` / `missing` / `hidden`). It was dropped because telling "hidden by the user" from "gone from Steam"
   apart needs a second column, and nothing in the UI needs that difference. The price of two states: the table cannot say *who* hid a game, so the
-  sync may only move a game `visible` -> `hidden`, never back. A game that returns to the library stays `hidden` until the user unhides it in the
-  settings. If that ever proves annoying (for example after a refund or a family-sharing change), the fix is a second column that records the origin,
-  not a third state.
-  **Guards.** The sync hides nothing unless both pass:
+  sync only ever moves a game visible -> hidden, never back. A game that returns to the Steam library stays hidden until the user unhides it.
+  If that ever proves annoying (for example after a refund or a family-sharing change), the fix is a second column that records the origin, not a third state.
+  **Guards.** The sync hides nothing unless both pass, and says so in a dialog when it skipped hiding:
   1. *Zero-games guard.* A private profile makes `GetOwnedGames` return zero games (README, "Known limitations"). An empty answer is read as
-     "no information", never as "everything was removed": the sync hides nothing and tells the user why.
-  2. *Threshold guard.* If the sync would hide more than a set share of the user's currently `visible` games, it hides nothing and tells the user,
-     so a partial or glitched answer from Steam cannot empty a library. The share (and whether a small library needs an absolute floor as well) is
-     not decided; choose it once real sync results are available, and keep it as a named setting rather than a literal in the code.
-  Still open: whether the user may override the threshold guard after seeing the warning.
+     "no information", never as "everything was removed" (notice `sync_empty`).
+  2. *Threshold guard.* If the sync would hide more than `max(sync_hide_free_allowance, sync_hide_max_share x visible games)` it hides nothing
+     (notice `sync_threshold`), so a partial or glitched answer from Steam cannot empty a library. The defaults (10 games, 50 %) are a first guess,
+     not measured: tune them once real sync results exist. They are settings (`app/config.py`), not literals.
+  Decided: the user cannot override the threshold guard. They can hide the games themselves with the button, which is the same result without a mode
+  that exists only to bypass a safety check. Revisit if people ask for it.
 - `lists(id, steamid FK, name, created_at)` and `list_games(list_id FK, appid)`, with caps (e.g. 20 lists per user) and
   `ON DELETE CASCADE`. "Completed" can stay the `completed` flag; "Never played" is a filter on playtime, which means
   storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
@@ -526,7 +527,7 @@ production volume is writable by the app's user while the container is read-only
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
-**Later** - lists UI, hidden games (section 8), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - lists UI, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout

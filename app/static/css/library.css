@@ -39,7 +39,11 @@
     border-radius: 8px;
 }
 .library-list li + li { border-top: 1px solid var(--color-border); }
-.library-list label { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.8rem; cursor: pointer; }
+/* A row is the tick-label and, at its end, the Hide button; the label takes all the room so the whole name stays clickable. */
+.library-list li { display: flex; align-items: center; }
+.library-list label { display: flex; flex: 1; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.5rem 0.8rem; cursor: pointer; }
+.row-hide { flex: none; margin-right: 0.6rem; padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); font: 0.8rem var(--font-body); cursor: pointer; }
+.row-hide:hover, .row-hide:focus-visible { border-color: var(--color-border); color: var(--color-text); }
 .library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */
 .library-list input:not(:checked) + span { color: var(--color-muted); text-decoration: line-through; }

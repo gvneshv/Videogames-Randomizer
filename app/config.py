@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     # How many library syncs one worker process runs at the same time; further requests are told to retry shortly instead of queueing.
     # The limit is per process (see docs/ARCHITECTURE.md, "Per-process state").
     max_concurrent_syncs: int = 4
+    # Guard against a sync that hides a library by mistake (a half-empty Steam answer, a profile switched to private for a moment).
+    # "Fetch my games" hides the games Steam no longer lists, but only when that is a plausible amount:
+    # at most this share of the visible library, or `sync_hide_free_allowance` games, whichever is larger (a small library must still be able to lose a refunded game).
+    # Above that the sync adds the new games, hides nothing, and says so.
+    # An empty answer never hides anything, whatever the sizes.
+    sync_hide_max_share: float = 0.5
+    sync_hide_free_allowance: int = 10
     # How long a login lasts without the person visiting.
     # The cookie is re-issued on every response, so this is an inactivity limit (30 days from the last visit), not a fixed lifetime.
     # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.

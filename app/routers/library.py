@@ -3,6 +3,8 @@
 Slice 2 added real persistence: the game list lives in the DB keyed by SteamID (the session cookie holds only the SteamID),
 so it survives restarts and works across several worker processes.
 Slice 3 added the library checklist: POST /games/inclusion saves a batch of ticks/unticks as JSON when the user presses Apply.
+Hiding a game (POST /games/hidden) takes it out of the list, the pool and the wallpaper without deleting anything;
+bringing it back is in routers/account_settings.py.
 """
 
 import asyncio
@@ -16,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
-from app.ratelimit import INCLUSION_LIMIT, REFRESH_LIMIT, limiter
+from app.ratelimit import HIDDEN_LIMIT, INCLUSION_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, get_owned_games
 
@@ -34,6 +36,13 @@ class InclusionChanges(BaseModel):
 
     include: list[int] = []
     exclude: list[int] = []
+
+
+class HiddenChanges(BaseModel):
+    """The "Hide" button's request: appids to hide, and (kept for symmetry and for scripts) appids to bring back."""
+
+    hide: list[int] = []
+    unhide: list[int] = []
 
 
 @router.post("/games/refresh")
@@ -62,7 +71,14 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
 
         try:
             owned_games = await get_owned_games(steamid, settings.steam_api_key)
-            await run_db(crud.upsert_owned_games, db, steamid, owned_games)
+            result = await run_db(
+                crud.sync_library,
+                db,
+                steamid,
+                owned_games,
+                max_share=settings.sync_hide_max_share,
+                free_allowance=settings.sync_hide_free_allowance,
+            )
         except SteamUnavailableError:
             await run_db(crud.release_sync_claim, db, steamid, claim)
             return RedirectResponse("/?notice=steam_unavailable", status_code=303)
@@ -73,6 +89,13 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
 
     # Outside the slot: it is one cheap best-effort call and shouldn't hold a sync slot while it waits on Steam.
     await refresh_persona_name(db, steamid)
+    # Say so when the sync did something beyond adding games: hiding must never happen silently, and a skipped hide explains why a gone game is still listed.
+    if result.hidden:
+        return RedirectResponse(f"/?notice=sync_hid&count={result.hidden}", status_code=303)
+    if result.skipped == "empty":
+        return RedirectResponse("/?notice=sync_empty", status_code=303)
+    if result.skipped == "threshold":
+        return RedirectResponse("/?notice=sync_threshold", status_code=303)
     return RedirectResponse("/", status_code=303)
 
 
@@ -90,3 +113,20 @@ async def update_inclusion(request: Request, changes: InclusionChanges, steamid:
     updated += await run_db(crud.set_included, db, steamid, changes.exclude, False)
     pool_size = await run_db(crud.count_included, db, steamid)
     return {"updated": updated, "pool_size": pool_size}
+
+
+@router.post("/games/hidden")
+@limiter.limit(HIDDEN_LIMIT)
+async def update_hidden(request: Request, changes: HiddenChanges, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """Hide (and/or bring back) games for the logged-in user. `unhide` wins if an appid is in both lists.
+
+    Returns the new pool size and library size so the page can refresh its counters from the source of truth, like /games/inclusion.
+    """
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+
+    updated = await run_db(crud.set_hidden, db, steamid, changes.hide, True)
+    updated += await run_db(crud.set_hidden, db, steamid, changes.unhide, False)
+    pool_size = await run_db(crud.count_included, db, steamid)
+    library_size = await run_db(crud.count_visible, db, steamid)
+    return {"updated": updated, "pool_size": pool_size, "library_size": library_size}

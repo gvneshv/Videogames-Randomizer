@@ -21,7 +21,11 @@
  *   in-page navigation (form submits, link clicks) is intercepted and our own dialog is shown instead (the page stays exactly as it is).
  *   The browser's native beforeunload prompt can't be customized, so it remains only as a fallback for exits we can't intercept:
  *   closing the tab, reloading, typing a new address.
+ * - "Hide" (the button at the end of a row) is NOT a pending change:
+ *   it saves at once (POST /games/hidden) and removes the row, because nothing is deleted and the game can be brought back in the settings.
+ *   The row leaves `rows` too, so the counters and "Select all" never see it again.
  * - Search only HIDES rows (li.hidden); it never changes ticks.
+ *   (The word "hidden" there is the DOM attribute; the feature above is stored as user_games.hidden.)
  *   Pending changes therefore include hidden rows, and "Select all" / "Deselect all" act on the rows currently shown,
  *   so a filtered "Deselect all" can't silently wipe the whole library.
  */
@@ -63,7 +67,8 @@
     return {
       li: li,
       box: li.querySelector("input[type=checkbox]"),
-      text: li.textContent.trim().toLocaleLowerCase(),
+      /* The label only: the row's Hide button also has text, and searching "hide" must not match every game. */
+      text: li.querySelector("label").textContent.trim().toLocaleLowerCase(),
     };
   });
   var query = "";
@@ -210,6 +215,74 @@
       refreshButton();
     }
   }
+
+  var gameCount = document.getElementById("game-count");
+
+  /* Hide one game: save first, remove the row only once the server has said yes (so the list never shows a lie). */
+  async function hideGame(button) {
+    if (busy) {
+      return;
+    }
+    var appid = Number(button.dataset.hideAppid);
+    var index = rows.findIndex(function (row) {
+      return row.li === button.closest("li");
+    });
+    if (!appid || index === -1) {
+      return;
+    }
+
+    busy = true;
+    setMessage("saving", section.dataset.saving);
+    refreshButton();
+    try {
+      var response = await fetch("/games/hidden", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hide: [appid] }),
+      });
+      if (!response.ok) {
+        setMessage("", "");
+        showSaveError(
+          response.status === 401
+            ? section.dataset.expired
+            : response.status === 429
+              ? section.dataset.rateLimited
+              : section.dataset.hideError,
+        );
+        return;
+      }
+      var data = await response.json();
+      var row = rows[index];
+      /* Keep the keyboard where it was: the next row's Hide button, else the previous one's, else the search box. */
+      var neighbour = rows[index + 1] || rows[index - 1];
+      rows.splice(index, 1);
+      row.li.remove();
+      var focusTarget = neighbour && neighbour.li.querySelector(".row-hide");
+      (focusTarget || search).focus();
+      if (poolCount) {
+        poolCount.textContent = data.pool_size;
+      }
+      if (gameCount) {
+        gameCount.textContent = data.library_size;
+      }
+      setMessage("saved", section.dataset.hidden);
+    } catch (err) {
+      setMessage("", "");
+      showSaveError(section.dataset.hideError);
+    } finally {
+      busy = false;
+      refreshButton();
+    }
+  }
+
+  list.addEventListener("click", function (event) {
+    var button = event.target.closest
+      ? event.target.closest(".row-hide")
+      : null;
+    if (button) {
+      hideGame(button);
+    }
+  });
 
   list.addEventListener("change", function () {
     setMessage("", "");

@@ -56,10 +56,12 @@ def exhaust_randomize(client: TestClient) -> None:
         ("POST", "/games/refresh", 5, {}),
         ("POST", "/randomize", 30, {}),
         ("POST", "/games/inclusion", 30, {"json": {"include": []}}),
+        ("POST", "/games/hidden", 30, {"json": {"hide": []}}),
+        ("POST", "/settings/hidden/unhide", 30, {"data": {"all": "1"}}),
         ("POST", "/settings/delete", 5, {}),  # the one budget that is per HOUR, not per minute; an anonymous press counts like any other
         ("POST", "/settings/wallpaper", 6, {}),  # per hour too: a build downloads ~150 covers
     ],
-    ids=["login", "login-callback", "refresh", "randomize", "apply-ticks", "delete-account", "create-wallpaper"],
+    ids=["login", "login-callback", "refresh", "randomize", "apply-ticks", "hide-games", "unhide-games", "delete-account", "create-wallpaper"],
 )
 def test_a_route_allows_exactly_its_budget_per_minute_and_then_answers_429(client, method, path, budget, kwargs):
     statuses = press(client, method, path, budget + 1, **kwargs)

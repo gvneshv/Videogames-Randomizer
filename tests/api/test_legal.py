@@ -155,7 +155,7 @@ def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_cli
 # What the app stores per user today, and the privacy policy's table (section 3) that accounts for it.
 # Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
 EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "account_id_encrypted", "last_seen", "use_wallpaper", "terms_accepted_at"}
-EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "added_at"}
+EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "hidden", "added_at"}
 EXPECTED_SESSION_COLUMNS = {"id", "steamid", "created_at", "last_used", "device"}
 EXPECTED_GAME_COLUMNS = {"appid", "name"}  # shared by everyone, holds nothing personal
 

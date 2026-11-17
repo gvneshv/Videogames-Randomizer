@@ -74,6 +74,7 @@ GAME_FIELDS: Mapping[str, str] = {
     "appid": "steam_app_id",
     "included_in_random": "in_random_pool",
     "completed": "completed",
+    "hidden": "hidden",
     "added_at": "added_at",
 }
 # Column of `user_sessions` -> name in the export (the signed-in devices, "sign_ins").
@@ -84,7 +85,7 @@ SESSION_FIELDS: Mapping[str, str] = {
     "last_used": "last_used_at",
     "device": "browser",
 }
-GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "added_at"]
+GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
 
 # A spreadsheet treats a cell that starts with one of these as a formula, and a game's name comes from whoever published it
 # (CSV injection, https://owasp.org/www-community/attacks/CSV_Injection).
@@ -109,7 +110,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         return None
 
     rows = db.execute(
-        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.added_at)
+        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.hidden, UserGame.added_at)
         .join(UserGame, UserGame.appid == Game.appid)
         .where(UserGame.steamid == steamid)
     ).all()
@@ -120,6 +121,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
                 "name": row.name,
                 GAME_FIELDS["included_in_random"]: row.included_in_random,
                 GAME_FIELDS["completed"]: row.completed,
+                GAME_FIELDS["hidden"]: row.hidden,
                 GAME_FIELDS["added_at"]: _iso(row.added_at),
             }
             for row in rows
@@ -163,7 +165,7 @@ def games_csv(games: list[dict]) -> bytes:
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(GAME_CSV_COLUMNS)
     for game in games:
-        writer.writerow([_csv_cell(game[column]) if column != "in_random_pool" and column != "completed" else str(game[column]).lower() for column in GAME_CSV_COLUMNS])
+        writer.writerow([_csv_cell(game[column]) if column not in ("in_random_pool", "completed", "hidden") else str(game[column]).lower() for column in GAME_CSV_COLUMNS])
     return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")
 
 
@@ -199,6 +201,7 @@ FIELDS
     name                     The game's name, from Steam.
     in_random_pool           Whether the game is ticked to be picked at random.
     completed                Whether it is marked as completed.
+    hidden                   Whether you hid it (or a fetch no longer found it in your Steam library); hidden games are kept, just not shown or picked.
     added_at                 When the game first appeared in your library here.
   sign_ins (one entry per browser or device where you are signed in; "Active sessions" in your settings)
     signed_in_at             When that sign-in started.

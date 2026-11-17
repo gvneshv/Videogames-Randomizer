@@ -2,11 +2,11 @@
  * Opens a closed <dialog> from a button, as a real modal (centered, page dimmed, focus inside, Esc closes it).
  *
  * Markup: <button type="button" data-opens-dialog="some-id">, and a <dialog id="some-id"> somewhere on the page.
- * Used by the settings page for the list of active sessions (templates/settings.html).
+ * Used by the settings page for the list of active sessions and the list of hidden games (templates/settings.html).
  *
  * The address can also ask for a dialog: for a <dialog class="dialog-wide"> the hash is its id without the "-dialog" ending,
  * so `/settings#sessions` opens `sessions-dialog`.
- * The server uses this to bring the person back to the open list after signing a device out, so that several devices can be signed out in a row.
+ * The server uses this to bring the person back to the open list after signing a device out (or un-hiding a game), so that several can be done in a row.
  * Closing the dialog removes the hash, so a reload does not open it again.
  *
  * Server-decided messages (a `?notice=` redirect) are a different pattern: see auto-open-dialog.js.

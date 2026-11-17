@@ -45,6 +45,9 @@ REFRESH_LIMIT = "5/minute"
 # and the fetch() has to be told "no" somewhere too: library.js shows a dialog on 429.
 INCLUSION_LIMIT = "30/minute"
 
+# "Hide" in the library list and "Unhide" in the settings: one cheap UPDATE per press, like Apply, so the same ceiling.
+HIDDEN_LIMIT = "30/minute"
+
 # Cheap, but it reads the user's whole library.
 # Nobody legitimately presses "Pick a random game" more often than every couple of seconds.
 RANDOMIZE_LIMIT = "30/minute"

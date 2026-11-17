@@ -15,11 +15,15 @@
             <h2 id="settings-library">Your library</h2>
             <p>
                 {% if last_fetched %}Last fetched from Steam on {{ last_fetched.strftime("%d %B %Y, %H:%M") }} UTC.{% else %}You haven't fetched your library yet.{% endif %}
-                Fetching again adds new games and keeps your ticks.
+                Fetching again adds new games and keeps your ticks. Games Steam no longer lists are hidden, not deleted.
             </p>
-            <form action="/games/refresh" method="post" class="inline-form">
-                <button class="btn" type="submit">Fetch my games</button>
-            </form>
+            <div class="settings-actions">
+                <form action="/games/refresh" method="post" class="inline-form">
+                    <button class="btn" type="submit">Fetch my games</button>
+                </form>
+                {# Games hidden with the Hide button, or by a fetch that no longer found them. The list is in a pop-up, like the sessions. #}
+                <button type="button" class="btn" data-opens-dialog="hidden-dialog" aria-haspopup="dialog">Hidden games ({{ hidden_games|length }})</button>
+            </div>
         </section>
 
         <section class="settings-card" aria-labelledby="settings-sessions">
@@ -78,6 +82,40 @@
             </form>
         </section>
     </div>
+
+    {# The hidden games. Opened by the button in the library card, or by the address ending in #hidden (js/open-dialog.js), which is where
+       bringing one back sends the person, because bringing back several in a row is the usual use. Each button is a normal POST (routers/account_settings.py). #}
+    <dialog id="hidden-dialog" class="dialog dialog-wide" aria-labelledby="hidden-dialog-title">
+        <h2 id="hidden-dialog-title">Hidden games</h2>
+        <p>
+            These are not shown in your library, not picked at random and not on your wallpaper. Nothing was deleted: bring a game back and it keeps its ticks.
+            A game appears here when you hid it, or when Steam no longer listed it at your last fetch.
+        </p>
+        {% if hidden_games %}
+            <ul class="device-list">
+                {% for game in hidden_games %}
+                    <li class="device-item">
+                        <span class="hidden-name">{{ game.name }}</span>
+                        <form action="/settings/hidden/unhide" method="post" class="inline-form">
+                            <input type="hidden" name="appid" value="{{ game.appid }}">
+                            <button class="btn" type="submit">Unhide<span class="visually-hidden"> {{ game.name }}</span></button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No hidden games.</p>
+        {% endif %}
+        <div class="dialog-actions">
+            {% if hidden_games %}
+                <form action="/settings/hidden/unhide" method="post">
+                    <input type="hidden" name="all" value="1">
+                    <button class="btn" type="submit">Unhide all</button>
+                </form>
+            {% endif %}
+            <form method="dialog"><button class="btn btn-primary">Close</button></form>
+        </div>
+    </dialog>
 
     {# The active sessions. Opened by the button above, or by the address ending in #sessions (js/open-dialog.js), which is where
        signing out one device sends the person back to. Closed by default, so it is not in the way for a reader without script.

@@ -261,8 +261,9 @@ def get_last_synced_at(db: Session, steamid: str) -> datetime.datetime | None:
 
 
 def get_owned_appids(db: Session, steamid: str) -> list[int]:
-    """Every game the user owns, as Steam appids only: all the wallpaper builder needs (no names, no sorting, no flags)."""
-    return list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid)))
+    """Every visible game the user owns, as Steam appids only: all the wallpaper builder needs (no names, no sorting, no flags).
+    Hidden games are not on the wallpaper."""
+    return list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))))
 
 
 def set_use_wallpaper(db: Session, steamid: str, value: bool) -> bool:
@@ -284,7 +285,7 @@ def get_persona_name(db: Session, steamid: str) -> str | None:
 
 # Rows per INSERT statement.
 # A multi-row INSERT is far faster than one statement per game, but SQLite before 3.32 allows only 999 bound variables per statement.
-# The widest insert here is UserGame (5 columns), so 150 rows = 750 variables stays under that limit even on old SQLite builds.
+# The widest insert here is UserGame (6 columns), so 150 rows = 900 variables stays under that limit even on old SQLite builds.
 # PostgreSQL has no such limit; there the same size is just a sensible batch.
 _UPSERT_CHUNK = 150
 
@@ -322,7 +323,8 @@ def utcnow() -> datetime.datetime:
 def upsert_owned_games(db: Session, steamid: str, owned_games: list[SteamGame]) -> None:
     """Sync a user's fetched Steam library into the DB.
 
-    Safe to call repeatedly: existing Game rows and UserGame flags (included_in_random, completed) are left untouched.
+    Safe to call repeatedly: existing Game rows and UserGame flags (included_in_random, completed, hidden) are left untouched.
+    This only ever ADDS; the other half of a sync (hiding what Steam no longer lists) is `sync_library`.
     Only games not seen before for this user get a new UserGame row with defaults.
 
     Implemented as two bulk `INSERT ... ON CONFLICT` statements per chunk instead of a SELECT + INSERT per game:
@@ -358,7 +360,7 @@ def upsert_owned_games(db: Session, steamid: str, owned_games: list[SteamGame]) 
         # so the result never depends on how a particular SQLAlchemy/driver version applies Python-side defaults (the model's `default=`) to multi-row VALUES.
         stmt = insert(UserGame).values(
             [
-                {"steamid": steamid, "appid": appid, "included_in_random": True, "completed": False, "added_at": now}
+                {"steamid": steamid, "appid": appid, "included_in_random": True, "completed": False, "hidden": False, "added_at": now}
                 for appid, _name in chunk
             ]
         )
@@ -366,6 +368,47 @@ def upsert_owned_games(db: Session, steamid: str, owned_games: list[SteamGame]) 
         db.execute(stmt.on_conflict_do_nothing(index_elements=["steamid", "appid"]))
 
     db.commit()
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    """What a library sync did, for the message the person is shown (see sync_library)."""
+
+    # Games that were visible and are no longer listed by Steam, and so were hidden.
+    hidden: int = 0
+    # Why hiding was skipped, if it was: "empty" (Steam listed nothing) or "threshold" (it would have hidden implausibly many).
+    # Nothing is hidden in either case; the new games were still added.
+    skipped: str | None = None
+
+
+def sync_library(db: Session, steamid: str, owned_games: list[SteamGame], *, max_share: float, free_allowance: int) -> SyncResult:
+    """Merge a fetched Steam library into the DB: add what is new (upsert_owned_games), hide what Steam no longer lists.
+
+    A game that disappears from Steam (refunded, removed from the store, a family-share that ended) is hidden, not deleted:
+    its flags survive, and the person can bring it back in the settings.
+    Hiding is the dangerous half of a sync, because the Steam answer can be wrong in a way that looks valid (a half-empty list, a profile that turned private),
+    so it is guarded twice, both times by doing nothing and saying so:
+    - an empty answer hides nothing (a person's whole library vanishing is far more likely to be a Steam or privacy problem than a purge);
+    - hiding more than max(`free_allowance`, `max_share` of the visible library) hides nothing either.
+    The allowance exists so a small library can still lose a game or two without tripping the share (1 of 2 games is 50%).
+    A sync never un-hides: a game the person hid on purpose stays hidden while Steam still lists it.
+    """
+    upsert_owned_games(db, steamid, owned_games)
+    listed = {owned.appid for owned in owned_games}
+    if not listed:
+        return SyncResult(skipped="empty")
+
+    visible = set(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))))
+    gone = sorted(visible - listed)
+    if not gone:
+        return SyncResult()
+    if len(gone) > max(free_allowance, math.floor(max_share * len(visible))):
+        return SyncResult(skipped="threshold")
+
+    for chunk in _chunks(gone, _UPSERT_CHUNK):
+        db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(chunk)).values(hidden=True))
+    db.commit()
+    return SyncResult(hidden=len(gone))
 
 
 @dataclass(frozen=True)
@@ -433,19 +476,20 @@ def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
 
 
 def get_user_games(db: Session, steamid: str, *, included_only: bool = False) -> list[Game]:
-    stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid)
+    stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
     if included_only:
         stmt = stmt.where(UserGame.included_in_random.is_(True))
     return list(db.scalars(stmt))
 
 
 def get_user_library(db: Session, steamid: str) -> list[tuple[Game, bool]]:
-    """Return every game the user owns as (Game, included_in_random) pairs, sorted by name for display.
+    """Return every visible game the user owns as (Game, included_in_random) pairs, sorted by name for display.
+    Hidden games are left out (see get_hidden_games).
 
     Sorted in Python with casefold() rather than ORDER BY lower(name):
     SQLite's lower() only handles ASCII, so non-Latin titles (Cyrillic, CJK) would sort inconsistently between SQLite and Postgres.
     """
-    stmt = select(Game, UserGame.included_in_random).join(UserGame).where(UserGame.steamid == steamid)
+    stmt = select(Game, UserGame.included_in_random).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
     rows = [(game, included) for game, included in db.execute(stmt)]
     return sorted(rows, key=lambda row: row[0].name.casefold())
 
@@ -473,11 +517,47 @@ def set_included(db: Session, steamid: str, appids: Collection[int], included: b
 
 
 def count_included(db: Session, steamid: str) -> int:
-    """How many of the user's games are currently in the random pool."""
+    """How many of the user's visible games are currently in the random pool."""
     stmt = select(func.count()).select_from(UserGame).where(
-        UserGame.steamid == steamid, UserGame.included_in_random.is_(True)
+        UserGame.steamid == steamid, UserGame.included_in_random.is_(True), UserGame.hidden.is_(False)
     )
     return db.scalar(stmt) or 0
+
+
+def count_visible(db: Session, steamid: str) -> int:
+    """How many games the user can see in the library (everything they own except the hidden ones)."""
+    stmt = select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
+    return db.scalar(stmt) or 0
+
+
+def set_hidden(db: Session, steamid: str, appids: Collection[int], hidden: bool) -> int:
+    """Hide or un-hide the given appids, for this user only.
+    Returns how many rows matched.
+
+    Same safety as set_included: the steamid filter means appids the user does not own match nothing.
+    Nothing else about the row changes, so a game that comes back keeps its tick and its completed flag.
+    """
+    if not appids:
+        return 0
+    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(appids)).values(hidden=hidden)
+    result = cast(CursorResult, db.execute(stmt))
+    db.commit()
+    return result.rowcount
+
+
+def unhide_all(db: Session, steamid: str) -> int:
+    """Bring back every hidden game of this user.
+    Returns how many there were."""
+    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(True)).values(hidden=False)
+    result = cast(CursorResult, db.execute(stmt))
+    db.commit()
+    return result.rowcount
+
+
+def get_hidden_games(db: Session, steamid: str) -> list[Game]:
+    """The user's hidden games, sorted by name (casefold, for the same SQLite/PostgreSQL consistency as get_user_library)."""
+    stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(True))
+    return sorted(db.scalars(stmt), key=lambda game: game.name.casefold())
 
 
 def delete_user(db: Session, steamid: str) -> int | None:

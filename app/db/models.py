@@ -90,6 +90,12 @@ class UserGame(Base):
     # existing rows keep whatever the user set.
     included_in_random: Mapped[bool] = mapped_column(Boolean, default=True)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Two states, never a deletion: a hidden game stays in the table with every flag it had, and is only left out of everything the person sees
+    # (the library list, the random pool, the wallpaper).
+    # It is hidden either by the person (the "Hide" button) or by a sync that no longer finds it in the Steam library (refunded, removed, a profile that went private).
+    # Only the person brings it back (settings -> "Hidden games"),
+    # so a sync never un-hides anything: that is what keeps a deliberate "hide" from being undone by the next fetch.
+    hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
 
     added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
