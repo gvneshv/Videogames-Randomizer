@@ -21,6 +21,9 @@
  *   in-page navigation (form submits, link clicks) is intercepted and our own dialog is shown instead (the page stays exactly as it is).
  *   The browser's native beforeunload prompt can't be customized, so it remains only as a fallback for exits we can't intercept:
  *   closing the tab, reloading, typing a new address.
+ * - "Completed" (a toggle button on a row) saves at once too (POST /games/completed):
+ *   the row stays, struck through, and leaves the random pool without losing its tick (completed wins over the tick on the server).
+ *   It is not a pending change either, and it does not touch the checkbox.
  * - "Hide" (the button at the end of a row) is NOT a pending change:
  *   it saves at once (POST /games/hidden) and removes the row, because nothing is deleted and the game can be brought back in the settings.
  *   The row leaves `rows` too, so the counters and "Select all" never see it again.
@@ -218,27 +221,21 @@
 
   var gameCount = document.getElementById("game-count");
 
-  /* Hide one game: save first, remove the row only once the server has said yes (so the list never shows a lie). */
-  async function hideGame(button) {
+  /* One row's instant action (Hide, Completed): POST first, touch the page only once the server has said yes, so the list never shows a lie.
+     Both go through here so they share the busy flag, the error dialog and the counters.
+     `onDone(data)` updates the row. */
+  async function rowAction(url, body, errorText, onDone) {
     if (busy) {
       return;
     }
-    var appid = Number(button.dataset.hideAppid);
-    var index = rows.findIndex(function (row) {
-      return row.li === button.closest("li");
-    });
-    if (!appid || index === -1) {
-      return;
-    }
-
     busy = true;
     setMessage("saving", section.dataset.saving);
     refreshButton();
     try {
-      var response = await fetch("/games/hidden", {
+      var response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hide: [appid] }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) {
         setMessage("", "");
@@ -247,40 +244,86 @@
             ? section.dataset.expired
             : response.status === 429
               ? section.dataset.rateLimited
-              : section.dataset.hideError,
+              : errorText,
         );
         return;
       }
       var data = await response.json();
-      var row = rows[index];
-      /* Keep the keyboard where it was: the next row's Hide button, else the previous one's, else the search box. */
-      var neighbour = rows[index + 1] || rows[index - 1];
-      rows.splice(index, 1);
-      row.li.remove();
-      var focusTarget = neighbour && neighbour.li.querySelector(".row-hide");
-      (focusTarget || search).focus();
       if (poolCount) {
         poolCount.textContent = data.pool_size;
       }
-      if (gameCount) {
-        gameCount.textContent = data.library_size;
-      }
-      setMessage("saved", section.dataset.hidden);
+      onDone(data);
     } catch (err) {
       setMessage("", "");
-      showSaveError(section.dataset.hideError);
+      showSaveError(errorText);
     } finally {
       busy = false;
       refreshButton();
     }
   }
 
+  /* Hide one game: its row leaves the list (and `rows`, so the counters and "Select all" never see it again). */
+  function hideGame(button) {
+    var appid = Number(button.dataset.hideAppid);
+    var index = rows.findIndex(function (row) {
+      return row.li === button.closest("li");
+    });
+    if (!appid || index === -1) {
+      return;
+    }
+    rowAction(
+      "/games/hidden",
+      { hide: [appid] },
+      section.dataset.hideError,
+      function (data) {
+        var row = rows[index];
+        /* Keep the keyboard where it was: the next row's Hide button, else the previous one's, else the search box. */
+        var neighbour = rows[index + 1] || rows[index - 1];
+        rows.splice(index, 1);
+        row.li.remove();
+        var focusTarget = neighbour && neighbour.li.querySelector(".row-hide");
+        (focusTarget || search).focus();
+        if (gameCount) {
+          gameCount.textContent = data.library_size;
+        }
+        setMessage("saved", section.dataset.hidden);
+      },
+    );
+  }
+
+  /* Toggle "completed": the row stays, struck through, and the pool counter drops or rises.
+   * The tick is untouched on purpose. */
+  function toggleCompleted(button) {
+    var appid = Number(button.dataset.completeAppid);
+    if (!appid) {
+      return;
+    }
+    var done = button.getAttribute("aria-pressed") !== "true";
+    rowAction(
+      "/games/completed",
+      done ? { complete: [appid] } : { uncomplete: [appid] },
+      section.dataset.completedError,
+      function () {
+        button.setAttribute("aria-pressed", done ? "true" : "false");
+        button.closest("li").classList.toggle("completed", done);
+        setMessage(
+          "saved",
+          done
+            ? section.dataset.completedSaved
+            : section.dataset.uncompletedSaved,
+        );
+      },
+    );
+  }
+
   list.addEventListener("click", function (event) {
-    var button = event.target.closest
-      ? event.target.closest(".row-hide")
-      : null;
-    if (button) {
-      hideGame(button);
+    var target = event.target.closest ? event.target : null;
+    var hide = target && target.closest(".row-hide");
+    var complete = target && target.closest(".row-complete");
+    if (hide) {
+      hideGame(hide);
+    } else if (complete) {
+      toggleCompleted(complete);
     }
   });
 

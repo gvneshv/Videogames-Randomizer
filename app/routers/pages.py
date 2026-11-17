@@ -60,10 +60,12 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     the page that says "nothing to pick from" must still show the checklist, or they'd have no way to fix it.
     """
     library = []
+    completed: set[int] = set()
     display_name = None
     account_id = None
     if steamid:
         library = await run_db(crud.get_user_library, db, steamid)
+        completed = await run_db(crud.get_completed_appids, db, steamid)
         display_name = await run_db(crud.get_persona_name, db, steamid)
         try:
             account_id = await run_db(crud.ensure_account_id, db, steamid)
@@ -80,7 +82,9 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         "account_id": account_id,
         "library": library,
         "game_count": len(library),
-        "included_count": sum(1 for _, included in library if included),
+        # The pool is ticked AND not completed (crud.get_user_games), so the counter must say the same.
+        "included_count": sum(1 for game, included in library if included and game.appid not in completed),
+        "completed_appids": completed,
     }
 
 

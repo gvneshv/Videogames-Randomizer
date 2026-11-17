@@ -478,7 +478,10 @@ def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
 def get_user_games(db: Session, steamid: str, *, included_only: bool = False) -> list[Game]:
     stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
     if included_only:
-        stmt = stmt.where(UserGame.included_in_random.is_(True))
+        # The random pool: ticked AND not completed.
+        # "Completed" wins over the tick, so a finished game leaves the pool without losing its tick (un-complete it and it is back where it was).
+        # Completed games still count for everything else, the wallpaper included.
+        stmt = stmt.where(UserGame.included_in_random.is_(True), UserGame.completed.is_(False))
     return list(db.scalars(stmt))
 
 
@@ -517,11 +520,31 @@ def set_included(db: Session, steamid: str, appids: Collection[int], included: b
 
 
 def count_included(db: Session, steamid: str) -> int:
-    """How many of the user's visible games are currently in the random pool."""
+    """How many of the user's visible games are currently in the random pool (ticked and not completed)."""
     stmt = select(func.count()).select_from(UserGame).where(
-        UserGame.steamid == steamid, UserGame.included_in_random.is_(True), UserGame.hidden.is_(False)
+        UserGame.steamid == steamid, UserGame.included_in_random.is_(True), UserGame.completed.is_(False), UserGame.hidden.is_(False)
     )
     return db.scalar(stmt) or 0
+
+
+def get_completed_appids(db: Session, steamid: str) -> set[int]:
+    """Appids of the user's visible games marked completed (the library list shows them differently)."""
+    stmt = select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.completed.is_(True), UserGame.hidden.is_(False))
+    return set(db.scalars(stmt))
+
+
+def set_completed(db: Session, steamid: str, appids: Collection[int], completed: bool) -> int:
+    """Mark the given appids completed (or not), for this user only.
+    Returns how many rows matched. Same safety as set_included/set_hidden.
+
+    Only the `completed` flag changes: the tick is left alone, so un-completing a game puts it back in the pool exactly as it was.
+    """
+    if not appids:
+        return 0
+    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(appids)).values(completed=completed)
+    result = cast(CursorResult, db.execute(stmt))
+    db.commit()
+    return result.rowcount
 
 
 def count_visible(db: Session, steamid: str) -> int:

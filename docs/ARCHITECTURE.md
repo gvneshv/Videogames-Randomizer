@@ -339,7 +339,9 @@ It is derived data: if the volume is lost, users regenerate it.
 
 - `users` (exists) + `last_synced_at`, `persona_name` and `account_id_encrypted` (the account ID, section 9). (`session_version` was added and later dropped, see section 2.)
 - `user_sessions` (exists): one row per signed-in browser (`id`, `steamid`, `created_at`, `last_used`, `device`); see section 2. Listed in the privacy policy and the data export (without the id); `crud.delete_user` removes the rows (no `ON DELETE CASCADE`).
-- `user_games` (exists): `included_in_random`, `completed`.
+- `user_games` (exists): `included_in_random`, `completed`, `hidden`.
+  The random pool is *ticked and not completed and not hidden*: "completed" wins over the tick (and leaves it as it was, so un-completing restores the
+  game exactly), while a completed game stays in the list and on the wallpaper. Set with the "Completed" toggle on a library row (`POST /games/completed`).
 - **Hidden games (built).** `user_games.hidden`, a boolean with two states: visible (the default) and hidden. A game becomes hidden in one of two ways:
   the user hides it on purpose (the "Hide" button on a library row, `POST /games/hidden`), or a re-sync no longer finds it in the Steam library
   (`crud.sync_library`). The row is never deleted and keeps `included_in_random`, `completed` and (later) its list memberships, so a game that comes back

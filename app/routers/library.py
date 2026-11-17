@@ -3,6 +3,7 @@
 Slice 2 added real persistence: the game list lives in the DB keyed by SteamID (the session cookie holds only the SteamID),
 so it survives restarts and works across several worker processes.
 Slice 3 added the library checklist: POST /games/inclusion saves a batch of ticks/unticks as JSON when the user presses Apply.
+Marking a game completed (POST /games/completed) takes it out of the random pool but not out of the list or the wallpaper.
 Hiding a game (POST /games/hidden) takes it out of the list, the pool and the wallpaper without deleting anything;
 bringing it back is in routers/account_settings.py.
 """
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
-from app.ratelimit import HIDDEN_LIMIT, INCLUSION_LIMIT, REFRESH_LIMIT, limiter
+from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, get_owned_games
 
@@ -43,6 +44,13 @@ class HiddenChanges(BaseModel):
 
     hide: list[int] = []
     unhide: list[int] = []
+
+
+class CompletedChanges(BaseModel):
+    """The "Completed" toggle's request: appids to mark completed, and appids to mark not completed (`uncomplete` wins if an appid is in both)."""
+
+    complete: list[int] = []
+    uncomplete: list[int] = []
 
 
 @router.post("/games/refresh")
@@ -111,6 +119,23 @@ async def update_inclusion(request: Request, changes: InclusionChanges, steamid:
 
     updated = await run_db(crud.set_included, db, steamid, changes.include, True)
     updated += await run_db(crud.set_included, db, steamid, changes.exclude, False)
+    pool_size = await run_db(crud.count_included, db, steamid)
+    return {"updated": updated, "pool_size": pool_size}
+
+
+@router.post("/games/completed")
+@limiter.limit(COMPLETED_LIMIT)
+async def update_completed(request: Request, changes: CompletedChanges, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """Mark games completed or not for the logged-in user.
+    A completed game leaves the random pool (whatever its tick) but stays in the list and on the wallpaper.
+
+    Returns the new pool size, from the source of truth, like /games/inclusion.
+    """
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+
+    updated = await run_db(crud.set_completed, db, steamid, changes.complete, True)
+    updated += await run_db(crud.set_completed, db, steamid, changes.uncomplete, False)
     pool_size = await run_db(crud.count_included, db, steamid)
     return {"updated": updated, "pool_size": pool_size}
 

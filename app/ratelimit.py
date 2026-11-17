@@ -48,6 +48,9 @@ INCLUSION_LIMIT = "30/minute"
 # "Hide" in the library list and "Unhide" in the settings: one cheap UPDATE per press, like Apply, so the same ceiling.
 HIDDEN_LIMIT = "30/minute"
 
+# The "Completed" toggle on a library row: the same single cheap UPDATE per press.
+COMPLETED_LIMIT = "30/minute"
+
 # Cheap, but it reads the user's whole library.
 # Nobody legitimately presses "Pick a random game" more often than every couple of seconds.
 RANDOMIZE_LIMIT = "30/minute"

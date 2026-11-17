@@ -12,7 +12,9 @@
                data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
                data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
                data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected"
-               data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again.">
+               data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again."
+               data-completed-saved="Saved. Completed games are not picked." data-uncompleted-saved="Saved. The game can be picked again."
+               data-completed-error="The change could not be saved. Please try again.">
             <h2 id="library-title">Your library</h2>
             <input type="search" id="library-search" class="search" placeholder="Search your games…"
                    aria-label="Search your games" autocomplete="off">
@@ -28,11 +30,14 @@
             </p>
             <ul id="library" class="library-list">
                 {% for game, included in library %}
-                    <li>
+                    {% set done = game.appid in completed_appids %}
+                    <li{% if done %} class="completed"{% endif %}>
                         <label>
                             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}>
                             <span>{{ game.name }}</span>
                         </label>
+                        {# Completed: saved at once (library.js, POST /games/completed). A completed game is not picked at random, whatever its tick, but stays listed and on the wallpaper. #}
+                        <button type="button" class="row-complete" data-complete-appid="{{ game.appid }}" aria-pressed="{{ 'true' if done else 'false' }}" title="Completed games are not picked at random">Completed<span class="visually-hidden"> {{ game.name }}</span></button>
                         {# Hides the game at once (library.js, POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings it back. Needs script. #}
                         <button type="button" class="row-hide" data-hide-appid="{{ game.appid }}" title="Hide this game">Hide<span class="visually-hidden"> {{ game.name }}</span></button>
                     </li>
@@ -135,7 +140,7 @@
     {% elif error == "none_included" %}
         {# The library is on the page behind the dialog, so the person can fix this without going anywhere. #}
         {% call alert("none-included-dialog", "Nothing to pick from") %}
-            Every game is unticked, so there is nothing to pick from. Tick at least one in your library and press Apply.
+            Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply.
         {% endcall %}
     {% elif notice == "sync_cooldown" %}
         {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. #}
