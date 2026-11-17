@@ -340,8 +340,11 @@ a { color: var(--color-accent); }
 .settings-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 /* The sign-in form (templates/index.html). Valve's button image must stay unaltered, so the <button> around it only removes the browser's own button look. */
 .signin-form { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
-.terms-check { display: flex; gap: 0.5rem; align-items: flex-start; max-width: 28rem; text-align: left; font-size: 0.95rem; }
-.terms-check input { flex: none; margin-top: 0.2rem; }
+.terms-check { display: flex; gap: 0.5rem; align-items: center; justify-content: center; font-size: 0.9rem; }
+/* One line wherever there is room: the text shrinks with the screen down to 11 px, which is what a 375 px phone needs.
+   Narrower than 23rem it goes back to a normal size and wraps instead of spilling out of the card. */
+@media (min-width: 23rem) { .terms-check { white-space: nowrap; font-size: clamp(0.7rem, 3vw, 0.95rem); } }
+.terms-check input { flex: none; margin: 0; }
 .steam-signin { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
 .settings-note { margin: 0 0 0.6rem; color: var(--color-muted); font-size: 0.9rem; }
 /* The rights notice: an exclamation mark in a ring, so it reads as a warning without a coloured box. */
@@ -358,6 +361,8 @@ a { color: var(--color-accent); }
 .device-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--color-border); }
 /* The text takes the room and wraps; the button stays at the right instead of dropping under it as soon as the line is a little long. */
 .device-info { display: flex; flex: 1 1 14rem; flex-direction: column; gap: 0.15rem; min-width: 0; }
+/* The hidden-games pop-up reuses the device list's rows; a name can be long, so it wraps instead of pushing the button out. */
+.hidden-name { overflow-wrap: anywhere; }
 .device-meta { color: var(--color-muted); font-size: 0.9rem; }
 /* "This device" is just coloured text next to the name: no box. */
 .device-current { margin-left: 0.4rem; color: var(--color-accent); font-size: 0.9rem; }

@@ -11,7 +11,8 @@
                data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked; press Apply to try again."
                data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
                data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
-               data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected">
+               data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected"
+               data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again.">
             <h2 id="library-title">Your library</h2>
             <input type="search" id="library-search" class="search" placeholder="Search your games…"
                    aria-label="Search your games" autocomplete="off">
@@ -32,6 +33,8 @@
                             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}>
                             <span>{{ game.name }}</span>
                         </label>
+                        {# Hides the game at once (library.js, POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings it back. Needs script. #}
+                        <button type="button" class="row-hide" data-hide-appid="{{ game.appid }}" title="Hide this game">Hide<span class="visually-hidden"> {{ game.name }}</span></button>
                     </li>
                 {% endfor %}
             </ul>
@@ -53,8 +56,8 @@
         <form action="/auth/steam/login" method="post" class="signin-form">
             <label class="terms-check">
                 <input type="checkbox" name="accept" value="1" required>
-                <span>I have read and accept the
-                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and the
+                <span>I&rsquo;ve read &amp; accept the
+                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and
                     <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>.</span>
             </label>
             <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></button>
@@ -82,7 +85,7 @@
         {% endif %}
         <p>
             <span class="badge" id="pool-count">{{ included_count }}</span>
-            of {{ game_count }} game(s) are in the random pool.
+            of <span id="game-count">{{ game_count }}</span> game(s) are in the random pool.
         </p>
 
         <form action="/games/refresh" method="post" class="inline-form">
@@ -127,7 +130,7 @@
         {# "Pick a game" was pressed before any library was fetched. #}
         {% call alert("no-games-dialog", "No games fetched yet", fetch_button=true) %}
             Your library is empty, so there is nothing to pick from. Press "Fetch my games" to load it from Steam.
-            If it stays empty, check that your Steam profile's game details are set to public.
+            If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings.
         {% endcall %}
     {% elif error == "none_included" %}
         {# The library is on the page behind the dialog, so the person can fix this without going anywhere. #}
@@ -141,6 +144,21 @@
         {% endcall %}
     {% elif notice == "sync_busy" %}
         {% call alert("sync-busy-dialog", "We're busy right now") %}Please try fetching your library again in a minute.{% endcall %}
+    {% elif notice == "sync_hid" %}
+        {# Outcome of "Fetch my games": Steam no longer lists some games the person had, so they were hidden (crud.sync_library). #}
+        {% call alert("sync-hid-dialog", "Library updated") %}
+            {{ hidden_count }} {{ "game is" if hidden_count == 1 else "games are" }} no longer in your Steam library, so {{ "it was" if hidden_count == 1 else "they were" }} hidden.
+            Nothing was deleted: you can bring {{ "it" if hidden_count == 1 else "them" }} back in Settings, under Hidden games.
+        {% endcall %}
+    {% elif notice == "sync_empty" %}
+        {% call alert("sync-empty-dialog", "Steam listed no games") %}
+            Steam returned an empty library, so nothing was hidden and nothing changed. Check that your Steam profile's game details are set to public, then try again.
+        {% endcall %}
+    {% elif notice == "sync_threshold" %}
+        {% call alert("sync-threshold-dialog", "Nothing was hidden") %}
+            Many of your games were missing from Steam's answer, which looks more like a Steam hiccup than a real change, so none were hidden. New games were added.
+            Try again later; you can also hide games yourself with the Hide button.
+        {% endcall %}
     {% elif notice == "steam_unavailable" %}
         {% call alert("steam-unavailable-dialog", "Steam isn't answering") %}
             Steam isn't answering right now, so your library wasn't updated. Nothing was lost; try again in a few minutes.
