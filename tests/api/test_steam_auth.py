@@ -19,36 +19,7 @@ from app.db.session import Base, get_db
 from app.main import app
 from app.routers.auth import CALLBACK_PATH
 from app.steam.client import STEAM_TIMEOUT, SteamUnavailableError
-
-OUR_CALLBACK = f"{settings.app_base_url}{CALLBACK_PATH}"
-STEAMID = "76561198000000000"
-
-
-def nonce_issued(minutes_ago: float = 0.0, suffix: str = "abc") -> str:
-    """A response nonce as Steam writes it: the UTC issue time, then random characters.
-    `minutes_ago` backdates it (negative = future)."""
-    issued = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes_ago)
-    return issued.strftime("%Y-%m-%dT%H:%M:%SZ") + suffix
-
-
-def callback_params(**overrides):
-    """What Steam sends back after a genuine login for OUR callback;
-       override fields to build attacks."""
-    params = {
-        "openid.ns": "http://specs.openid.net/auth/2.0",
-        "openid.mode": "id_res",
-        "openid.op_endpoint": "https://steamcommunity.com/openid/login",
-        "openid.claimed_id": f"https://steamcommunity.com/openid/id/{STEAMID}",
-        "openid.identity": f"https://steamcommunity.com/openid/id/{STEAMID}",
-        "openid.return_to": OUR_CALLBACK,
-        "openid.response_nonce": nonce_issued(),
-        "openid.assoc_handle": "1234567890",
-        "openid.signed": "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle",
-        "openid.sig": "abc=",
-    }
-    params.update(overrides)
-    return params
-
+from tests.helpers import LOGIN_STEAMID, OUR_CALLBACK, callback_params, nonce_issued
 
 @pytest.fixture
 def steam(monkeypatch):
@@ -72,7 +43,7 @@ def verify(params, expected=OUR_CALLBACK):
 
 
 def test_a_recent_assertion_is_accepted(steam):
-    assert verify(callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=9)})) == STEAMID
+    assert verify(callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=9)})) == LOGIN_STEAMID
 
 
 @pytest.mark.parametrize("minutes_ago", [11, 60, 60 * 24])
@@ -83,7 +54,7 @@ def test_an_old_assertion_is_refused_without_calling_steam(steam, minutes_ago):
 
 
 def test_a_little_clock_skew_is_tolerated_but_not_a_lot(steam):
-    assert verify(callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=-1)})) == STEAMID
+    assert verify(callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=-1)})) == LOGIN_STEAMID
     assert verify(callback_params(**{"openid.response_nonce": nonce_issued(minutes_ago=-5)})) is None
 
 
@@ -108,12 +79,12 @@ def test_the_window_boundaries_use_the_documented_constants(steam):
     def ok(nonce):
         return asyncio.run(steam_auth.verify_login_callback(callback_params(**{"openid.response_nonce": nonce}), OUR_CALLBACK, now=now))
 
-    assert ok(edge + "x") == STEAMID
+    assert ok(edge + "x") == LOGIN_STEAMID
     assert ok(just_over + "x") is None
 
 
 def test_a_genuine_login_for_our_callback_returns_the_steamid(steam):
-    assert verify(callback_params()) == STEAMID
+    assert verify(callback_params()) == LOGIN_STEAMID
     url, sent = steam["calls"][0]
     assert url == steam_auth.STEAM_OPENID_URL and sent["openid.mode"] == "check_authentication"  # Steam is asked to confirm it
 
@@ -132,7 +103,7 @@ def test_the_same_callback_on_another_path_or_host_is_rejected(steam):
 
 def test_host_case_and_a_trailing_slash_do_not_matter(steam):
     shouting = OUR_CALLBACK.replace("localhost", "LOCALHOST") + "/"
-    assert verify(callback_params(**{"openid.return_to": shouting})) == STEAMID
+    assert verify(callback_params(**{"openid.return_to": shouting})) == LOGIN_STEAMID
 
 
 def test_return_to_must_be_one_of_the_fields_steam_signed(steam):

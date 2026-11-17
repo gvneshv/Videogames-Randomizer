@@ -15,7 +15,7 @@ from app.db.models import User
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.auth import CALLBACK_PATH
-from tests.api.test_steam_auth import STEAMID, callback_params
+from tests.helpers import LOGIN_STEAMID, callback_params
 
 BROWSER = {"accept": "text/html"}
 FORM = {"content-type": "application/x-www-form-urlencoded"}
@@ -113,7 +113,7 @@ def test_a_callback_that_never_passed_the_form_is_refused_before_steam_is_asked(
     response = client.get(CALLBACK_PATH, params=callback_params())
 
     assert response.headers["location"] == "/?notice=terms_required"
-    assert db.get(User, STEAMID) is None
+    assert db.get(User, LOGIN_STEAMID) is None
 
 
 def test_the_first_acceptance_is_stored_with_the_new_account(client, db):
@@ -122,14 +122,14 @@ def test_the_first_acceptance_is_stored_with_the_new_account(client, db):
     response = client.get(CALLBACK_PATH, params=callback_params())
 
     assert response.headers["location"] == "/"
-    user = db.get(User, STEAMID)
+    user = db.get(User, LOGIN_STEAMID)
     assert user is not None and user.terms_accepted_at is not None
 
 
 def test_a_later_sign_in_keeps_the_first_time_but_still_needs_the_box(client, db):
     client.post("/auth/steam/login", data={"accept": "1"})
     client.get(CALLBACK_PATH, params=callback_params())
-    first = db.get(User, STEAMID).terms_accepted_at
+    first = db.get(User, LOGIN_STEAMID).terms_accepted_at
     client.post("/logout")
 
     refused = client.get(CALLBACK_PATH, params=callback_params())  # a logout empties the session: the box has to be ticked again
@@ -138,18 +138,18 @@ def test_a_later_sign_in_keeps_the_first_time_but_still_needs_the_box(client, db
     client.post("/auth/steam/login", data={"accept": "1"})
     client.get(CALLBACK_PATH, params=callback_params())
     db.expire_all()
-    assert db.get(User, STEAMID).terms_accepted_at == first
+    assert db.get(User, LOGIN_STEAMID).terms_accepted_at == first
 
 
 def test_an_account_from_before_the_box_gets_its_time_at_the_next_sign_in(client, db):
-    crud.get_or_create_user(db, STEAMID)
-    assert db.get(User, STEAMID).terms_accepted_at is None
+    crud.get_or_create_user(db, LOGIN_STEAMID)
+    assert db.get(User, LOGIN_STEAMID).terms_accepted_at is None
     client.post("/auth/steam/login", data={"accept": "1"})
 
     client.get(CALLBACK_PATH, params=callback_params())
 
     db.expire_all()
-    assert db.get(User, STEAMID).terms_accepted_at is not None
+    assert db.get(User, LOGIN_STEAMID).terms_accepted_at is not None
 
 
 # --- crud ---------------------------------------------------------------------------------------------------------------------------
@@ -158,13 +158,13 @@ def test_an_account_from_before_the_box_gets_its_time_at_the_next_sign_in(client
 def test_the_time_only_fills_an_empty_value_and_never_creates_a_user(db):
     import datetime
 
-    crud.get_or_create_user(db, STEAMID)
+    crud.get_or_create_user(db, LOGIN_STEAMID)
     first, later = datetime.datetime(2026, 1, 1), datetime.datetime(2026, 6, 1)
 
-    assert crud.record_terms_acceptance(db, STEAMID, first) is True
-    assert crud.record_terms_acceptance(db, STEAMID, later) is False
+    assert crud.record_terms_acceptance(db, LOGIN_STEAMID, first) is True
+    assert crud.record_terms_acceptance(db, LOGIN_STEAMID, later) is False
     db.expire_all()
-    assert db.get(User, STEAMID).terms_accepted_at == first
+    assert db.get(User, LOGIN_STEAMID).terms_accepted_at == first
     assert crud.record_terms_acceptance(db, "999", first) is False and db.get(User, "999") is None
 
 
@@ -173,8 +173,8 @@ def test_the_export_carries_the_time(db):
 
     from app.account.data_export import collect
 
-    crud.get_or_create_user(db, STEAMID)
-    crud.record_terms_acceptance(db, STEAMID, datetime.datetime(2026, 2, 3, 4, 5, 6))
+    crud.get_or_create_user(db, LOGIN_STEAMID)
+    crud.record_terms_acceptance(db, LOGIN_STEAMID, datetime.datetime(2026, 2, 3, 4, 5, 6))
 
-    exported = collect(db, STEAMID)
+    exported = collect(db, LOGIN_STEAMID)
     assert exported is not None and str(exported["account"]["terms_accepted_at"]).startswith("2026-02-03T04:05:06")

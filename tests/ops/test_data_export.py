@@ -10,48 +10,16 @@ import zipfile
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
 from app.db.models import Game, User, UserGame, UserSession
-from app.db.session import Base
 from app.steam.client import Game as SteamGame
-from app.wallpaper.storage import wallpaper_path
+from tests.helpers import OTHER, STEAMID
 
-STEAMID = "76561198000000001"
-OTHER = "76561198000000002"
 NOW = datetime.datetime(2026, 10, 28, 12, 0, 5, tzinfo=datetime.timezone.utc)
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    """Two users with libraries, IDs and (for the first) a wallpaper; yields (session factory, {steamid: account ID})."""
-    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine)
-    monkeypatch.setattr(export_account, "SessionLocal", factory)
-    monkeypatch.setattr(settings, "media_dir", str(tmp_path / "media"))
-    ids = {}
-    with factory() as db:
-        for steamid, name in ((STEAMID, "Tester"), (OTHER, "Somebody Else")):
-            crud.get_or_create_user(db, steamid)
-            crud.set_persona_name(db, steamid, name)
-            ids[steamid] = crud.ensure_account_id(db, steamid)
-        crud.upsert_owned_games(db, STEAMID, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Ведьмак"), SteamGame(appid=30, name="=HYPERLINK(\"http://evil\")")])
-        crud.upsert_owned_games(db, OTHER, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=99, name="Other's Game")])
-        crud.set_included(db, STEAMID, [20], False)
-        crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 1, 8, 30, 0))
-        crud.create_session(db, OTHER, "Safari on iOS", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 2, 9, 0, 0))
-        path = wallpaper_path(STEAMID)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"\xff\xd8jpeg")
-    yield factory, ids
-    engine.dispose()
 
 
 def _open(payload: bytes) -> zipfile.ZipFile:
@@ -76,6 +44,7 @@ def test_collect_returns_the_accounts_own_data(world):
     assert [g["name"] for g in data["games"]] == ["=HYPERLINK(\"http://evil\")", "Half-Life", "Ведьмак"]
     by_name = {g["name"]: g for g in data["games"]}
     assert by_name["Ведьмак"]["in_random_pool"] is False and by_name["Half-Life"]["in_random_pool"] is True
+    assert by_name["Half-Life"]["hidden"] is False
     assert by_name["Half-Life"]["completed"] is False and by_name["Half-Life"]["added_at"].endswith("Z")
     assert data["files"] == {"wallpaper": True}
 
@@ -185,7 +154,7 @@ def test_the_csv_opens_in_excel_with_non_latin_names(world):
     raw = archive.read("games.csv")
     assert raw.startswith(b"\xef\xbb\xbf")  # the byte-order mark Excel needs to read UTF-8
     rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
-    assert rows[0] == ["steam_app_id", "name", "in_random_pool", "completed", "added_at"]
+    assert rows[0] == ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
     names = {row[1] for row in rows[1:]}
     assert "Ведьмак" in names and "Half-Life" in names
     assert all(row[2] in ("true", "false") and row[3] in ("true", "false") for row in rows[1:])
@@ -194,21 +163,21 @@ def test_the_csv_opens_in_excel_with_non_latin_names(world):
 
 @pytest.mark.parametrize("name", ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "=HYPERLINK(\"http://evil\")"])
 def test_a_name_that_a_spreadsheet_would_run_as_a_formula_is_defused_in_the_csv_only(name):
-    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": False, "added_at": None}
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": False, "hidden": False, "added_at": None}
     cell = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1]
     assert cell == "'" + name
 
 
 def test_ordinary_names_are_not_touched_in_the_csv():
-    game = {"steam_app_id": 1, "name": "Half-Life 2: Episode One", "in_random_pool": True, "completed": False, "added_at": None}
+    game = {"steam_app_id": 1, "name": "Half-Life 2: Episode One", "in_random_pool": True, "completed": False, "hidden": False, "added_at": None}
     assert list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1] == "Half-Life 2: Episode One"
 
 
 def test_a_name_with_commas_and_quotes_survives_the_csv():
     name = 'He said, "Run!"'
-    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": True, "added_at": "2026-01-01T00:00:00Z"}
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": True, "hidden": False, "added_at": "2026-01-01T00:00:00Z"}
     row = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1]
-    assert row == ["1", name, "true", "true", "2026-01-01T00:00:00Z"]
+    assert row == ["1", name, "true", "true", "false", "2026-01-01T00:00:00Z"]
 
 
 def test_the_readme_explains_every_field_and_what_is_missing(world):

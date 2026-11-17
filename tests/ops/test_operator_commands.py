@@ -8,14 +8,13 @@ from app.account import show as show_account
 from app.config import settings
 from app.db import crud
 from app.wallpaper.storage import wallpaper_path
-from tests.ops.test_data_export import OTHER, STEAMID
-from tests.ops.test_data_export import world as _world  # noqa: F401  (re-registered below)
+from tests.helpers import OTHER, STEAMID
 
 
 @pytest.fixture
-def world(_world, monkeypatch):
-    """The shared two-user world, with these commands' database sessions pointed at it as well."""
-    factory, ids = _world
+def world(world, monkeypatch):
+    """The shared two-user world (conftest.py), with these commands' database sessions pointed at it as well."""
+    factory, ids = world
     monkeypatch.setattr(delete_wallpaper, "SessionLocal", factory)
     monkeypatch.setattr(show_account, "SessionLocal", factory)
     return factory, ids

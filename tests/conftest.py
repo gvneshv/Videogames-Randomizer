@@ -114,3 +114,47 @@ def login_as():
         return session_id
 
     return _login_as
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """Two users with libraries, IDs and (for the first) a wallpaper; yields (session factory, {steamid: account ID}).
+
+    Shared by tests/ops (export, mail, operator commands) and anything else that needs a small believable database.
+    The imports are inside the function on purpose: this file must pin the test settings before anything imports `app.*` (see the top).
+    """
+    import datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from app.account import export as export_account
+    from app.config import settings
+    from app.db import crud
+    from app.db.session import Base
+    from app.steam.client import Game as SteamGame
+    from app.wallpaper.storage import wallpaper_path
+    from tests.helpers import OTHER, STEAMID
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(export_account, "SessionLocal", factory)
+    monkeypatch.setattr(settings, "media_dir", str(tmp_path / "media"))
+    ids = {}
+    with factory() as db:
+        for steamid, name in ((STEAMID, "Tester"), (OTHER, "Somebody Else")):
+            crud.get_or_create_user(db, steamid)
+            crud.set_persona_name(db, steamid, name)
+            ids[steamid] = crud.ensure_account_id(db, steamid)
+        crud.upsert_owned_games(db, STEAMID, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Ведьмак"), SteamGame(appid=30, name="=HYPERLINK(\"http://evil\")")])
+        crud.upsert_owned_games(db, OTHER, [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=99, name="Other's Game")])
+        crud.set_included(db, STEAMID, [20], False)
+        crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 1, 8, 30, 0))
+        crud.create_session(db, OTHER, "Safari on iOS", datetime.timedelta(days=30), now=datetime.datetime(2026, 10, 2, 9, 0, 0))
+        path = wallpaper_path(STEAMID)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\xff\xd8jpeg")
+    yield factory, ids
+    engine.dispose()
