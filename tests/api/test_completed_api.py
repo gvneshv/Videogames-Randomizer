@@ -82,3 +82,50 @@ def test_a_completed_game_is_never_picked_and_a_pool_of_only_completed_games_say
 
 def test_a_garbage_body_is_refused(client):
     assert client.post("/games/completed", json={"complete": ["x"]}).status_code == 422
+
+
+# ---- the list: completed games last, under a divider --------------------------------------------------------------------------------
+
+
+def row_order(html):
+    """The names in the library list, in page order, with the divider as '--'."""
+    import re
+
+    start = html.index('<ul id="library"')
+    items = re.findall(r'<li[^>]*class="completed-divider"[^>]*>|<span>(Game \d+)</span>', html[start : html.index("</ul>", start)])
+    return ["--" if not name else name for name in items]
+
+
+def test_without_completed_games_the_list_is_alphabetical_and_the_divider_is_hidden(client):
+    html = client.get("/", headers=BROWSER).text
+
+    assert row_order(html) == ["Game 10", "Game 20", "Game 30", "--"]
+    assert '<li class="completed-divider" id="completed-divider" hidden>Completed</li>' in html
+
+
+def test_completed_games_follow_the_divider_each_block_in_alphabetical_order(client):
+    client.post("/games/completed", json={"complete": [30, 10]})
+
+    html = client.get("/", headers=BROWSER).text
+
+    assert row_order(html) == ["Game 20", "--", "Game 10", "Game 30"]
+    assert '<li class="completed-divider" id="completed-divider">Completed</li>' in html
+
+
+def test_every_row_carries_its_place_in_the_whole_alphabetical_list(client):
+    client.post("/games/completed", json={"complete": [10]})
+
+    html = client.get("/", headers=BROWSER).text
+
+    # Game 10 sits last on the page, but its rank is still 0: the page uses it to put the row back when "Completed" is switched off.
+    assert '<li class="completed" data-rank="0">' in html
+    assert '<li data-rank="1">' in html and '<li data-rank="2">' in html
+
+
+def test_a_completed_games_tick_is_saved_but_its_box_is_disabled(client):
+    client.post("/games/completed", json={"complete": [10]})
+
+    html = client.get("/", headers=BROWSER).text
+
+    assert 'value="10" autocomplete="off" checked disabled>' in html  # the saved tick is kept
+    assert 'value="20" autocomplete="off" checked>' in html  # a game in play stays editable

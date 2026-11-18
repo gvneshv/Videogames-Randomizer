@@ -4,6 +4,20 @@
 {% endblock %}
 {% block workspace_class %}{% if library %} has-library{% endif %}{% endblock %}
 
+{% macro library_row(game, included, rank, done) %}
+    {# A completed game's tick stays saved but is neither shown nor editable (disabled, drawn empty): the game is out of the random pool whatever it says.
+       "Completed" is saved at once (library.js, POST /games/completed): the game is never picked at random, but stays listed and on the wallpaper.
+       "Hide" saves at once too (POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings the game back. Both need script. #}
+    <li{% if done %} class="completed"{% endif %} data-rank="{{ rank }}">
+        <label>
+            <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}{% if done %} disabled{% endif %}>
+            <span>{{ game.name }}</span>
+        </label>
+        <button type="button" class="row-complete" data-complete-appid="{{ game.appid }}" aria-pressed="{{ 'true' if done else 'false' }}" title="Completed games are not picked at random">Completed<span class="visually-hidden"> {{ game.name }}</span></button>
+        <button type="button" class="row-hide" data-hide-appid="{{ game.appid }}" title="Hide this game">Hide<span class="visually-hidden"> {{ game.name }}</span></button>
+    </li>
+{% endmacro %}
+
 {% block sidebar %}
     {% if library %}
         {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
@@ -29,19 +43,13 @@
                 <span id="apply-status" class="status" role="status" aria-live="polite"></span>
             </p>
             <ul id="library" class="library-list">
-                {% for game, included in library %}
-                    {% set done = game.appid in completed_appids %}
-                    <li{% if done %} class="completed"{% endif %}>
-                        <label>
-                            <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}>
-                            <span>{{ game.name }}</span>
-                        </label>
-                        {# Completed: saved at once (library.js, POST /games/completed). A completed game is not picked at random, whatever its tick, but stays listed and on the wallpaper. #}
-                        <button type="button" class="row-complete" data-complete-appid="{{ game.appid }}" aria-pressed="{{ 'true' if done else 'false' }}" title="Completed games are not picked at random">Completed<span class="visually-hidden"> {{ game.name }}</span></button>
-                        {# Hides the game at once (library.js, POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings it back. Needs script. #}
-                        <button type="button" class="row-hide" data-hide-appid="{{ game.appid }}" title="Hide this game">Hide<span class="visually-hidden"> {{ game.name }}</span></button>
-                    </li>
-                {% endfor %}
+                {# Two blocks, in this order: games still in play, then a divider, then the completed ones.
+                   data-rank is the game's place in the whole alphabetical list, so library.js can put a row back where it belongs when "Completed" is toggled. #}
+                {% for game, included, rank in library_open %}{{ library_row(game, included, rank, false) }}{% endfor %}
+                {# Always present, hidden while no completed game is shown (library.js keeps it that way).
+                   Text, not a data-* attribute: nothing in the script reads it. #}
+                <li class="completed-divider" id="completed-divider"{% if not library_done %} hidden{% endif %}>Completed</li>
+                {% for game, included, rank in library_done %}{{ library_row(game, included, rank, true) }}{% endfor %}
             </ul>
             <p id="no-matches" class="hint" hidden>No games match your search.</p>
         </aside>
@@ -54,10 +62,12 @@
     {# Messages (failed login, "nothing to pick from", fetch outcomes) are dialogs, rendered in the scripts block at the end of this page. #}
     {% if not steamid %}
         <p>Log in with Steam to fetch your library.</p>
-        {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this
-           image. Put Valve's approved file at app/static/img/sits_01.png. Until it exists, the alt text is shown as the link text. #}
+        {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this image.
+           Put Valve's approved file at app/static/img/sits_01.png.
+           Until it exists, the alt text is shown as the link text. #}
         {# Pressing the button is the acceptance: the box is required (the browser refuses to submit without it, and routers/auth.py checks again),
-           and the time of the first acceptance is stored with the account (users.terms_accepted_at). The button's wrapper has no styling of its own (css: .steam-signin). #}
+           and the time of the first acceptance is stored with the account (users.terms_accepted_at).
+           The button's wrapper has no styling of its own (css: .steam-signin). #}
         <form action="/auth/steam/login" method="post" class="signin-form">
             <label class="terms-check">
                 <input type="checkbox" name="accept" value="1" required>
@@ -71,10 +81,11 @@
         <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
 
         {# The account ID (app/account/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
-           A <button> so the keyboard and screen readers can use it. account-id.js copies it on click and, for two seconds, shows the word from
-           data-copied in place of the ID (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
-           If copying fails, the note under the ID is replaced by data-copy-failed instead. The wording is in data-* attributes so the text stays in the template
-           (translatable). Without script the ID is still readable and selectable. #}
+           A <button> so the keyboard and screen readers can use it.
+           account-id.js copies it on click and, for two seconds, shows the word from data-copied in place of the ID
+           (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
+           If copying fails, the note under the ID is replaced by data-copy-failed instead.
+           The wording is in data-* attributes so the text stays in the template (translatable). Without script the ID is still readable and selectable. #}
         {% if account_id %}
             <div class="account-id">
                 <span id="account-id-label" class="account-id-label">Account ID</span>
@@ -112,8 +123,8 @@
 {% block scripts %}
     {% from "_dialogs.html" import alert %}
     {# Every message to the person is a dialog built with the `alert` macro (see _dialogs.html); auto-open-dialog.js opens it as a modal.
-       At most one is rendered per page: `error` comes from a POST to /randomize, `notice` from a redirect (`?notice=`, whitelisted in
-       routers/pages.py), and those two never happen together.
+       At most one is rendered per page: `error` comes from a POST to /randomize, `notice` from a redirect
+       (`?notice=`, whitelisted in routers/pages.py), and those two never happen together.
        A logged-out visitor can only see the failed-login message; the others describe the library, which they don't have. #}
     {% if not steamid %}
         {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
@@ -124,7 +135,8 @@
             {% endcall %}
         {% elif notice == "login_failed" %}
             {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
-        {# Set by POST /settings/delete after it has erased the account and cleared the cookie (?notice=account_deleted); the person is signed out by now, hence this branch. #}
+        {# Set by POST /settings/delete after it has erased the account and cleared the cookie (?notice=account_deleted);
+           the person is signed out by now, hence this branch. #}
         {% elif notice == "account_deleted" %}
             {% call alert("account-deleted-dialog", "Your account was deleted") %}
                 Your library, your choices, your account ID and your wallpaper were removed, and you were signed out on every device.
@@ -172,9 +184,9 @@
     <script src="/static/js/auto-open-dialog.js" defer></script>
     {% if account_id %}<script src="/static/js/account-id.js" defer></script>{% endif %}
     {% if library %}
-        {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away (pick a game,
-           fetch games, log out, follow a link) with ticks that haven't been applied. Lives here, at the end of <body>, because a modal
-           <dialog> renders in the browser's top layer regardless of where it sits in the markup. #}
+        {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away
+           (pick a game, fetch games, log out, follow a link) with ticks that haven't been applied.
+           Lives here, at the end of <body>, because a modal <dialog> renders in the browser's top layer regardless of where it sits in the markup. #}
         <dialog id="unsaved-dialog" class="dialog" aria-labelledby="unsaved-title">
             <h2 id="unsaved-title">Changes not applied</h2>
             <p>

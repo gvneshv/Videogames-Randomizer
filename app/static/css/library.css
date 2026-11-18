@@ -24,9 +24,12 @@
 
 /* Selected-count readout on the left, status message on the right.
  * The row keeps its height when the message is empty, so the list doesn't jump. */
-.library-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; min-height: 1.5rem; margin: 0.2rem 0 0.4rem; font-size: 0.9rem; }
+.library-meta { display: grid; grid-auto-rows: 1.5rem; margin: 0.2rem 0 0.4rem; font-size: 0.9rem; }
 .selected-count { font-weight: 600; }
-.status { color: var(--color-muted); }
+/* The status message has a line of its own, always reserved (empty or not), and never wraps:
+ * a message that changes the height of this block would push the whole list down and back up on every toggle.
+ * The line is as wide as the panel, which fits our longest message. */
+.status { min-width: 0; overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
 
 .library-list {
     flex: 1;
@@ -44,10 +47,17 @@
 .library-list label { display: flex; flex: 1; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.5rem 0.8rem; cursor: pointer; }
 .row-complete, .row-hide { flex: none; margin-right: 0.6rem; padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); font: 0.8rem var(--font-body); cursor: pointer; }
 .row-hide:hover, .row-hide:focus-visible, .row-complete:hover, .row-complete:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
-.row-complete { margin-right: 0.2rem; }
+/* A fixed width, wide enough for the bold (pressed) label too: otherwise the button grows when pressed and the row's text re-wraps. */
+.row-complete { min-width: 6.2rem; margin-right: 0.2rem; text-align: center; }
 /* A completed game: struck through and dimmed in the list, and the button shows its pressed state.
  * It is still listed (and still on the wallpaper). */
 .library-list li.completed label span { text-decoration: line-through; opacity: 0.6; }
+.library-list li.completed label { cursor: default; }
+/* The tick of a completed game is saved but not shown: the box is drawn empty and dimmed (and disabled), because the game is out of the pool whatever it says. */
+.library-list li.completed input { appearance: none; -webkit-appearance: none; border: 2px solid var(--color-border); border-radius: 4px; background: none; opacity: 0.5; }
+/* The line that starts the completed games.
+ * Hidden by script when there are none to show. */
+.library-list li.completed-divider { display: block; padding: 0.35rem 0.8rem; border-top: 2px solid var(--color-accent); background: var(--color-bg); color: var(--color-accent); font: 700 0.75rem var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; }
 .row-complete[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
 .library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */

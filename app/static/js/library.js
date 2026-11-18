@@ -22,8 +22,14 @@
  *   The browser's native beforeunload prompt can't be customized, so it remains only as a fallback for exits we can't intercept:
  *   closing the tab, reloading, typing a new address.
  * - "Completed" (a toggle button on a row) saves at once too (POST /games/completed):
- *   the row stays, struck through, and leaves the random pool without losing its tick (completed wins over the tick on the server).
- *   It is not a pending change either, and it does not touch the checkbox.
+ *   the row is struck through, moves below the "Completed" divider and leaves the random pool without losing its tick (completed wins over the tick on the server).
+ *   It is not a pending change either.
+ *   The checkbox is disabled and drawn empty while the game is completed (its saved tick is kept),
+ *   so "N of M selected" counts only games that can really be picked, and "Select all" / "Deselect all" never touch a completed row.
+ * - The rows are kept in the same order the server renders them: games in play, the divider, then completed games,
+ *   each block by data-rank (the game's place in the whole alphabetical list, decided by the server because its sort is Python's casefold(),
+ *   which a JavaScript comparison would not reproduce for every title).
+ *   A toggled row is re-inserted by that number.
  * - "Hide" (the button at the end of a row) is NOT a pending change:
  *   it saves at once (POST /games/hidden) and removes the row, because nothing is deleted and the game can be brought back in the settings.
  *   The row leaves `rows` too, so the counters and "Select all" never see it again.
@@ -66,20 +72,57 @@
   }; /* kind: "saving" | "saved" | "" */
 
   /* Rows and their lowercased names, computed once: filtering then needs no DOM reads, which keeps typing smooth with thousands of games. */
-  var rows = Array.prototype.map.call(list.children, function (li) {
-    return {
-      li: li,
-      box: li.querySelector("input[type=checkbox]"),
-      /* The label only: the row's Hide button also has text, and searching "hide" must not match every game. */
-      text: li.querySelector("label").textContent.trim().toLocaleLowerCase(),
-    };
-  });
+  var divider = document.getElementById("completed-divider");
+  var rows = Array.prototype.map.call(
+    list.querySelectorAll("li[data-rank]"),
+    function (li) {
+      return {
+        li: li,
+        rank: Number(li.dataset.rank),
+        done: li.classList.contains("completed"),
+        box: li.querySelector("input[type=checkbox]"),
+        /* The label only: the row's Hide button also has text, and searching "hide" must not match every game. */
+        text: li.querySelector("label").textContent.trim().toLocaleLowerCase(),
+      };
+    },
+  );
   var query = "";
 
   function visibleRows() {
     return rows.filter(function (row) {
       return !row.li.hidden;
     });
+  }
+
+  /* The rows "Select all" / "Deselect all" act on: shown, and not completed. */
+  function bulkRows() {
+    return visibleRows().filter(function (row) {
+      return !row.done;
+    });
+  }
+
+  /* The nearest row that is on screen next to rows[index] (search may hide the direct neighbour), or null. */
+  function nearestShown(index) {
+    for (var step = 1; step < rows.length; step += 1) {
+      var after = rows[index + step];
+      if (after && !after.li.hidden) {
+        return after;
+      }
+      var before = rows[index - step];
+      if (before && !before.li.hidden) {
+        return before;
+      }
+    }
+    return null;
+  }
+
+  /* The divider only makes sense above at least one completed row that is shown (a search can hide them all). */
+  function renderDivider() {
+    if (divider) {
+      divider.hidden = !rows.some(function (row) {
+        return row.done && !row.li.hidden;
+      });
+    }
   }
 
   function pendingBoxes() {
@@ -112,7 +155,7 @@
     applyBtn.disabled = busy || pendingBoxes().length === 0;
 
     /* While a search is active the bulk buttons show how many rows they will affect. */
-    var shown = visibleRows().length;
+    var shown = bulkRows().length;
     selectAllBtn.textContent = query
       ? selectAllLabel + " (" + shown + ")"
       : selectAllLabel;
@@ -121,9 +164,10 @@
       : selectNoneLabel;
     selectAllBtn.disabled = selectNoneBtn.disabled = shown === 0;
 
-    /* Count over ALL rows, not just the ones a search currently shows. */
+    /* Count over ALL rows, not just the ones a search currently shows.
+     * A completed game keeps its saved tick but is not in the pool, so it is not "selected". */
     var selected = rows.filter(function (row) {
-      return row.box.checked;
+      return row.box.checked && !row.done;
     }).length;
     selectedCount.textContent = section.dataset.selectedFormat
       .replace("{selected}", selected)
@@ -144,11 +188,13 @@
     if (noMatches) {
       noMatches.hidden = shown > 0;
     }
+    renderDivider();
     refreshButton();
   }
 
   function setVisible(checked) {
-    visibleRows().forEach(function (row) {
+    bulkRows().forEach(function (row) {
+      /* A completed game's tick is out of reach (its box is disabled): bulk buttons leave it as saved. */
       row.box.checked = checked;
     });
     setMessage("", "");
@@ -281,6 +327,7 @@
         var neighbour = rows[index + 1] || rows[index - 1];
         rows.splice(index, 1);
         row.li.remove();
+        renderDivider();
         var focusTarget = neighbour && neighbour.li.querySelector(".row-hide");
         (focusTarget || search).focus();
         if (gameCount) {
@@ -291,11 +338,15 @@
     );
   }
 
-  /* Toggle "completed": the row stays, struck through, and the pool counter drops or rises.
-   * The tick is untouched on purpose. */
+  /* Toggle "completed": the row moves to the other block (below the divider, or back up), and the pool counter drops or rises.
+   * The saved tick is untouched on purpose, but its box is disabled and drawn empty while the game is completed (see the header note).
+   * Nothing is resized or restyled on the way, so the list does not jump: the row simply leaves one place and lands in another. */
   function toggleCompleted(button) {
     var appid = Number(button.dataset.completeAppid);
-    if (!appid) {
+    var index = rows.findIndex(function (row) {
+      return row.li === button.closest("li");
+    });
+    if (!appid || index === -1) {
       return;
     }
     var done = button.getAttribute("aria-pressed") !== "true";
@@ -304,8 +355,19 @@
       done ? { complete: [appid] } : { uncomplete: [appid] },
       section.dataset.completedError,
       function () {
+        var row = rows[index];
+        /* Removing a node from the page drops the keyboard focus, so pass it on before moving:
+         * to the row that takes this one's place, else to the button itself. */
+        var neighbour = nearestShown(index);
+        row.done = done;
+        row.li.classList.toggle("completed", done);
+        row.box.disabled = done;
         button.setAttribute("aria-pressed", done ? "true" : "false");
-        button.closest("li").classList.toggle("completed", done);
+        placeRow(row);
+        renderDivider();
+        var focusTarget =
+          neighbour && neighbour.li.querySelector(".row-complete");
+        (focusTarget || button).focus();
         setMessage(
           "saved",
           done
@@ -314,6 +376,18 @@
         );
       },
     );
+  }
+
+  /* Put a row where the server would have rendered it: games in play first, the divider, then completed games, each block by rank.
+   * `rows` is re-sorted the same way, so "the next row" always means the next one in the page. */
+  function placeRow(row) {
+    rows.sort(function (a, b) {
+      return Number(a.done) - Number(b.done) || a.rank - b.rank;
+    });
+    var after = rows[rows.indexOf(row) + 1];
+    var anchor =
+      after && after.done === row.done ? after.li : row.done ? null : divider;
+    list.insertBefore(row.li, anchor);
   }
 
   list.addEventListener("click", function (event) {

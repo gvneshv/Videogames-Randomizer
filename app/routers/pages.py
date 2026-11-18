@@ -74,6 +74,11 @@ async def index_context(db: Session, steamid: str | None) -> dict:
             # the page simply shows no ID, and this line is the signal.
             # The ID itself (and the SteamID) stay out of the log.
             logger.error("A stored account ID cannot be decrypted: is USER_ID_ENCRYPTION_KEY the key the data was written with?")
+    # The list is shown in two blocks: games still in play, then a divider, then the completed ones (each block in the library's alphabetical order).
+    # `rank` is the game's place in the whole alphabetical list.
+    # The page needs it because it moves a row to the other block the moment "Completed" is toggled, and it cannot sort by name itself:
+    # the order comes from Python's casefold() (see crud.get_user_library), which JavaScript does not reproduce.
+    ranked = [(game, included, rank) for rank, (game, included) in enumerate(library)]
     return {
         "steamid": steamid,
         "display_name": display_name,
@@ -81,6 +86,8 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # None when it cannot be shown.
         "account_id": account_id,
         "library": library,
+        "library_open": [row for row in ranked if row[0].appid not in completed],
+        "library_done": [row for row in ranked if row[0].appid in completed],
         "game_count": len(library),
         # The pool is ticked AND not completed (crud.get_user_games), so the counter must say the same.
         "included_count": sum(1 for game, included in library if included and game.appid not in completed),
