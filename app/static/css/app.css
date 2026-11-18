@@ -197,6 +197,7 @@ a { color: var(--color-accent); }
     height: 1.4rem;
     border: 2px solid var(--on-bg-accent);
     border-radius: 99px;
+    box-shadow: var(--on-bg-ring);
 }
 .theme-toggle-knob {
     position: absolute;
@@ -268,7 +269,8 @@ a { color: var(--color-accent); }
 /* Account ID (templates/index.html, js/account-id.js).
  * No box and no background: just the ID in the theme's accent with a glow, in the pixel font (every character the same width, easy to read out loud or copy by eye).
  * The glow strength is a theme token (--glow, themes.css) because a glow that looks right on a dark theme looks muddy on a light one: the light theme sets it to 0%.
- * A dashed outline appears on hover and focus so it is clear that it is something to press; the cursor is the usual pointer.
+ * It has no border on hover or tap, so it reads as plain text that happens to be pressable:
+ * the cursor is the usual pointer, and a keyboard user gets a solid ring on focus.
  * The size shrinks with the viewport so the whole ID stays on one line down to a 320px phone (checked in a browser: 23 characters of this font need about 24em).
  * When copied, the ID itself is hidden (`color: transparent`, so the button keeps its width) and the word from account-id.js is spread over the same space. */
 .account-id { margin: 0.75rem 0 1rem; }
@@ -285,7 +287,7 @@ a { color: var(--color-accent); }
 .account-id-value {
     max-width: 100%;
     padding: 0.3rem clamp(0.4rem, 2vw, 0.7rem);
-    border: 1px dashed transparent;
+    border: 1px solid transparent; /* never visible: only keeps the box the size it was */
     border-radius: 6px;
     background: none;
     color: var(--color-accent);
@@ -298,7 +300,9 @@ a { color: var(--color-accent); }
     cursor: pointer;
     user-select: text; /* buttons are not selectable in some browsers, and the "select it by hand" fallback needs it */
 }
-.account-id-value:hover, .account-id-value:focus-visible { border-color: var(--color-accent); }
+/* No outline on hover or tap (a tap leaves :hover stuck on a phone).
+ * Only a keyboard user gets a ring, so they can see where they are. */
+.account-id-value:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .account-id-flash {
     position: absolute;
     inset: 0;
@@ -357,8 +361,11 @@ a { color: var(--color-accent); }
 .device-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--color-border); }
 /* The text takes the room and wraps; the button stays at the right instead of dropping under it as soon as the line is a little long. */
 .device-info { display: flex; flex: 1 1 14rem; flex-direction: column; gap: 0.15rem; min-width: 0; }
-/* The hidden-games pop-up reuses the device list's rows; a name can be long, so it wraps instead of pushing the button out. */
-.hidden-name { overflow-wrap: anywhere; }
+/* The hidden-games pop-up reuses the device list's rows.
+ * The name must not set the row's width: with an automatic width a long name takes the whole line and the button wraps under it, on the left.
+ * A basis of 0 lets the name fill whatever the button leaves, wrap inside that, and keeps the button at the right. */
+.hidden-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.hidden-name + .inline-form { flex: none; }
 .device-meta { color: var(--color-muted); font-size: 0.9rem; }
 /* "This device" is just coloured text next to the name: no box. */
 .device-current { margin-left: 0.4rem; color: var(--color-accent); font-size: 0.9rem; }
@@ -381,6 +388,20 @@ a { color: var(--color-accent); }
 }
 
 /* Narrow screens: stack the panels and let the page scroll normally (a fixed-height shell is unusable on a phone). */
+/* A short screen (a phone on its side, 844x390 and the like) is wider than 52rem, so it gets the two-column desktop layout,
+ * where the list takes whatever height is left after the header, footer and the panel's own controls: about 2px on such a phone.
+ * Below 34rem (544px) of height that is not enough for a list, so the page scrolls instead,
+ * like on a narrow screen, and the library list has a floor height (library.css). */
+@media (max-height: 34rem) {
+    .shell { height: auto; min-height: 100dvh; }
+}
+
+/* Small screens (narrow, or short): the picture behind the header is cropped there and is not guaranteed dark, so the header also gets an edge.
+ * --on-bg-edge is "none" unless a wallpaper is in use (themes.css, /wallpaper.css), so nothing changes for everyone else. */
+@media (max-width: 52rem), (max-height: 34rem) {
+    .site-header { box-shadow: var(--on-bg-edge); }
+}
+
 @media (max-width: 52rem) {
     .shell { height: auto; min-height: 100dvh; }
     .workspace.has-library { grid-template-columns: minmax(0, 1fr); }

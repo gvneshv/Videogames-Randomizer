@@ -51,7 +51,7 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
   red. Errors must never rely on color alone: the message text itself says what
   went wrong, and templates may add an icon or label.
 - In `console`, `--color-border` and `--color-muted` are the same color by design.
-- The **account ID** has no background: it is drawn in the pixel font in `--color-accent` with a glow (`--glow`), small, and shows a dashed outline only on hover or keyboard focus. Accent on bg
+- The **account ID** has no background: it is drawn in the pixel font in `--color-accent` with a glow (`--glow`), small, and has no border or outline on hover or tap; only keyboard focus draws a solid accent ring. Accent on bg
   passes AA in all three themes (table above). When copied, the ID turns transparent and the word "COPIED!" is spelled over it letter by letter for two seconds in the same font and color.
   The main title (`.brand-title`) uses the same pixel font; the small top-left site name stays in the normal font on purpose, because it is a navigation label that must stay readable at small sizes. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
 

@@ -69,5 +69,13 @@
 @media (max-width: 52rem) {
     .library-list { flex: none; max-height: 55dvh; }
 }
+/* A wide but short screen (a phone on its side; see app.css): the page now scrolls, so the list gets a floor instead of "whatever is left", which was about 2px.
+ * The list stays flexible, but with a basis of exactly `0px`: the `0%` of plain `flex: 1` is measured against a height that is not fixed any more,
+ * so the browser falls back to the content height and the list would be as tall as the whole library.
+ * With `0px` it adds only the floor to the panel's own height: the two columns share the height of the taller one, and the list takes everything its panel has over.
+ * 9rem is about three rows. min-width is 0.01rem past the narrow rule's max-width so the two never overlap. */
+@media (max-height: 34rem) and (min-width: 52.01rem) {
+    .library-list { flex: 1 1 0px; min-height: 9rem; }
+}
 
 /* The modal dialogs themselves (`.dialog`) are styled in app.css: pages without the library panel have them too. */

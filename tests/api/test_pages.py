@@ -73,6 +73,8 @@ def test_the_default_background_is_the_plain_theme_color_and_the_header_text_fol
     assert "--on-bg-text: var(--color-text);" in themes_css
     # ... and the light-on-image colors exist only as values for the wallpaper stylesheet to point at.
     assert "--on-image-text: #F0F6FC;" in themes_css
+    # The header's ring and edge are off by default too: only a wallpaper (wallpaper.css) switches them on.
+    assert "--on-bg-ring: none;" in themes_css and "--on-bg-edge: none;" in themes_css
 
 
 def test_footer_is_a_panel_and_the_favicon_is_declared(client):
@@ -142,3 +144,31 @@ def test_the_dialog_script_is_served(db_client):
 
     assert response.status_code == 200
     assert "showModal" in response.text
+
+
+def test_the_account_id_draws_no_border_on_hover_and_only_the_keyboard_gets_a_solid_ring(client):
+    css = client.get("/static/css/app.css").text
+
+    assert "dashed" not in css
+    assert ".account-id-value:hover" not in css  # a tap leaves :hover stuck on a phone, so a hover border would stay after copying
+    assert ".account-id-value:focus-visible { outline: 2px solid var(--color-accent);" in css
+
+
+def test_a_long_hidden_game_name_wraps_inside_its_own_room_and_leaves_the_button_at_the_right(client):
+    css = client.get("/static/css/app.css").text
+
+    assert ".hidden-name { flex: 1 1 0; min-width: 0;" in css
+
+
+def test_a_short_screen_scrolls_the_page_instead_of_squeezing_the_library_list_to_nothing(client):
+    app_css = client.get("/static/css/app.css").text
+    library_css = client.get("/static/css/library.css").text
+
+    assert "@media (max-height: 34rem) {\n    .shell { height: auto; min-height: 100dvh; }" in app_css
+    assert "@media (max-height: 34rem) and (min-width: 52.01rem) {\n    .library-list { flex: 1 1 0px; min-height: 9rem; }" in library_css
+
+
+def test_the_header_gets_an_edge_on_small_screens_only(client):
+    css = client.get("/static/css/app.css").text
+
+    assert "@media (max-width: 52rem), (max-height: 34rem) {\n    .site-header { box-shadow: var(--on-bg-edge); }" in css

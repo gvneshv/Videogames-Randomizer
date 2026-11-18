@@ -64,7 +64,9 @@
  * With a wallpaper (routers/wallpaper.py, served as /wallpaper.css after this file) they switch to the fixed --on-image-* values below:
  * the generated collage backgrounds are always darkened at the corners, where the title and the theme switch sit, and a light theme's dark text would vanish there.
  * The same light values are what the midnight and neon themes use for their text.
- * The text-shadow adds a safety margin over busy image areas.
+ * The halo, ring and edge below add a safety margin over busy image areas,
+ * and for screens where the picture is cropped so that it is not dark behind the header (a phone held upright).
+ * None of them changes the header's colors.
  * An arbitrary user-uploaded image would NOT be guaranteed dark;
  * that case would need a scrim, which we don't have yet.
  *
@@ -76,9 +78,17 @@
     --on-bg-muted: var(--color-muted);
     --on-bg-accent: var(--color-accent);
     --on-bg-shadow: none;
+    --on-bg-ring: none;
+    --on-bg-edge: none;
 
     --on-image-text: #F0F6FC;
     --on-image-muted: #C9D1D9;
     --on-image-accent: #F0F6FC;
-    --on-image-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+    /* A dark halo in three layers: a tight one for the letter edges and wider ones that darken the picture just behind the text, so a light cover can't swallow it. */
+    --on-image-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 4px rgb(0 0 0 / 0.8), 0 0 12px rgb(0 0 0 / 0.5);
+    /* The same idea for the theme switch's track, which is a shape and not text. */
+    --on-image-ring: 0 0 0 1px rgb(0 0 0 / 0.45), 0 1px 4px rgb(0 0 0 / 0.6);
+    /* A light hairline plus a soft dark shadow under the header: one of the two always shows against any picture.
+     * Used on small screens only (app.css). */
+    --on-image-edge: 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -4px rgb(0 0 0 / 0.6);
 }
