@@ -68,8 +68,17 @@ async def wallpaper_css(request: Request, steamid: CurrentSteamId):
     if version is None:
         css = "/* No wallpaper in use: the default background stays. */\n"
     else:
-        # Same selector and specificity as the default in app.css, and linked after it, so this wins and everything keyed to data-bg="image" (themes.css) follows.
-        css = f':root[data-bg="image"] {{ --bg-image: url("/wallpaper.jpg?v={version}"); }}\n'
+        # Same selector and specificity as the defaults in app.css and themes.css, and linked after them, so this wins.
+        # The header colors move to the fixed light ones (themes.css), because the wallpaper is dark where the title sits, whatever the theme.
+        css = (
+            ":root {\n"
+            f'    --bg-image: url("/wallpaper.jpg?v={version}");\n'
+            "    --on-bg-text: var(--on-image-text);\n"
+            "    --on-bg-muted: var(--on-image-muted);\n"
+            "    --on-bg-accent: var(--on-image-accent);\n"
+            "    --on-bg-shadow: var(--on-image-shadow);\n"
+            "}\n"
+        )
     return Response(css, media_type="text/css", headers={"Cache-Control": "private, no-cache", "Vary": "Cookie"})
 
 

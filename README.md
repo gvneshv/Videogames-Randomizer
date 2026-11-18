@@ -245,7 +245,7 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `js/auto-open-dialog.js` - opens the server-rendered message dialog as a modal. Every message on the site is a dialog with a "Got it" button, built with the
   `alert` macro in `app/templates/_dialogs.html`; add new messages the same way, not as inline text.
 - `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
-- `img/` - images you add yourself: `bg.png` (page background), `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
+- `img/` - images you add yourself: `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.

@@ -1,7 +1,5 @@
 <!DOCTYPE html>
-{# data-bg="image" turns the background image ON: app.css supplies the image itself and themes.css switches the header to
-   light-on-image colors. Both depend on this one attribute, so they can't get out of step. Remove it for a plain-color background. #}
-<html lang="en" data-theme="midnight" data-bg="image">
+<html lang="en" data-theme="midnight">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,10 +10,13 @@
     <link rel="stylesheet" href="/static/css/fonts.css">
     <link rel="stylesheet" href="/static/css/themes.css">
     <link rel="stylesheet" href="/static/css/app.css">
-    {# This visitor's own background, if they made one and use it (routers/wallpaper.py). After app.css on purpose: it overrides the default image.
-       Empty for everyone else. Not under /static because it depends on who is asking. #}
+    {# This visitor's own background, if they made one and use it (routers/wallpaper.py): the image and the header colors that stay readable over it.
+       After themes.css and app.css on purpose, so it overrides their defaults.
+       Empty for everyone else, who get the theme's plain background.
+       Not under /static because it depends on who is asking. #}
     <link rel="stylesheet" href="/wallpaper.css">
-    {# Blocking on purpose: sets data-theme before first paint. See the header comment in theme.js. #}
+    {# Blocking on purpose: sets data-theme before first paint.
+        See the header comment in theme.js. #}
     <script src="/static/js/theme.js"></script>
     {% block head %}{% endblock %}
 </head>
@@ -25,9 +26,9 @@
         <a class="site-title" href="/">{{ site_name }}</a>
         <div class="theme-control">
             {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over.
-               Which label shows and where the knob sits is decided purely by CSS from <html data-theme>, so it is correct from the
-               first paint (no flash) and can never get out of sync with the theme. Both labels are always in the markup so they can
-               be translated; the hidden one is not read by screen readers. #}
+               Which label shows and where the knob sits is decided purely by CSS from <html data-theme>,
+               so it is correct from the first paint (no flash) and can never get out of sync with the theme.
+               Both labels are always in the markup so they can be translated; the hidden one is not read by screen readers. #}
             <button type="button" id="theme-toggle" class="theme-toggle">
                 <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
                 <span class="theme-toggle-label">
@@ -45,7 +46,8 @@
         </div>
     </header>
 
-    {# The workspace is a grid of panels. Pages that add a sidebar panel (the library) set the has-library class.
+    {# The workspace is a grid of panels.
+       Pages that add a sidebar panel (the library) set the has-library class.
        A third panel on the right (user settings) is planned; the grid is the only place that needs to learn about it. #}
     <div class="workspace{% block workspace_class %}{% endblock %}">
         {% block sidebar %}{% endblock %}
@@ -55,8 +57,10 @@
     </div>
 
     <footer class="panel site-footer">
-        {# First line: who, release stage, and the two legal pages. They open in a new tab on purpose: a person with unapplied ticks in the library
-           would otherwise get the "changes not applied" dialog (library.js leaves target="_blank" links alone). "2026" is the year of first publication.
+        {# First line: who, release stage, and the two legal pages.
+           They open in a new tab on purpose:
+           a person with unapplied ticks in the library would otherwise get the "changes not applied" dialog (library.js leaves target="_blank" links alone).
+           "2026" is the year of first publication.
            The hidden text tells screen readers about the new tab. #}
         <p class="site-footer-links">
             <span>{{ site_name }} &copy; 2026 <a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv<span class="visually-hidden"> (opens in a new tab)</span></a></span>

@@ -59,15 +59,20 @@ def test_every_page_carries_the_site_name_and_the_valve_disclaimer(client):
     assert "trademarks and/or registered trademarks of Valve Corporation" in html
 
 
-def test_background_image_is_switched_on_by_one_attribute_that_css_also_keys_on(client):
+def test_the_default_background_is_the_plain_theme_color_and_the_header_text_follows_the_theme(client):
     html = client.get("/").text
     app_css = client.get("/static/css/app.css").text
     themes_css = client.get("/static/css/themes.css").text
 
-    assert '<html lang="en" data-theme="midnight" data-bg="image">' in html
-    # The image URL and the header's light-on-image colors hang off the same attribute, so they can't get out of step.
-    assert ':root[data-bg="image"] { --bg-image: url(' in app_css
-    assert ':root[data-bg="image"] {' in themes_css
+    # Nothing turns an image on by default: no attribute on <html>, no default picture in the stylesheet.
+    assert '<html lang="en" data-theme="midnight">' in html
+    assert "data-bg" not in html and "data-bg" not in app_css and "data-bg" not in themes_css
+    assert "bg.png" not in app_css
+    assert "--bg-image: none;" in app_css
+    # So the header text follows the theme (dark on the light theme) ...
+    assert "--on-bg-text: var(--color-text);" in themes_css
+    # ... and the light-on-image colors exist only as values for the wallpaper stylesheet to point at.
+    assert "--on-image-text: #F0F6FC;" in themes_css
 
 
 def test_footer_is_a_panel_and_the_favicon_is_declared(client):

@@ -58,24 +58,27 @@
  * Colors for text drawn DIRECTLY on the page background (the header: title and theme switch), as opposed to on a panel.
  * The footer is a panel, so it uses the normal theme tokens.
  *
- * With the plain theme background these simply follow the theme.
- * With a custom background image (<html data-bg="image">, enabled together with --bg-image) they switch to fixed light colors:
- * the generated collage backgrounds are always darkened at the corners, where the title and the theme switch sit, and a light-theme's dark text would vanish there.
+ * By default (no wallpaper) the page background is the theme's plain --color-bg, so these simply follow the theme:
+ * dark text on a light theme, light text on a dark one.
+ *
+ * With a wallpaper (routers/wallpaper.py, served as /wallpaper.css after this file) they switch to the fixed --on-image-* values below:
+ * the generated collage backgrounds are always darkened at the corners, where the title and the theme switch sit, and a light theme's dark text would vanish there.
  * The same light values are what the midnight and neon themes use for their text.
  * The text-shadow adds a safety margin over busy image areas.
  * An arbitrary user-uploaded image would NOT be guaranteed dark;
  * that case would need a scrim, which we don't have yet.
+ *
+ * The --on-image-* values live here, next to every other color, and wallpaper.css only points --on-bg-* at them,
+ * so the stylesheet that is generated per visitor never carries a color of its own.
  */
 :root {
     --on-bg-text: var(--color-text);
     --on-bg-muted: var(--color-muted);
     --on-bg-accent: var(--color-accent);
     --on-bg-shadow: none;
-}
 
-:root[data-bg="image"] {
-    --on-bg-text: #F0F6FC;
-    --on-bg-muted: #C9D1D9;
-    --on-bg-accent: #F0F6FC;
-    --on-bg-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+    --on-image-text: #F0F6FC;
+    --on-image-muted: #C9D1D9;
+    --on-image-accent: #F0F6FC;
+    --on-image-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }

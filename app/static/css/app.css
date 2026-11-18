@@ -17,19 +17,15 @@
      * Lower it if a custom background image is added, so the image shows through. */
     --panel-opacity: 88%;
     /* Page background image.
-     * "none" = the theme's plain --color-bg.
-     * The image itself is switched on by <html data-bg="image"> below. */
+     * "none" = the theme's plain --color-bg, which is what everyone sees until they use a wallpaper.
+     * A wallpaper is switched on by the stylesheet /wallpaper.css (routers/wallpaper.py), linked after this file. */
     --bg-image: none;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-/* One switch for the background: the attribute that turns the image on is the same one themes.css uses to make the header text readable over it.
- * To use a different image (e.g. a user's generated collage),
- * set --bg-image on <html> from a script with `document.documentElement.style.setProperty("--bg-image", ...)`, or serve a stylesheet that sets it.
- * NOT a `style="..."` attribute in the markup:
+/* The background image is set by /wallpaper.css on <html> (`--bg-image`, together with the header colors it needs), never by a `style="..."` attribute in the markup:
  * the Content-Security-Policy (app/security.py) blocks inline styles, and the image itself must come from our own origin (`img-src 'self'`). */
-:root[data-bg="image"] { --bg-image: url("/static/img/bg.png"); }
 
 /* Author rules like `display: flex` would otherwise silently override the hidden attribute. */
 [hidden] { display: none !important; }
