@@ -221,8 +221,11 @@ def test_the_stylesheet_points_at_the_versioned_picture_while_it_is_in_use_and_i
 
     assert f'--bg-image: url("/wallpaper.jpg?v={wallpaper_version(ME)}")' in response.text
     # The header text must stay readable over the picture whatever the theme: it switches to the light values kept in themes.css.
-    for name in ("text", "muted", "accent", "shadow", "ring", "edge"):
+    for name in ("text", "muted", "accent", "shadow", "ring", "brush"):
         assert f"--on-bg-{name}: var(--on-image-{name});" in response.text
+    # The stroke shapes are only linked for wallpaper users, so everyone else never downloads them.
+    assert '--on-bg-brush-title: url("/static/img/brush-title.svg");' in response.text
+    assert '--on-bg-brush-toggle: url("/static/img/brush-toggle.svg");' in response.text
     assert response.headers["content-type"].startswith("text/css")
     assert response.headers["cache-control"] == "private, no-cache" and response.headers["vary"] == "Cookie"
 

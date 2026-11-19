@@ -74,7 +74,7 @@ def test_the_default_background_is_the_plain_theme_color_and_the_header_text_fol
     # ... and the light-on-image colors exist only as values for the wallpaper stylesheet to point at.
     assert "--on-image-text: #F0F6FC;" in themes_css
     # The header's ring and edge are off by default too: only a wallpaper (wallpaper.css) switches them on.
-    assert "--on-bg-ring: none;" in themes_css and "--on-bg-edge: none;" in themes_css
+    assert "--on-bg-ring: none;" in themes_css and "--on-bg-brush: transparent;" in themes_css and "--on-bg-brush-title: none;" in themes_css
 
 
 def test_footer_is_a_panel_and_the_favicon_is_declared(client):
@@ -170,7 +170,17 @@ def test_a_short_screen_scrolls_the_page_instead_of_squeezing_the_library_list_t
     assert "@media (max-height: 34rem) and (min-width: 52.01rem) {\n    .library-list { flex: 1 1 0px; min-height: 9rem; }" in library_css
 
 
-def test_the_header_gets_an_edge_on_small_screens_only(client):
+def test_the_title_and_the_theme_switch_get_a_brush_stroke_on_small_screens_only(client):
     css = client.get("/static/css/app.css").text.replace("\r\n", "\n")  # CRLF on a Windows checkout
+    small = css[css.index("@media (max-width: 52rem), (max-height: 34rem) {\n    /* A stroke wider"):]
+    small = small[: small.index("\n}\n")]
 
-    assert "@media (max-width: 52rem), (max-height: 34rem) {\n    .site-header { box-shadow: var(--on-bg-edge); }" in css
+    assert ".site-header { overflow-x: clip; }" in small  # a stroke past the right edge must not make the page scroll sideways
+    assert ".theme-toggle::before {" in small and "background: var(--on-bg-brush);" in small
+    assert ".site-title::before { mask-image: var(--on-bg-brush-title);" in small
+    assert ".theme-toggle::before { mask-image: var(--on-bg-brush-toggle);" in small
+    assert "mask-size: 100% 100%;" in small  # the strokes are drawn to fit the box, so they are stretched on purpose (preserveAspectRatio="none")
+    assert "box-shadow: var(--on-bg-edge)" not in css
+    for name in ("brush-title.svg", "brush-toggle.svg"):
+        response = client.get(f"/static/img/{name}")
+        assert response.status_code == 200 and "<path" in response.text and "preserveAspectRatio=\"none\"" in response.text

@@ -78,7 +78,9 @@ async def wallpaper_css(request: Request, steamid: CurrentSteamId):
             "    --on-bg-accent: var(--on-image-accent);\n"
             "    --on-bg-shadow: var(--on-image-shadow);\n"
             "    --on-bg-ring: var(--on-image-ring);\n"
-            "    --on-bg-edge: var(--on-image-edge);\n"
+            "    --on-bg-brush: var(--on-image-brush);\n"
+            '    --on-bg-brush-title: url("/static/img/brush-title.png");\n'
+            '    --on-bg-brush-toggle: url("/static/img/brush-toggle.png");\n'
             "}\n"
         )
     return Response(css, media_type="text/css", headers={"Cache-Control": "private, no-cache", "Vary": "Cookie"})

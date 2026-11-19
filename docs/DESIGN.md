@@ -54,6 +54,7 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
 - The **account ID** has no background: it is drawn in the pixel font in `--color-accent` with a glow (`--glow`), small, and has no border or outline on hover or tap; only keyboard focus draws a solid accent ring. Accent on bg
   passes AA in all three themes (table above). When copied, the ID turns transparent and the word "COPIED!" is spelled over it letter by letter for two seconds in the same font and color.
   The main title (`.brand-title`) uses the same pixel font; the small top-left site name stays in the normal font on purpose, because it is a navigation label that must stay readable at small sizes. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
+- **Header over a wallpaper** (small screens only, `max-width: 52rem` or `max-height: 34rem`): the title and the theme switch each get a dark brush stroke behind them (`.site-title::before`, `.theme-toggle::before` in `app.css`). The strokes are masks (`img/brush-title.svg`, `img/brush-toggle.svg`) painted in `--on-bg-brush`; `--on-image-brush` (themes.css) is the colour, and `/wallpaper.css` supplies the mask URLs (`--on-bg-brush-title`, `--on-bg-brush-toggle`), so a visitor without a wallpaper draws nothing and downloads nothing. The SVGs are original artwork drawn in code (no third-party image); to widen the effect to large screens, move the `@media` condition, nothing else.
 
 ## Source list
 

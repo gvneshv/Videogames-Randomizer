@@ -79,7 +79,9 @@
     --on-bg-accent: var(--color-accent);
     --on-bg-shadow: none;
     --on-bg-ring: none;
-    --on-bg-edge: none;
+    --on-bg-brush: transparent;
+    --on-bg-brush-title: none;
+    --on-bg-brush-toggle: none;
 
     --on-image-text: #F0F6FC;
     --on-image-muted: #C9D1D9;
@@ -88,7 +90,7 @@
     --on-image-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 4px rgb(0 0 0 / 0.8), 0 0 12px rgb(0 0 0 / 0.5);
     /* The same idea for the theme switch's track, which is a shape and not text. */
     --on-image-ring: 0 0 0 1px rgb(0 0 0 / 0.45), 0 1px 4px rgb(0 0 0 / 0.6);
-    /* A light hairline plus a soft dark shadow under the header: one of the two always shows against any picture.
-     * Used on small screens only (app.css). */
-    --on-image-edge: 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -4px rgb(0 0 0 / 0.6);
+    /* A dark brush stroke behind the title and the theme switch on small screens (app.css), where the cropped picture may be light under the light text.
+     * Only the colour is here; the stroke shapes are masks (img/brush-*.svg) that /wallpaper.css switches on, so nobody without a wallpaper downloads them. */
+    --on-image-brush: rgb(0 0 0 / 0.85);
 }
