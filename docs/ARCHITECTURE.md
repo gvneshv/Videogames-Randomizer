@@ -615,6 +615,10 @@ Rules that keep it from turning back into a flat pile:
   `tests/api/test_alerts.py` fails if a template gets an inline message paragraph.
 - **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name
   where it is *used* (e.g. `app.routers.library.get_owned_games`), not where it is defined.
-- **When to split further:** `db/crud.py` into a `db/crud/` package by domain (users, library, lists, metadata) once it passes ~400 lines.
+- **When to split further:** `db/crud.py` is one module on purpose and is not split by size (it was ~770 lines with folders, 54 top-level functions and classes, and one `crud.` prefix everywhere).
+  A line count alone is not a reason: the file is easy to search, and a split is not free here, because `__init__.py` files hold no re-exports (above), so a `db/crud/` package would
+  change every `crud.something` call in the routers, the scripts and the tests, and every place a test patches `app.db.crud`. Split it by domain (users, library, folders, ...) only when
+  a real problem shows up: finding things in it gets slow, two people keep editing it at once, or one domain needs to import something the others should not. Until then, new domains
+  keep their own clearly marked section at the end of the file (as folders do).
 - **Known wrinkle:** `db/crud.py` imports `steam.client.Game` only as a type for the fetched library. If the db layer should not know about
   Steam, change `upsert_owned_games` to take plain `(appid, name)` pairs. Not done in the restructure on purpose: it was meant to move files, not change behavior.
