@@ -14,7 +14,7 @@ Two layers, so the same code serves the operator's command today (app/account/ex
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
-Whenever a column is added to `users`, `user_games` or `user_sessions`, it must be added here as well (or explicitly left out, with the reason):
+Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders` or `folder_games`, it must be added here as well (or explicitly left out, with the reason):
 `tests/ops/test_data_export.py` fails until it is, and `tests/api/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
 
@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.account import account_id
 from app.config import settings
-from app.db.models import Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
@@ -85,6 +85,18 @@ SESSION_FIELDS: Mapping[str, str] = {
     "last_used": "last_used_at",
     "device": "browser",
 }
+# Column of `folders` -> name in the export.
+# `id` is left out (it only means something inside our database) and `steamid` is the account itself.
+FOLDER_FIELDS: Mapping[str, str] = {
+    "name": "name",
+    "created_at": "created_at",
+}
+# Column of `folder_games` -> name in the export, for each game in a folder.
+# `folder_id` is the folder the entry sits under, `steamid` is the account itself.
+FOLDER_GAME_FIELDS: Mapping[str, str] = {
+    "appid": "steam_app_id",
+    "added_at": "added_at",
+}
 GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
 
 # A spreadsheet treats a cell that starts with one of these as a formula, and a game's name comes from whoever published it
@@ -129,6 +141,17 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         key=lambda game: (game["name"].casefold(), game[GAME_FIELDS["appid"]]),
     )
 
+    # Every membership, hidden games included: a hidden game keeps its folders (models.FolderGame), so they are part of what is stored about the person.
+    members: dict[int, list[dict]] = {}
+    for member in db.scalars(select(FolderGame).where(FolderGame.steamid == steamid).order_by(FolderGame.appid)):
+        members.setdefault(member.folder_id, []).append(
+            {FOLDER_GAME_FIELDS["appid"]: member.appid, FOLDER_GAME_FIELDS["added_at"]: _iso(member.added_at)}
+        )
+    folders = [
+        {FOLDER_FIELDS["name"]: folder.name, FOLDER_FIELDS["created_at"]: _iso(folder.created_at), "games": members.get(folder.id, [])}
+        for folder in sorted(db.scalars(select(Folder).where(Folder.steamid == steamid)), key=lambda folder: (folder.name.casefold(), folder.id))
+    ]
+
     sign_ins = [
         {SESSION_FIELDS["created_at"]: _iso(s.created_at), SESSION_FIELDS["last_used"]: _iso(s.last_used), SESSION_FIELDS["device"]: s.device}
         for s in db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id))
@@ -148,6 +171,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["terms_accepted_at"]: _iso(user.terms_accepted_at),
         },
         "games": games,
+        "folders": folders,
         "sign_ins": sign_ins,
         "files": {"wallpaper": wallpaper_path(steamid, media_dir).is_file()},
     }
@@ -203,6 +227,10 @@ FIELDS
     completed                Whether it is marked as completed.
     hidden                   Whether you hid it (or a fetch no longer found it in your Steam library); hidden games are kept, just not shown or picked.
     added_at                 When the game first appeared in your library here.
+  folders (one entry per folder you made; "games" lists the games in it, hidden ones too)
+    name                     The folder's name, as you typed it.
+    created_at               When you made it.
+    games                    The games in it: steam_app_id (Steam's number for the game; the name is in "games" above) and added_at (when you put it in the folder).
   sign_ins (one entry per browser or device where you are signed in; "Active sessions" in your settings)
     signed_in_at             When that sign-in started.
     last_used_at             The last day it was used (recorded at most once a day).

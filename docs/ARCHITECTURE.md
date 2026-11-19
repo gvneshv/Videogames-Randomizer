@@ -113,7 +113,7 @@ The `user_sessions` table is small (at most 20 rows per person, see below) and i
 | Browser cookie | Signed `{steamid}` | the only credential |
 | Browser localStorage | `theme`, `unlockedThemes` | per browser, never sent to the server |
 | DB, **global** (shared by everyone) | `games`: appid + name (+ future metadata, genres, content flags) | one row per game ever seen, however many users own it |
-| DB, **per user** | `users` (steamid, persona_name, created_at, encrypted account ID), `user_games` (steamid, appid, included_in_random, completed, added_at), future lists | scoped by SteamID |
+| DB, **per user** | `users` (steamid, persona_name, created_at, encrypted account ID), `user_games` (steamid, appid, included_in_random, completed, hidden, added_at), `folders` and `folder_games` (a person's own groups of games) | scoped by SteamID |
 | Disk | one wallpaper JPEG per user | regenerable, so it needs no backup |
 | Nowhere | passwords, e-mail, Steam tokens, cover art copies | |
 
@@ -344,7 +344,7 @@ It is derived data: if the volume is lost, users regenerate it.
   game exactly), while a completed game stays in the list and on the wallpaper. Set with the "Completed" toggle on a library row (`POST /games/completed`).
 - **Hidden games (built).** `user_games.hidden`, a boolean with two states: visible (the default) and hidden. A game becomes hidden in one of two ways:
   the user hides it on purpose (the "Hide" button on a library row, `POST /games/hidden`), or a re-sync no longer finds it in the Steam library
-  (`crud.sync_library`). The row is never deleted and keeps `included_in_random`, `completed` and (later) its list memberships, so a game that comes back
+  (`crud.sync_library`). The row is never deleted and keeps `included_in_random`, `completed` and its folder memberships, so a game that comes back
   has lost nothing. The library list, the random pool, the counters and the wallpaper skip hidden rows; the data export lists them with `hidden: true`.
   The person brings games back in the settings ("Hidden games", `POST /settings/hidden/unhide`, one or all).
   An earlier draft had three states (`visible` / `missing` / `hidden`). It was dropped because telling "hidden by the user" from "gone from Steam"
@@ -359,9 +359,29 @@ It is derived data: if the volume is lost, users regenerate it.
      not measured: tune them once real sync results exist. They are settings (`app/config.py`), not literals.
   Decided: the user cannot override the threshold guard. They can hide the games themselves with the button, which is the same result without a mode
   that exists only to bypass a safety check. Revisit if people ask for it.
-- `lists(id, steamid FK, name, created_at)` and `list_games(list_id FK, appid)`, with caps (e.g. 20 lists per user) and
-  `ON DELETE CASCADE`. "Completed" can stay the `completed` flag; "Never played" is a filter on playtime, which means
-  storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
+- **Custom folders (built).** A person's own named groups of games, for finding and grouping: `folders(id, steamid FK, name, created_at)`, unique on
+  (steamid, name), and `folder_games(folder_id FK ON DELETE CASCADE, appid, steamid, added_at)` whose key is (folder_id, appid) and which points at the
+  person's own `user_games` row (steamid + appid). That composite foreign key means a folder can only ever hold a game its owner has, and PostgreSQL says so
+  by itself (the code ignores an appid the person does not own, like `set_included` does; a test on real PostgreSQL showed the database refusing the rest).
+  Models `Folder` and `FolderGame`, code in `crud` (`create_folder`, `rename_folder`, `delete_folder`, `get_folders`, `get_folder_games`, `set_folder_members`),
+  endpoints in `routers/folders.py`, migration `f6b2d8e4a713`.
+  - **Hidden games keep their folders.** Membership lives in `folder_games`, never on `user_games`, so hiding (by hand or by a sync) touches nothing there.
+    The folder views and counts skip hidden games, and unhiding shows the game in the same folders again. A game can also be put in a folder while hidden.
+    The data export lists every membership, hidden games included, because they are stored.
+  - **Rules.** A name is trimmed and its inner whitespace collapsed, at most 40 characters, printable only (a NUL is refused: PostgreSQL does not store it),
+    and unique per person ignoring capital letters (the database constraint only stops an exact repeat, so `crud` compares with `casefold()` first and keeps
+    the constraint for two presses at once). At most `max_folders_per_user` (20) folders per person, a setting, quoted in the privacy policy (a test ties the two).
+    Folders do not change the random pool and never touch `included_in_random`, `completed` or `hidden`.
+  - **Someone else's folder is a 404**, the same answer as for an id that does not exist, so a response never confirms that another person has a folder.
+  - **Returned values are plain.** `run_db` closes the session and a commit expires an ORM object, so the CRUD functions return `FolderInfo` tuples, not `Folder` rows.
+  - **`folders.id` is a generated number**, so `scripts/copy_sqlite_to_postgres.py` moves PostgreSQL's id counter past the copied ids (`reset_sequences`); without it the first
+    folder made after a copy collides with a copied id. (Shown on a real server: the failure is a primary-key violation.)
+  - **Not built yet:** the UI (a folder picker on each library row and a folder list), and the **wishlist**, which is on hold: it means games the person does NOT own,
+    which needs a Steam endpoint that has not been confirmed (see the wishlist note below). "Never played" stays a filter on playtime, which means storing
+    `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
+- **Wishlist (on hold).** The person's Steam wishlist is not a list of library games, so it would not fit `folder_games` (which points at `user_games`). It needs its own
+  table of appids and a way to read Steam's wishlist; whether Steam offers a public Web API for it, and under which key and privacy setting, was not confirmed.
+  Do not build it until that is checked against Steam's documentation.
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:
@@ -408,9 +428,9 @@ is what a deletion request must quote when the person can no longer sign in (Ste
 - *The other operator commands* (`app/wallpaper/delete.py`, `app/account/show.py`) replace the web admin panel that was considered and rejected: no extra login system, nothing reachable from the internet.
   All commands share `app/account/cli_support.py` (the ID prompt, the lookup and its error messages); `show_account` is read-only and never prints the person's choices.
 - *The command:* `python -m app.account.delete --account-id ...` (`app/account/delete.py`) finds the user by that ID alone (never by SteamID), shows what it found, asks for
-  "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `user_games`, then `users`, one transaction; the shared `games` table stays).
+  "yes" (or `--yes`), deletes the wallpaper file and then the rows (`crud.delete_user`: `folder_games`, `folders`, `user_games`, `user_sessions`, then `users`, one transaction; the shared `games` table stays).
   The file goes first because it is regenerable and, once the rows are gone, nothing could lead back to it; a failure in between is cured by running the command again.
-  **There is no `ON DELETE CASCADE`** on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it.
+  **There is no `ON DELETE CASCADE`** on `user_games.steamid`, `user_sessions.steamid` or `folders.steamid` (the migrations never added one), so the order in `delete_user` matters and PostgreSQL enforces it (`folder_games`, `folders`, `user_games`, `user_sessions`, then `users`).
 - *The settings page* (`routers/account_settings.py`, `templates/settings.html`, tests/api/test_account_settings.py): `GET /settings` for a signed-in person (anyone else is sent to `/`), sent with `Cache-Control: no-store` because it carries the ids of the person's sign-ins.
   A wide panel (`.workspace.settings-page`) with a grid of cards (one column on a phone, two from 40rem, four from 62rem), so it fits a 1280x720 screen without scrolling: library, sessions, wallpaper and deletion share one row. The name and the account ID are **not** here: the main page shows them.
   Cards: the library (when it was last fetched, and the existing `POST /games/refresh`), sessions (how many browsers are logged in; an "Active sessions" button that opens a pop-up, a native `<dialog>` opened by `js/open-dialog.js`; without script the pop-up cannot be opened),
@@ -529,7 +549,7 @@ production volume is writable by the app's user while the container is read-only
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
-**Later** - lists UI, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - folders UI, wishlist (on hold, see above), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout

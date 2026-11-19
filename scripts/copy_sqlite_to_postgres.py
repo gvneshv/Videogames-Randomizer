@@ -8,7 +8,8 @@
 Use the direct PostgreSQL port, not PgBouncer's: this is a bulk administrative job, not request traffic.
 
 What it does, and why it is built this way:
-- Tables are reflected from both databases and copied in foreign-key order (users and games first, then user_games and user_sessions), by *name* and *column name*,
+- Tables are reflected from both databases and copied in foreign-key order
+  (users and games first, then the tables that point at them: user_games, user_sessions, folders, folder_games), by *name* and *column name*,
   so it keeps working as the schema grows and it needs no app imports (it can be run from any working directory).
   A column that exists only on one side is reported and skipped instead of guessed at.
 - It refuses to write into a table that already has rows.
@@ -19,8 +20,12 @@ What it does, and why it is built this way:
 - Afterwards row counts of every table are compared, and the script exits with an error if they differ.
 - The `user_sessions` rows are copied, so a login cookie issued before the move keeps working afterwards.
 - The source is opened read-only in effect: it only ever runs SELECTs.
-- No table here has an auto-increment column (the keys are SteamIDs and appids), so there are no sequences to reset.
-  If a table with a serial/identity key is ever added, this script must also run `setval` for it, or the first new row will collide.
+- `folders.id` is a generated number.
+  Rows are copied WITH their ids, which does not move PostgreSQL's counter for that column,
+  so the first folder made afterwards would get id 1 again and collide with a copied one.
+  After the inserts, in the same transaction, the counter of every table with a single integer key is set to the largest id copied
+  (`reset_sequences`; a key that has no counter of its own, like `games.appid`, which Steam assigns, is simply left alone).
+  If another table with a generated key is ever added, it is covered by that rule; a composite key never has one.
 """
 
 import argparse
@@ -28,7 +33,7 @@ import os
 import sys
 from collections.abc import Sequence
 
-from sqlalchemy import MetaData, Table, create_engine, func, insert, select
+from sqlalchemy import Connection, Integer, MetaData, Table, create_engine, func, insert, select, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -46,6 +51,33 @@ def _reflect(engine: Engine) -> MetaData:
 def _row_count(engine: Engine, table: Table) -> int:
     with engine.connect() as conn:
         return conn.scalar(select(func.count()).select_from(table)) or 0
+
+
+def reset_sequences(conn: Connection, tables: Sequence[Table]) -> list[str]:
+    """Move PostgreSQL's id counter of each table with ONE integer primary key to just past the largest id stored; return the tables it touched.
+
+    `pg_get_serial_sequence` answers NULL for a column with no counter of its own, and `setval(NULL, ...)` then does nothing,
+    so a key that is not generated (`games.appid`) needs no special case here.
+    An empty table keeps its counter at the start (`is_called` false), so the first id is 1.
+    Does nothing on any other database: SQLite works the id out from the stored rows by itself.
+    """
+    if conn.dialect.name != "postgresql":
+        return []
+    quote = conn.dialect.identifier_preparer.quote
+    touched = []
+    for table in tables:
+        key = list(table.primary_key.columns)
+        if len(key) != 1 or not isinstance(key[0].type, Integer):
+            continue
+        name, column = quote(table.name), quote(key[0].name)
+        conn.execute(
+            text(
+                f"SELECT setval(pg_get_serial_sequence(:table, :column), COALESCE((SELECT MAX({column}) FROM {name}), 1), (SELECT MAX({column}) IS NOT NULL FROM {name}))"
+            ),
+            {"table": table.name, "column": key[0].name},
+        )
+        touched.append(table.name)
+    return touched
 
 
 def copy_database(source: Engine, target: Engine) -> dict[str, int]:
@@ -93,6 +125,7 @@ def copy_database(source: Engine, target: Engine) -> dict[str, int]:
                     out.execute(insert(target_table), [dict(row) for row in chunk])
                     total += len(chunk)
             copied[target_table.name] = total
+        reset_sequences(out, [target_table for _, target_table in plan])
 
     # Verified after the commit, from fresh connections, so it reflects what is really stored.
     mismatches = [

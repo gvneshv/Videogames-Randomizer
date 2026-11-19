@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import Game, User, UserGame
+from app.db.models import Folder, FolderGame, Game, User, UserGame
 from app.db.session import Base
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "copy_sqlite_to_postgres.py"
@@ -54,6 +54,9 @@ def _fill_source(engine):
                 {"steamid": "1", "appid": 20, "included_in_random": True, "completed": False, "added_at": WHEN},
             ],
         )
+        # A folder holding a game, and one that is empty: the membership points at the person's `user_games` row, so it has to arrive after it.
+        conn.execute(Base.metadata.tables["folders"].insert(), [{"id": 7, "steamid": "1", "name": "Co-op", "created_at": WHEN}, {"id": 9, "steamid": "1", "name": "Empty", "created_at": WHEN}])
+        conn.execute(Base.metadata.tables["folder_games"].insert(), {"folder_id": 7, "appid": 10, "steamid": "1", "added_at": WHEN})
 
 
 def test_every_row_arrives_with_its_values(engines):
@@ -62,7 +65,7 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 2, "user_games": 2, "user_sessions": 1}
+    assert copied == {"users": 1, "games": 2, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["persona_name"] == "Me" and user["created_at"] == WHEN
@@ -71,6 +74,9 @@ def test_every_row_arrives_with_its_values(engines):
         assert {r.name for r in conn.execute(select(Game.__table__))} == {"Half-Life", "Portal"}
         sign_in = conn.execute(Base.metadata.tables["user_sessions"].select()).mappings().one()
         assert (sign_in["id"], sign_in["steamid"], sign_in["device"], sign_in["last_used"]) == ("sid-1", "1", "Firefox on Linux", WHEN)
+        assert {(r.id, r.name) for r in conn.execute(select(Folder.__table__))} == {(7, "Co-op"), (9, "Empty")}  # copied with their ids
+        member = conn.execute(select(FolderGame.__table__)).one()
+        assert (member.folder_id, member.appid, member.steamid) == (7, 10, "1")
 
 
 def test_a_target_that_already_has_rows_is_refused_and_left_alone(engines):
@@ -112,3 +118,40 @@ def test_main_rejects_a_missing_sqlite_file_instead_of_creating_one(tmp_path, ca
 def test_main_rejects_a_non_postgres_target(tmp_path):
     with pytest.raises(SystemExit):
         copier.main(["--source", str(tmp_path / "a.db"), "--target", f"sqlite:///{tmp_path / 'b.db'}"])
+
+
+# ---- the id counters (PostgreSQL only) --------------------------------------------------------------------------------------------------
+
+
+class _RecordingConnection:
+    """Stands in for a PostgreSQL connection: remembers the statements it was asked to run."""
+
+    class dialect:  # noqa: N801 - mirrors the attribute name of a real connection
+        name = "postgresql"
+
+        class identifier_preparer:  # noqa: N801
+            quote = staticmethod(lambda name: f'"{name}"')
+
+    def __init__(self):
+        self.statements: list[tuple[str, dict]] = []
+
+    def execute(self, statement, params):
+        self.statements.append((str(statement), params))
+
+
+def test_the_id_counter_is_moved_past_the_copied_ids_for_a_table_with_one_integer_key():
+    conn = _RecordingConnection()
+
+    touched = copier.reset_sequences(conn, [Base.metadata.tables[name] for name in ("users", "games", "user_games", "folders", "folder_games")])
+
+    # `games.appid` is one integer key too (it just has no counter, which setval(NULL) ignores); users, user_games and folder_games have a text or composite key.
+    assert touched == ["games", "folders"]
+    sql, params = conn.statements[-1]
+    assert params == {"table": "folders", "column": "id"}
+    assert 'pg_get_serial_sequence(:table, :column)' in sql and 'MAX("id") FROM "folders"' in sql and "IS NOT NULL" in sql
+
+
+def test_other_databases_are_left_alone(engines):
+    source, _ = engines
+    with source.connect() as conn:
+        assert copier.reset_sequences(conn, [Base.metadata.tables["folders"]]) == []

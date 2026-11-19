@@ -13,10 +13,11 @@ from typing import NamedTuple, TypeVar, cast
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.account import account_id
-from app.db.models import Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
 from app.steam.client import Game as SteamGame
 
 
@@ -588,14 +589,192 @@ def delete_user(db: Session, steamid: str) -> int | None:
     Returns how many games they had, or None if there was no such user.
 
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
-    There is no ON DELETE CASCADE on `user_games.steamid` or `user_sessions.steamid` (the migrations never added one), so the children go first, then the user;
+    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid` or `folders.steamid` (the migrations never added one),
+    so the children go first (memberships, folders, games, sessions), then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
     Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None
+    db.execute(delete(FolderGame).where(FolderGame.steamid == steamid))  # memberships point at `user_games` and `folders`, so they go before both
+    db.execute(delete(Folder).where(Folder.steamid == steamid))
     removed = db.execute(delete(UserGame).where(UserGame.steamid == steamid))
     db.execute(delete(UserSession).where(UserSession.steamid == steamid))
     db.execute(delete(User).where(User.steamid == steamid))
     db.commit()
     return cast(CursorResult, removed).rowcount
+
+
+# ---- folders (a person's own groups of games; models.Folder) ---------------------------------------------------------------------------
+
+# Longest folder name, in characters.
+# Long enough for "Games I want to finish before the sequel comes out", short enough to fit a button.
+FOLDER_NAME_MAX = 40
+
+
+class FolderInfo(NamedTuple):
+    """A folder as the page needs it: plain values, not an ORM object.
+
+    `run_db` closes the session before returning, and a commit expires an ORM object's values,
+    so a `Folder` handed back from a function that committed could not be read by the router any more (DetachedInstanceError).
+    `game_count` is the number of VISIBLE games in it (0 where it was not asked for; it is not called `count` because a tuple already has a method of that name).
+    """
+
+    id: int
+    name: str
+    game_count: int = 0
+
+
+class FolderError(Exception):
+    """A folder request that cannot be done.
+    `code` says why, in one short word the router turns into an answer:
+    `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `limit_reached` or `not_found`."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _clean_folder_name(name: str) -> str:
+    """The name as it will be stored: spaces tidied (trimmed, runs of whitespace of any kind become one space), then checked.
+
+    Characters that cannot be printed (control characters, among them the NUL that PostgreSQL refuses in text) are refused rather than silently dropped,
+    so what is stored is exactly what the person sees.
+    """
+    cleaned = " ".join(name.split())
+    if not cleaned:
+        raise FolderError("name_empty")
+    if len(cleaned) > FOLDER_NAME_MAX:
+        raise FolderError("name_too_long")
+    if not cleaned.isprintable():
+        raise FolderError("name_invalid")
+    return cleaned
+
+
+def _get_folder(db: Session, steamid: str, folder_id: int) -> Folder | None:
+    """The folder with this id, but only if it is this user's: someone else's id finds nothing, the same as an id that does not exist."""
+    return db.scalars(select(Folder).where(Folder.id == folder_id, Folder.steamid == steamid)).first()
+
+
+def _name_in_use(db: Session, steamid: str, cleaned: str, *, except_id: int | None = None) -> bool:
+    """Whether another folder of this user already has this name (capital letters do not make a name different)."""
+    stmt = select(Folder.name).where(Folder.steamid == steamid)
+    if except_id is not None:
+        stmt = stmt.where(Folder.id != except_id)
+    return cleaned.casefold() in {other.casefold() for other in db.scalars(stmt)}
+
+
+def create_folder(db: Session, steamid: str, name: str, *, max_folders: int) -> FolderInfo:
+    """Make a folder for this user.
+    Raises FolderError if the name is not usable, is taken (capital letters do not count as different) or the cap is reached."""
+    cleaned = _clean_folder_name(name)
+    if (db.scalar(select(func.count()).select_from(Folder).where(Folder.steamid == steamid)) or 0) >= max_folders:
+        raise FolderError("limit_reached")
+    if _name_in_use(db, steamid, cleaned):
+        raise FolderError("name_taken")
+    folder = Folder(steamid=steamid, name=cleaned)
+    db.add(folder)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Two presses at once with the same name: the constraint caught the one the check above could not.
+        # Say "taken" only if the name really is, so that any other integrity problem (a clashing id, say) is not shown to the person as a name they could simply change.
+        if _name_in_use(db, steamid, cleaned):
+            raise FolderError("name_taken") from None
+        raise
+    return FolderInfo(folder.id, folder.name)
+
+
+def rename_folder(db: Session, steamid: str, folder_id: int, name: str) -> FolderInfo:
+    """Rename one of this user's folders.
+    Same name rules as create_folder; keeping the name (or changing only its capitals) is allowed."""
+    cleaned = _clean_folder_name(name)
+    folder = _get_folder(db, steamid, folder_id)
+    if folder is None:
+        raise FolderError("not_found")
+    if _name_in_use(db, steamid, cleaned, except_id=folder_id):
+        raise FolderError("name_taken")
+    folder.name = cleaned
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if _name_in_use(db, steamid, cleaned, except_id=folder_id):
+            raise FolderError("name_taken") from None
+        raise
+    return FolderInfo(folder.id, folder.name)
+
+
+def delete_folder(db: Session, steamid: str, folder_id: int) -> bool:
+    """Delete one of this user's folders and what is in it (the games stay in the library).
+    False if there is no such folder.
+
+    The memberships are deleted here as well as by the database's ON DELETE CASCADE, because SQLite only enforces that when asked to.
+    """
+    if _get_folder(db, steamid, folder_id) is None:
+        return False
+    db.execute(delete(FolderGame).where(FolderGame.folder_id == folder_id, FolderGame.steamid == steamid))
+    db.execute(delete(Folder).where(Folder.id == folder_id, Folder.steamid == steamid))
+    db.commit()
+    return True
+
+
+def get_folders(db: Session, steamid: str) -> list[FolderInfo]:
+    """The user's folders with how many VISIBLE games are in each, sorted by name (casefold, like get_user_library).
+
+    Hidden games are left out of the count because the person cannot see them in the folder either; they come back into it when unhidden.
+    """
+    rows = db.execute(
+        select(FolderGame.folder_id, func.count())
+        .join(UserGame, and_(UserGame.steamid == FolderGame.steamid, UserGame.appid == FolderGame.appid))
+        .where(FolderGame.steamid == steamid, UserGame.hidden.is_(False))
+        .group_by(FolderGame.folder_id)
+    ).all()
+    counts = {folder_id: count for folder_id, count in rows}
+    folders = db.scalars(select(Folder).where(Folder.steamid == steamid))
+    return sorted((FolderInfo(folder.id, folder.name, counts.get(folder.id, 0)) for folder in folders), key=lambda info: info.name.casefold())
+
+
+def get_folder_games(db: Session, steamid: str, folder_id: int) -> list[Game] | None:
+    """The visible games in one of this user's folders, sorted by name; None if there is no such folder (so "empty" and "not yours" are told apart).
+
+    Nothing is committed here, so the returned `Game` objects keep their values after `run_db` closes the session.
+    """
+    if _get_folder(db, steamid, folder_id) is None:
+        return None
+    stmt = (
+        select(Game)
+        .join(FolderGame, FolderGame.appid == Game.appid)
+        .join(UserGame, and_(UserGame.steamid == FolderGame.steamid, UserGame.appid == FolderGame.appid))
+        .where(FolderGame.folder_id == folder_id, FolderGame.steamid == steamid, UserGame.hidden.is_(False))
+    )
+    return sorted(db.scalars(stmt), key=lambda game: game.name.casefold())
+
+
+def set_folder_members(db: Session, steamid: str, folder_id: int, appids: Collection[int], member: bool) -> int:
+    """Put the given games into one of this user's folders (`member=True`) or take them out. Returns how many changed.
+
+    Raises FolderError("not_found") if the folder is not the user's.
+    Adding is idempotent (a game already in the folder is not counted, and nothing fails) and only takes games the user owns:
+    an appid they do not have is ignored, the same safety as set_included.
+    A hidden game can be added too; it simply is not shown until it is unhidden.
+    """
+    if _get_folder(db, steamid, folder_id) is None:
+        raise FolderError("not_found")
+    if not appids:
+        return 0
+    if not member:
+        result = cast(CursorResult, db.execute(delete(FolderGame).where(FolderGame.folder_id == folder_id, FolderGame.steamid == steamid, FolderGame.appid.in_(appids))))
+        db.commit()
+        return result.rowcount
+    owned = set(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.appid.in_(appids))))
+    already = set(db.scalars(select(FolderGame.appid).where(FolderGame.folder_id == folder_id, FolderGame.appid.in_(owned))))
+    new = sorted(owned - already)
+    if new:
+        now = utcnow()
+        stmt = _dialect_insert(db)(FolderGame).values([{"folder_id": folder_id, "appid": appid, "steamid": steamid, "added_at": now} for appid in new])
+        # Two presses at once can both pass the check above; the second one finds the row there and adds nothing.
+        db.execute(stmt.on_conflict_do_nothing(index_elements=["folder_id", "appid"]))
+        db.commit()
+    return len(new)

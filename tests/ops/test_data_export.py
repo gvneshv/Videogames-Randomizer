@@ -15,7 +15,7 @@ from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
-from app.db.models import Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
 from app.steam.client import Game as SteamGame
 from tests.helpers import OTHER, STEAMID
 
@@ -99,6 +99,9 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     # `id` is left out on purpose (it is the secret half of a login) and `steamid` is the account itself.
     assert set(data_export.SESSION_FIELDS) | {"id", "steamid"} == {c.name for c in UserSession.__table__.columns}
     assert {c.name for c in Game.__table__.columns} == {"appid", "name"}  # both are in the copy: appid and name per game
+    # `id` and `folder_id` only mean something inside our database; `steamid` is the account itself.
+    assert set(data_export.FOLDER_FIELDS) | {"id", "steamid"} == {c.name for c in Folder.__table__.columns}
+    assert set(data_export.FOLDER_GAME_FIELDS) | {"folder_id", "steamid"} == {c.name for c in FolderGame.__table__.columns}
     factory, _ = world
     with factory() as db:
         data = data_export.collect(db, STEAMID, now=NOW)
@@ -106,6 +109,39 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     assert set(data["account"]) == set(data_export.USER_FIELDS.values())
     assert set(data["games"][0]) == set(data_export.GAME_FIELDS.values()) | {"name"}
     assert set(data["sign_ins"][0]) == set(data_export.SESSION_FIELDS.values())
+
+
+def test_the_copy_holds_the_folders_with_their_games_including_hidden_ones_and_nobody_elses(world):
+    factory, _ = world
+    with factory() as db:
+        mine = crud.create_folder(db, STEAMID, "Co-op", max_folders=20).id
+        empty = crud.create_folder(db, STEAMID, "Empty", max_folders=20).id
+        theirs = crud.create_folder(db, OTHER, "Not mine", max_folders=20).id
+        crud.set_folder_members(db, STEAMID, mine, [10, 20], True)
+        crud.set_folder_members(db, OTHER, theirs, [10], True)
+        crud.set_hidden(db, STEAMID, [20], True)  # a hidden game keeps its folder, and the copy shows it
+        data = data_export.collect(db, STEAMID, now=NOW)
+    assert data is not None
+
+    assert [folder["name"] for folder in data["folders"]] == ["Co-op", "Empty"]
+    assert [game["steam_app_id"] for game in data["folders"][0]["games"]] == [10, 20]
+    assert data["folders"][1]["games"] == []
+    assert set(data["folders"][0]) == set(data_export.FOLDER_FIELDS.values()) | {"games"}
+    assert set(data["folders"][0]["games"][0]) == set(data_export.FOLDER_GAME_FIELDS.values())
+    assert "Not mine" not in json.dumps(data)
+    assert empty  # (made above, only its id is unused)
+
+
+def test_the_readme_describes_the_folders_section(world):
+    factory, _ = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+    assert data is not None
+
+    readme = data_export.readme_text(data)
+
+    assert "folders (one entry per folder you made" in readme
+    assert "steam_app_id" in readme.split("folders (one entry")[1].split("sign_ins")[0]
 
 
 def test_the_copy_lists_the_accounts_own_sign_ins_without_their_ids(world):

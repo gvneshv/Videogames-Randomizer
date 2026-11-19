@@ -8,7 +8,7 @@ so keying on appid is what actually avoids conflating them.
 
 import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, UniqueConstraint
 from sqlalchemy.sql import expression
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -101,6 +101,46 @@ class UserGame(Base):
 
     user: Mapped["User"] = relationship(back_populates="games")
     game: Mapped["Game"] = relationship()
+
+
+class Folder(Base):
+    """One of a person's own named groups of games ("custom folder"), for example "Co-op with friends" or "Short games".
+
+    Private to the person: filtered by `steamid` in every query, like everything else per user.
+    A game can be in several folders, and folders do not change the random pool: they are for finding and grouping games, not for picking.
+    The name is kept exactly as typed, with its spaces tidied (crud._clean_folder_name);
+    two folders of one person cannot share a name (the constraint stops an exact repeat, crud.create_folder also refuses one that differs only by capital letters).
+    The cap per person is `Settings.max_folders_per_user`.
+    """
+
+    __tablename__ = "folders"
+    __table_args__ = (UniqueConstraint("steamid", "name", name="uq_folders_steamid_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    steamid: Mapped[str] = mapped_column(ForeignKey("users.steamid"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class FolderGame(Base):
+    """A game's membership in a folder.
+
+    Points at the person's own `user_games` row (steamid + appid), not at the shared `games` row, so a folder can only ever hold a game its owner has,
+    and the database says so by itself on PostgreSQL.
+    Hiding a game changes nothing here: `user_games.hidden` is a flag on that row, and a hidden game keeps its folders.
+    The folder views simply skip hidden games, and bringing the game back shows it in the same folders again (docs/ARCHITECTURE.md, section 8).
+    Removing a folder removes its memberships (ON DELETE CASCADE);
+    SQLite does not enforce that unless asked to, so crud.delete_folder and crud.delete_user also delete them explicitly.
+    """
+
+    __tablename__ = "folder_games"
+    __table_args__ = (ForeignKeyConstraint(["steamid", "appid"], ["user_games.steamid", "user_games.appid"]),)
+
+    folder_id: Mapped[int] = mapped_column(ForeignKey("folders.id", ondelete="CASCADE"), primary_key=True)
+    appid: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The owner, repeated here because the foreign key to `user_games` needs it, and so that every query can filter by it directly.
+    steamid: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class UserSession(Base):

@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # An empty answer never hides anything, whatever the sizes.
     sync_hide_max_share: float = 0.5
     sync_hide_free_allowance: int = 10
+    # How many folders one person can make (see models.Folder).
+    # A cap, not a feature: it keeps one account from growing the table without limit.
+    max_folders_per_user: int = 20
     # How long a login lasts without the person visiting.
     # The cookie is re-issued on every response, so this is an inactivity limit (30 days from the last visit), not a fixed lifetime.
     # Shorter means less time for a stolen cookie to be useful; longer means fewer Steam sign-ins.

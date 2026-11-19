@@ -20,7 +20,7 @@ from app.db.errors import DATABASE_UNAVAILABLE, describe
 from app.log.filters import RedactQueryString
 from app.log.setup import configure_logging
 from app.ratelimit import limiter
-from app.routers import account_settings, auth, health, legal, library, pages, wallpaper
+from app.routers import account_settings, auth, folders, health, legal, library, pages, wallpaper
 from app.routers.common import templates
 from app.security import SECURITY_HEADERS, OriginCheckMiddleware, SecurityHeadersMiddleware, origin_of
 from app.steam.client import SteamRequestError
@@ -65,6 +65,7 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(library.router)
+app.include_router(folders.router)
 app.include_router(health.router)
 app.include_router(legal.router)
 app.include_router(account_settings.router)
