@@ -57,3 +57,11 @@ def test_every_shipped_font_has_its_licence_text_and_is_named_in_the_notice():
 def test_the_notice_carries_the_steam_trademark_statement():
     notice = _text("NOTICE")
     assert "trademarks" in notice and "Valve" in notice and "not affiliated" in notice
+
+
+def test_the_brush_stroke_images_are_credited_to_their_source():
+    """The free licence of the images behind the header asks for a credit to the platform; shipping them without it would break that."""
+    notice = _text("NOTICE")
+    assert "Brush Stroke PNGs by Vecteezy" in notice and "https://www.vecteezy.com/free-png/brush-stroke" in notice
+    for name in ("brush-title.png", "brush-toggle.png"):
+        assert (ROOT / "app" / "static" / "img" / name).is_file() and name in notice

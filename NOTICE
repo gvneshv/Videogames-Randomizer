@@ -33,7 +33,13 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
      the LGPL (psycopg) and MPL (certifi) conditions, and the notices that the BSD, MIT and Apache licences require to be kept with copies, then apply.
    - psycopg-binary bundles compiled libraries (for example libpq) with licences of their own; they are covered by the same remark.
 
-3. TRADEMARKS AND GAME CONTENT
+3. IMAGES
+   The brush-stroke shapes behind the header on small screens (app/static/img/brush-title.png and brush-toggle.png, used only as masks) are from Vecteezy,
+   under its free licence; the platform asks for this credit:
+     Brush Stroke PNGs by Vecteezy - https://www.vecteezy.com/free-png/brush-stroke
+   (brush-toggle.png was resized and reduced to its alpha channel to keep it small.) The licence terms on Vecteezy are the authority.
+
+4. TRADEMARKS AND GAME CONTENT
    Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation. This project is not affiliated with, endorsed by or sponsored by Valve.
    Game names, cover images and other game-related material shown by the service belong to their respective owners (publishers, developers, Valve).
    They are shown only to help a person identify the games in their own library and are not licensed by this project.
