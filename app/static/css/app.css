@@ -400,7 +400,7 @@ a { color: var(--color-accent); }
 
 /* Small screens (narrow, or short): the picture behind the header is cropped there and is not guaranteed dark,
  * so the title and the theme switch each get a dark brush stroke behind them.
- * The stroke is a mask (img/brush-*.svg, original artwork drawn in code) painted in --on-bg-brush, so its colour follows the tokens.
+ * The stroke is a mask (img/brush-*.png, only their alpha channel is used) painted in --on-bg-brush, so its colour follows the tokens.
  * Without a wallpaper --on-bg-brush-* are "none" and --on-bg-brush is transparent: nothing is drawn and nothing is downloaded (/wallpaper.css sets the mask URLs). */
 @media (max-width: 52rem), (max-height: 34rem) {
     /* A stroke wider than its text would otherwise widen the page at the right edge, where the switch sits. */
@@ -418,8 +418,14 @@ a { color: var(--color-accent); }
         -webkit-mask-repeat: no-repeat;
         pointer-events: none;
     }
-    .site-title::before { mask-image: var(--on-bg-brush-title); -webkit-mask-image: var(--on-bg-brush-title); width: 70%; }
+    .site-title::before { mask-image: var(--on-bg-brush-title); -webkit-mask-image: var(--on-bg-brush-title); }
     .theme-toggle::before { mask-image: var(--on-bg-brush-toggle); -webkit-mask-image: var(--on-bg-brush-toggle); }
+}
+
+/* Only on a phone in portrait the title wraps onto two lines (measured: from 414px down; one line from 430px up), so the stroke is narrower than the box.
+ * On a tablet, or a phone on its side, the title is one line and the stroke keeps the full width of its box. */
+@media (max-width: 26.5rem) {
+    .site-title::before { width: 70%; }
 }
 
 @media (max-width: 52rem) {

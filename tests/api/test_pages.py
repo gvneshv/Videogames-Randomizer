@@ -181,6 +181,8 @@ def test_the_title_and_the_theme_switch_get_a_brush_stroke_on_small_screens_only
     assert ".theme-toggle::before { mask-image: var(--on-bg-brush-toggle);" in small
     assert "mask-size: 100% 100%;" in small  # the strokes are drawn to fit the box, so they are stretched on purpose (preserveAspectRatio="none")
     assert "box-shadow: var(--on-bg-edge)" not in css
-    for name in ("brush-title.svg", "brush-toggle.svg"):
+    assert "@media (max-width: 26.5rem) {\n    .site-title::before { width: 70%; }\n}" in css  # phone portrait only: the title is on two lines there
+    for name in ("brush-title.png", "brush-toggle.png"):
         response = client.get(f"/static/img/{name}")
-        assert response.status_code == 200 and "<path" in response.text and "preserveAspectRatio=\"none\"" in response.text
+        assert response.status_code == 200 and response.content[:8] == b"\x89PNG\r\n\x1a\n"
+        assert len(response.content) < 100_000  # they are loaded on every page of a wallpaper user: keep them small
