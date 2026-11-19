@@ -161,14 +161,16 @@ def test_a_long_hidden_game_name_wraps_inside_its_own_room_and_leaves_the_button
 
 
 def test_a_short_screen_scrolls_the_page_instead_of_squeezing_the_library_list_to_nothing(client):
-    app_css = client.get("/static/css/app.css").text
-    library_css = client.get("/static/css/library.css").text
+    # The files are served as they are on disk: CRLF on a Windows checkout, LF elsewhere.
+    # The rules are compared with one kind of line ending.
+    app_css = client.get("/static/css/app.css").text.replace("\r\n", "\n")
+    library_css = client.get("/static/css/library.css").text.replace("\r\n", "\n")
 
     assert "@media (max-height: 34rem) {\n    .shell { height: auto; min-height: 100dvh; }" in app_css
     assert "@media (max-height: 34rem) and (min-width: 52.01rem) {\n    .library-list { flex: 1 1 0px; min-height: 9rem; }" in library_css
 
 
 def test_the_header_gets_an_edge_on_small_screens_only(client):
-    css = client.get("/static/css/app.css").text
+    css = client.get("/static/css/app.css").text.replace("\r\n", "\n")  # CRLF on a Windows checkout
 
     assert "@media (max-width: 52rem), (max-height: 34rem) {\n    .site-header { box-shadow: var(--on-bg-edge); }" in css
