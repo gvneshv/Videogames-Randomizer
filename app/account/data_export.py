@@ -14,7 +14,8 @@ Two layers, so the same code serves the operator's command today (app/account/ex
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
-Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders` or `folder_games`, it must be added here as well (or explicitly left out, with the reason):
+Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders`, `folder_games` or `wishlist_games`,
+it must be added here as well (or explicitly left out, with the reason):
 `tests/ops/test_data_export.py` fails until it is, and `tests/api/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
 
@@ -34,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.account import account_id
 from app.config import settings
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
@@ -63,6 +64,7 @@ USER_FIELDS: Mapping[str, str] = {
     "last_seen": "last_seen_at",
     "use_wallpaper": "use_wallpaper",
     "terms_accepted_at": "terms_accepted_at",
+    "wishlist_fetched_at": "wishlist_last_fetched_at",
     # Stored encrypted; the person gets the readable form (they could read it on the main page anyway).
     # Exported under another name, see `collect`.
     "account_id_encrypted": "account_id",
@@ -96,6 +98,14 @@ FOLDER_FIELDS: Mapping[str, str] = {
 FOLDER_GAME_FIELDS: Mapping[str, str] = {
     "appid": "steam_app_id",
     "added_at": "added_at",
+}
+# Column of `wishlist_games` -> name in the export ("wishlist").
+# `steamid` is the account itself; the name and the price come from the shared `games` table, like a library game's name.
+WISHLIST_FIELDS: Mapping[str, str] = {
+    "appid": "steam_app_id",
+    "priority": "priority",
+    "date_added": "added_to_steam_wishlist_at",
+    "included_in_pick": "ticked_for_next_purchase",
 }
 GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
 
@@ -152,6 +162,22 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         for folder in sorted(db.scalars(select(Folder).where(Folder.steamid == steamid)), key=lambda folder: (folder.name.casefold(), folder.id))
     ]
 
+    wishlist_rows = db.execute(
+        select(Game.name, WishlistGame.appid, WishlistGame.priority, WishlistGame.date_added, WishlistGame.included_in_pick)
+        .join(WishlistGame, WishlistGame.appid == Game.appid)
+        .where(WishlistGame.steamid == steamid)
+    ).all()
+    wishlist = [
+        {
+            WISHLIST_FIELDS["appid"]: row.appid,
+            "name": row.name,
+            WISHLIST_FIELDS["priority"]: row.priority,
+            WISHLIST_FIELDS["date_added"]: _iso(row.date_added),
+            WISHLIST_FIELDS["included_in_pick"]: row.included_in_pick,
+        }
+        for row in sorted(wishlist_rows, key=lambda row: (row.name.casefold(), row.appid))
+    ]
+
     sign_ins = [
         {SESSION_FIELDS["created_at"]: _iso(s.created_at), SESSION_FIELDS["last_used"]: _iso(s.last_used), SESSION_FIELDS["device"]: s.device}
         for s in db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id))
@@ -169,9 +195,11 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["last_seen"]: _iso(user.last_seen),
             USER_FIELDS["use_wallpaper"]: user.use_wallpaper,
             USER_FIELDS["terms_accepted_at"]: _iso(user.terms_accepted_at),
+            USER_FIELDS["wishlist_fetched_at"]: _iso(user.wishlist_fetched_at),
         },
         "games": games,
         "folders": folders,
+        "wishlist": wishlist,
         "sign_ins": sign_ins,
         "files": {"wallpaper": wallpaper_path(steamid, media_dir).is_file()},
     }
@@ -217,6 +245,7 @@ FIELDS
     account_id               Your account ID (the secret that proves a deletion request comes from you).
     account_created_at       When your account was created here (first sign-in).
     library_last_fetched_at  When you last pressed "Fetch my games" (empty if never).
+    wishlist_last_fetched_at When you last pressed "Fetch wishlist" (empty if never).
     last_seen_at             The last time you used the service while signed in (recorded at most once a day). Accounts unused for a year are deleted.
     terms_accepted_at        When you first accepted the Terms of Service and the Privacy Policy by ticking the box at sign-in (empty if you have not signed in since the box was added).
     use_wallpaper            true if your own wallpaper is your page background, false if the default background is.
@@ -231,6 +260,12 @@ FIELDS
     name                     The folder's name, as you typed it.
     created_at               When you made it.
     games                    The games in it: steam_app_id (Steam's number for the game; the name is in "games" above) and added_at (when you put it in the folder).
+  wishlist (one entry per game on your Steam wishlist, as of your last fetch; games you do not own)
+    steam_app_id             Steam's number for the game.
+    name                     The game's name, from Steam.
+    priority                 The order number Steam gives the game on your wishlist (0 if you never ordered it).
+    added_to_steam_wishlist_at  When you put the game on your Steam wishlist, as Steam reports it (empty if Steam did not say).
+    ticked_for_next_purchase Whether the game is ticked to be picked by "Next I'm buying".
   sign_ins (one entry per browser or device where you are signed in; "Active sessions" in your settings)
     signed_in_at             When that sign-in started.
     last_used_at             The last day it was used (recorded at most once a day).

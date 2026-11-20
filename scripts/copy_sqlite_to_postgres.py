@@ -9,7 +9,7 @@ Use the direct PostgreSQL port, not PgBouncer's: this is a bulk administrative j
 
 What it does, and why it is built this way:
 - Tables are reflected from both databases and copied in foreign-key order
-  (users and games first, then the tables that point at them: user_games, user_sessions, folders, folder_games), by *name* and *column name*,
+  (users and games first, then the tables that point at them: user_games, user_sessions, folders, folder_games, wishlist_games), by *name* and *column name*,
   so it keeps working as the schema grows and it needs no app imports (it can be run from any working directory).
   A column that exists only on one side is reported and skipped instead of guessed at.
 - It refuses to write into a table that already has rows.

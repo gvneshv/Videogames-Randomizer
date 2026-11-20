@@ -6,7 +6,7 @@
 
 Use it when a request needs a sanity check ("my library has these games", "my Steam name is ..."): the ID proves ownership, the rest lets you compare details.
 Shown: SteamID, Steam display name, when the account was created and the library last fetched, and the whole library (game names and Steam app numbers).
-NOT shown: the account ID (you typed it), the person's choices (which games are in the pool, which are completed), wallpaper or any custom folders.
+NOT shown: the account ID (you typed it), the person's choices (which games are in the pool, which are completed), wallpaper, custom folders or the wishlist.
 Nothing is changed, written to the application log or kept.
 The output is personal data: do not paste it into tickets or chats.
 
