@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import Folder, FolderGame, Game, User, UserGame
+from app.db.models import Folder, FolderGame, Game, User, UserGame, WishlistGame
 from app.db.session import Base
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "copy_sqlite_to_postgres.py"
@@ -57,6 +57,9 @@ def _fill_source(engine):
         # A folder holding a game, and one that is empty: the membership points at the person's `user_games` row, so it has to arrive after it.
         conn.execute(Base.metadata.tables["folders"].insert(), [{"id": 7, "steamid": "1", "name": "Co-op", "created_at": WHEN}, {"id": 9, "steamid": "1", "name": "Empty", "created_at": WHEN}])
         conn.execute(Base.metadata.tables["folder_games"].insert(), {"folder_id": 7, "appid": 10, "steamid": "1", "added_at": WHEN})
+        # A wishlist game the person does not own: it points at `games` and `users` only, never at `user_games`.
+        conn.execute(Base.metadata.tables["games"].insert(), {"appid": 30, "name": "Wanted", "price_usd_cents": 999, "price_fetched_at": WHEN})
+        conn.execute(Base.metadata.tables["wishlist_games"].insert(), {"steamid": "1", "appid": 30, "priority": 2, "date_added": WHEN, "included_in_pick": False})
 
 
 def test_every_row_arrives_with_its_values(engines):
@@ -65,13 +68,16 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 2, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1}
+    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["persona_name"] == "Me" and user["created_at"] == WHEN
         flags = {r.appid: (r.included_in_random, r.completed) for r in conn.execute(select(UserGame.__table__))}
         assert flags == {10: (False, True), 20: (True, False)}
-        assert {r.name for r in conn.execute(select(Game.__table__))} == {"Half-Life", "Portal"}
+        assert {r.name for r in conn.execute(select(Game.__table__))} == {"Half-Life", "Portal", "Wanted"}
+        wished = conn.execute(select(WishlistGame.__table__)).one()
+        assert (wished.steamid, wished.appid, wished.priority, wished.date_added, wished.included_in_pick) == ("1", 30, 2, WHEN, False)
+        assert conn.execute(select(Game.__table__.c.price_usd_cents).where(Game.__table__.c.appid == 30)).scalar_one() == 999
         sign_in = conn.execute(Base.metadata.tables["user_sessions"].select()).mappings().one()
         assert (sign_in["id"], sign_in["steamid"], sign_in["device"], sign_in["last_used"]) == ("sid-1", "1", "Firefox on Linux", WHEN)
         assert {(r.id, r.name) for r in conn.execute(select(Folder.__table__))} == {(7, "Co-op"), (9, "Empty")}  # copied with their ids

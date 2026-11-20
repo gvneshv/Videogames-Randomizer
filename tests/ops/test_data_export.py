@@ -15,8 +15,9 @@ from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
+from app.steam.client import StoreItem, WishlistEntry
 from tests.helpers import OTHER, STEAMID
 
 NOW = datetime.datetime(2026, 10, 28, 12, 0, 5, tzinfo=datetime.timezone.utc)
@@ -98,7 +99,9 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     assert set(data_export.GAME_FIELDS) | {"steamid"} == {c.name for c in UserGame.__table__.columns}
     # `id` is left out on purpose (it is the secret half of a login) and `steamid` is the account itself.
     assert set(data_export.SESSION_FIELDS) | {"id", "steamid"} == {c.name for c in UserSession.__table__.columns}
-    assert {c.name for c in Game.__table__.columns} == {"appid", "name"}  # both are in the copy: appid and name per game
+    # appid and name are in the copy for each game; the price columns are the store's, shared by everyone, and are not about the person.
+    assert {c.name for c in Game.__table__.columns} == {"appid", "name", "price_usd_cents", "price_fetched_at"}
+    assert set(data_export.WISHLIST_FIELDS) | {"steamid"} == {c.name for c in WishlistGame.__table__.columns}
     # `id` and `folder_id` only mean something inside our database; `steamid` is the account itself.
     assert set(data_export.FOLDER_FIELDS) | {"id", "steamid"} == {c.name for c in Folder.__table__.columns}
     assert set(data_export.FOLDER_GAME_FIELDS) | {"folder_id", "steamid"} == {c.name for c in FolderGame.__table__.columns}
@@ -109,6 +112,7 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     assert set(data["account"]) == set(data_export.USER_FIELDS.values())
     assert set(data["games"][0]) == set(data_export.GAME_FIELDS.values()) | {"name"}
     assert set(data["sign_ins"][0]) == set(data_export.SESSION_FIELDS.values())
+    assert data["wishlist"] == []  # nothing fetched yet, and the section is there anyway
 
 
 def test_the_copy_holds_the_folders_with_their_games_including_hidden_ones_and_nobody_elses(world):
@@ -130,6 +134,40 @@ def test_the_copy_holds_the_folders_with_their_games_including_hidden_ones_and_n
     assert set(data["folders"][0]["games"][0]) == set(data_export.FOLDER_GAME_FIELDS.values())
     assert "Not mine" not in json.dumps(data)
     assert empty  # (made above, only its id is unused)
+
+
+def test_the_copy_holds_the_wishlist_with_the_ticks_and_nobody_elses(world):
+    factory, _ = world
+    when = datetime.datetime(2026, 3, 4, 5, 6, 7)
+    with factory() as db:
+        crud.sync_wishlist(db, STEAMID, [WishlistEntry(500, 2, when), WishlistEntry(501, 0, None)], [StoreItem(500, "Wanted", 1999), StoreItem(501, "Also wanted", None)], cap=1000)
+        crud.sync_wishlist(db, OTHER, [WishlistEntry(502, 0, when)], [StoreItem(502, "Not mine", 1)], cap=1000)
+        crud.set_wishlist_ticks(db, STEAMID, [501], False)
+        db.get(User, STEAMID).wishlist_fetched_at = when  # type: ignore[union-attr]
+        db.commit()
+        data = data_export.collect(db, STEAMID, now=NOW)
+
+    assert data is not None
+    assert data["account"]["wishlist_last_fetched_at"] == "2026-03-04T05:06:07Z"
+    assert data["wishlist"] == [
+        {"steam_app_id": 501, "name": "Also wanted", "priority": 0, "added_to_steam_wishlist_at": None, "ticked_for_next_purchase": False},
+        {"steam_app_id": 500, "name": "Wanted", "priority": 2, "added_to_steam_wishlist_at": "2026-03-04T05:06:07Z", "ticked_for_next_purchase": True},
+    ]
+    assert set(data["wishlist"][0]) == set(data_export.WISHLIST_FIELDS.values()) | {"name"}
+    assert "Not mine" not in json.dumps(data, ensure_ascii=False)
+
+
+def test_the_readme_describes_the_wishlist_section(world):
+    factory, _ = world
+    with factory() as db:
+        data = data_export.collect(db, STEAMID, now=NOW)
+    assert data is not None
+    readme = data_export.readme_text(data)
+
+    assert "wishlist (one entry per game on your Steam wishlist" in readme and "wishlist_last_fetched_at" in readme
+    block = readme.split("wishlist (one entry")[1].split("sign_ins")[0]
+    for field in data_export.WISHLIST_FIELDS.values():
+        assert field in block, f"the README does not describe the wishlist field {field}"
 
 
 def test_the_readme_describes_the_folders_section(world):

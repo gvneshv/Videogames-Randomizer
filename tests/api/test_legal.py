@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.common import templates
@@ -154,12 +154,13 @@ def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_cli
 
 # What the app stores per user today, and the privacy policy's table (section 3) that accounts for it.
 # Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
-EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "account_id_encrypted", "last_seen", "use_wallpaper", "terms_accepted_at"}
+EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "account_id_encrypted", "last_seen", "use_wallpaper", "terms_accepted_at", "wishlist_fetched_at"}
 EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "hidden", "added_at"}
 EXPECTED_SESSION_COLUMNS = {"id", "steamid", "created_at", "last_used", "device"}
 EXPECTED_FOLDER_COLUMNS = {"id", "steamid", "name", "created_at"}
 EXPECTED_FOLDER_GAME_COLUMNS = {"folder_id", "appid", "steamid", "added_at"}
-EXPECTED_GAME_COLUMNS = {"appid", "name"}  # shared by everyone, holds nothing personal
+EXPECTED_WISHLIST_COLUMNS = {"steamid", "appid", "priority", "date_added", "included_in_pick"}
+EXPECTED_GAME_COLUMNS = {"appid", "name", "price_usd_cents", "price_fetched_at"}  # shared by everyone, holds nothing personal
 
 
 def test_the_columns_the_policy_describes_are_the_columns_that_exist():
@@ -168,8 +169,9 @@ def test_the_columns_the_policy_describes_are_the_columns_that_exist():
     assert {c.name for c in UserSession.__table__.columns} == EXPECTED_SESSION_COLUMNS, "user_sessions changed: update the 'signed-in devices' row in templates/privacy.html"
     assert {c.name for c in Folder.__table__.columns} == EXPECTED_FOLDER_COLUMNS, "folders changed: update the 'Your folders' row in templates/privacy.html"
     assert {c.name for c in FolderGame.__table__.columns} == EXPECTED_FOLDER_GAME_COLUMNS, "folder_games changed: update the 'Your folders' row in templates/privacy.html"
+    assert {c.name for c in WishlistGame.__table__.columns} == EXPECTED_WISHLIST_COLUMNS, "wishlist_games changed: update the 'Your wishlist' row in templates/privacy.html"
     assert {c.name for c in Game.__table__.columns} == EXPECTED_GAME_COLUMNS, "games changed: it is described as holding nothing personal; check that is still true"
-    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games", "user_sessions", "folders", "folder_games"}, "a new table: add it to templates/privacy.html"
+    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games", "user_sessions", "folders", "folder_games", "wishlist_games"}, "a new table: add it to templates/privacy.html"
 
 
 def test_the_policy_names_what_each_stored_thing_is(client):
@@ -180,6 +182,7 @@ def test_the_policy_names_what_each_stored_thing_is(client):
         "Your game library",
         "Your choices on each game",
         "Your folders",
+        "Your wishlist",
         "Account ID",
         "Technical account details",
         "IP address",
@@ -199,6 +202,19 @@ def test_the_policy_figure_for_folders_is_the_one_the_code_enforces(client):
 
     assert settings.max_folders_per_user == 20
     assert "At most 20 folders per person" in _text(client, "/privacy")
+
+
+def test_the_policy_figure_for_the_wishlist_is_the_one_the_code_enforces(client):
+    from app.config import settings
+
+    assert settings.max_wishlist_per_user == 1000
+    assert "At most 1000 games per person" in _text(client, "/privacy")
+
+
+def test_the_policy_says_the_wishlist_is_a_copy_that_hiding_does_not_change(client):
+    html = _text(client, "/privacy")
+    assert "each fetch replaces it with what Steam lists at that moment" in html
+    assert "Hiding a game in your library does not change it" in html
 
 
 def test_the_policy_figure_for_devices_is_the_one_the_code_enforces():
