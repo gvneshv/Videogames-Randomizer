@@ -26,7 +26,7 @@ from app.db import crud
 from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import WISHLIST_FETCH_LIMIT, WISHLIST_LIMIT, limiter
-from app.routers.common import CurrentSteamId
+from app.routers.common import CurrentSteamId, format_usd
 from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_wishlist
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,8 @@ async def list_wishlist(request: Request, steamid: CurrentSteamId, db: Session =
                 "date_added": _iso(game.date_added),
                 "ticked": game.included_in_pick,
                 "price_usd_cents": game.price_usd_cents,
+                # The text the page shows ("$9.99"), formatted once on the server (common.format_usd) so no script formats money.
+                "price": format_usd(game.price_usd_cents),
             }
             for game in games
         ],
@@ -156,7 +158,7 @@ async def pick_next_purchase(request: Request, steamid: CurrentSteamId, db: Sess
         has_games = bool(await run_db(crud.get_wishlist_games, db, owner))
         raise HTTPException(status_code=404, detail="none_ticked" if has_games else "wishlist_empty")
     chosen = pick_random_game(pool)
-    return {"appid": chosen.appid, "name": chosen.name, "price_usd_cents": chosen.price_usd_cents}
+    return {"appid": chosen.appid, "name": chosen.name, "price_usd_cents": chosen.price_usd_cents, "price": format_usd(chosen.price_usd_cents)}
 
 
 @router.post("/wishlist/bought")

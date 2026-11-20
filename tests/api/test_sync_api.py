@@ -104,7 +104,8 @@ def test_unknown_notices_and_a_garbage_wait_are_ignored(client, login_as):
     html = client.get("/?notice=<script>alert(1)</script>&wait=abc", headers=BROWSER).text
 
     assert "<script>alert(1)</script>" not in html
-    assert "min.</p>" not in html and "Steam isn't answering" not in html
+    # By the dialogs' ids, not by their wording: the wishlist panel keeps its own strings (data-* attributes) on every signed-in page, some of them the same words.
+    assert 'id="sync-cooldown-dialog"' not in html and 'id="steam-unavailable-dialog"' not in html and "data-auto-open" not in html
 
 
 def test_steam_being_down_shows_a_message_and_does_not_burn_the_cooldown(client, db, steam, login_as):

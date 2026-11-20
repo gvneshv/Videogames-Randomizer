@@ -384,6 +384,19 @@ a { color: var(--color-accent); }
 }
 .brand-title { font: 400 clamp(0.85rem, 3.3vw, 1.6rem)/1.5 var(--font-pixel); letter-spacing: 0.02em; }
 
+/* ---- Wishlist panel (templates/index.html, js/wishlist.js; its rows are styled in library.css) ----
+ * A signed-in page has up to three panels: library | main | wishlist (a visitor with no library has main | wishlist).
+ * Three columns need about 60rem, so below that (and below the 52rem of the older rule further down) the panels stack and the page scrolls, like on a phone. */
+/* The side columns follow the viewport (clamped), not "as wide as they may be": with minmax(14rem, 22rem) the grid hands them 22rem each first and the centre
+ * was left with 256px at 1024px wide. The centre is what is left, which is at least 400px from 1024px up (measured). */
+.workspace.has-wishlist { grid-template-columns: minmax(0, 1fr) clamp(14rem, 30vw, 24rem); }
+.workspace.has-library.has-wishlist { grid-template-columns: clamp(14rem, 26vw, 24rem) minmax(0, 1fr) clamp(14rem, 26vw, 24rem); }
+@media (max-width: 60rem) {
+    .shell.with-wishlist { height: auto; min-height: 100dvh; }
+    .workspace.has-wishlist, .workspace.has-library.has-wishlist { grid-template-columns: minmax(0, 1fr); }
+    .workspace.has-wishlist:not(.has-library) .main-panel { align-self: start; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .theme-toggle-knob { transition: none; }
     .account-id-flash span { animation: none; }

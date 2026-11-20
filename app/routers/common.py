@@ -31,6 +31,18 @@ templates.env.globals["contact_email"] = settings.contact_email
 templates.env.globals["release_stage"] = settings.release_stage
 
 
+def format_usd(cents: int | None) -> str | None:
+    """A stored price (US cents, see models.Game.price_usd_cents) as text such as "$9.99"; None when there is no price.
+
+    The ONE place the wishlist's prices are turned into text: the page renders its rows with it and the JSON endpoints send the same string,
+    so the server-rendered list and the one the script rebuilds after a fetch can never disagree.
+    No rounding is involved: cents are whole numbers.
+    """
+    if cents is None or cents < 0:
+        return None
+    return f"${cents // 100:,}.{cents % 100:02d}"
+
+
 async def current_steamid(request: Request, db: Session = Depends(get_db)) -> str | None:
     """The logged-in user's SteamID, or None if the request has no valid login.
     The one place a login is decided.

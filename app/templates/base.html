@@ -22,7 +22,7 @@
     {% block head %}{% endblock %}
 </head>
 <body>
-<div class="shell">
+<div class="shell{% block shell_class %}{% endblock %}">
     <header class="site-header">
         <a class="site-title" href="/">{{ site_name }}</a>
         <div class="theme-control">
@@ -48,13 +48,15 @@
     </header>
 
     {# The workspace is a grid of panels.
-       Pages that add a sidebar panel (the library) set the has-library class.
-       A third panel on the right (user settings) is planned; the grid is the only place that needs to learn about it. #}
+       Pages that add a sidebar panel (the library) set the has-library class; a signed-in visitor also gets the wishlist panel on the right
+       (has-wishlist, and the shell's with-wishlist, which moves the point where the panels stack: three columns need more room than two).
+       The grid is the only place that needs to learn about it. #}
     <div class="workspace{% block workspace_class %}{% endblock %}">
         {% block sidebar %}{% endblock %}
         <main class="panel main-panel">
             {% block content %}{% endblock %}
         </main>
+        {% block wishlist %}{% endblock %}
     </div>
 
     <footer class="panel site-footer">

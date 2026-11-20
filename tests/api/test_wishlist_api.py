@@ -142,8 +142,8 @@ def test_a_fetch_fills_the_list_alphabetically_with_prices_and_dates(client):
     body = listed(client)
     assert body["fetched_at"] == response.json()["fetched_at"] and body["fetched_at"].endswith("Z")
     assert body["games"] == [
-        {"appid": 10, "name": "Half-Life", "priority": 0, "date_added": "2026-01-02T00:00:00Z", "ticked": True, "price_usd_cents": 999},
-        {"appid": 20, "name": "Portal", "priority": 3, "date_added": "2026-01-03T00:00:00Z", "ticked": True, "price_usd_cents": None},
+        {"appid": 10, "name": "Half-Life", "priority": 0, "date_added": "2026-01-02T00:00:00Z", "ticked": True, "price_usd_cents": 999, "price": "$9.99"},
+        {"appid": 20, "name": "Portal", "priority": 3, "date_added": "2026-01-03T00:00:00Z", "ticked": True, "price_usd_cents": None, "price": None},
     ]
 
 
@@ -304,7 +304,7 @@ def test_the_pick_carries_the_name_and_the_price(client):
     fetch(client)
     client.post("/wishlist/ticks", json={"untick": [20]})
 
-    assert client.post("/wishlist/pick").json() == {"appid": 10, "name": "Half-Life", "price_usd_cents": 999}
+    assert client.post("/wishlist/pick").json() == {"appid": 10, "name": "Half-Life", "price_usd_cents": 999, "price": "$9.99"}
 
 
 def test_a_pick_with_nothing_fetched_says_empty_and_with_everything_unticked_says_none_ticked(client):

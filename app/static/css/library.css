@@ -1,5 +1,5 @@
 /*
- * Styles for the library panel (left column of the index page).
+ * Styles for the library panel (left column of the index page) and the wishlist panel (right column), which reuses the same list, rows and status line.
  * Colors come from the theme tokens (themes.css).
  *
  * The panel is a flex column: heading, search and button bar keep their natural height and the list takes ALL remaining height and scrolls inside itself.
@@ -45,8 +45,15 @@
 /* A row is the tick-label and, at its end, the Hide button; the label takes all the room so the whole name stays clickable. */
 .library-list li { display: flex; align-items: center; }
 .library-list label { display: flex; flex: 1; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.5rem 0.8rem; cursor: pointer; }
-.row-complete, .row-hide { flex: none; margin-right: 0.6rem; padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); font: 0.8rem var(--font-body); cursor: pointer; }
-.row-hide:hover, .row-hide:focus-visible, .row-complete:hover, .row-complete:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
+.row-complete, .row-hide, .row-bought { flex: none; margin-right: 0.6rem; padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); font: 0.8rem var(--font-body); cursor: pointer; }
+.row-hide:hover, .row-hide:focus-visible, .row-complete:hover, .row-complete:focus-visible, .row-bought:hover:not(:disabled), .row-bought:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
+.row-bought:disabled { opacity: 0.45; cursor: not-allowed; }
+/* The wishlist's rows: the price sits between the name and the button, small and muted, as wide as it needs and never wrapping; the name takes the rest and wraps. */
+.wishlist-price { flex: none; margin-right: 0.4rem; color: var(--color-muted); font-size: 0.85rem; white-space: nowrap; }
+.wishlist-name { overflow-wrap: anywhere; }
+/* The two empty states under the list ("never fetched" / "your wishlist is empty").
+ * They say what the panel is for, so they read as text, not as an error. */
+.wishlist-note { margin: 0.6rem 0 0; color: var(--color-muted); text-align: center; }
 /* A fixed width, wide enough for the bold (pressed) label too: otherwise the button grows when pressed and the row's text re-wraps. */
 .row-complete { min-width: 6.2rem; margin-right: 0.2rem; text-align: center; }
 /* A completed game: struck through and dimmed in the list, and the button shows its pressed state.
@@ -68,6 +75,10 @@
 /* Narrow screens (shell stops being fixed-height): give the list a sensible height of its own. */
 @media (max-width: 52rem) {
     .library-list { flex: none; max-height: 55dvh; }
+}
+/* A signed-in page stacks its panels from 60rem down (app.css), so its lists get the same height of their own from there. */
+@media (max-width: 60rem) {
+    .with-wishlist .library-list { flex: none; max-height: 55dvh; }
 }
 /* A wide but short screen (a phone on its side; see app.css): the page now scrolls, so the list gets a floor instead of "whatever is left", which was about 2px.
  * The list stays flexible, but with a basis of exactly `0px`: the `0%` of plain `flex: 1` is measured against a height that is not fixed any more,

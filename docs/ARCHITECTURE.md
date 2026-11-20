@@ -378,7 +378,7 @@ It is derived data: if the volume is lost, users regenerate it.
     folder made after a copy collides with a copied id. (Shown on a real server: the failure is a primary-key violation.)
   - **Not built yet:** the UI (a folder picker on each library row and a folder list). "Never played" stays a filter on playtime, which means storing
     `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
-- **Wishlist (backend built; the panel is not).** Games the person does NOT own, so they do not fit `folder_games` (which points at `user_games`). `wishlist_games(steamid FK, appid FK, priority,
+- **Wishlist (backend and panel built; the game card is not).** Games the person does NOT own, so they do not fit `folder_games` (which points at `user_games`). `wishlist_games(steamid FK, appid FK, priority,
   date_added, included_in_pick)`, keyed by (steamid, appid), model `WishlistGame`, migration `a3d7f1c85e92`; code in `crud` (`sync_wishlist`, `get_wishlist_games`, `set_wishlist_ticks`,
   `get_wishlist_pick_pool`, `remove_from_wishlist`, `claim_wishlist_fetch`), Steam calls in `app/steam/client.py` (`get_wishlist`, `get_store_items`), endpoints in `routers/wishlist.py`.
   - **What Steam really answers** (recorded with `scripts/probe_wishlist.py` on 2026-11-19): `IWishlistService/GetWishlist/v1` needs the Web API key; without one it answers HTTP 200 with an
@@ -402,7 +402,19 @@ It is derived data: if the volume is lost, users regenerate it.
   - **Hidden games and the wishlist.** Membership lives in `wishlist_games` and nothing in the hide code touches it; a game can be on the wishlist and in the library at once (it is
     dropped by the next fetch, or by "Bought"). There is no hide for wishlist games.
   - **Privacy and deletion.** A row in the policy table, the export (`wishlist` section and `wishlist_last_fetched_at`), `crud.delete_user`, the copy script and the drift tests all cover it.
-  - **Not built yet:** the panel (a three-column layout, "Fetch wishlist", "Next I'm buying", a "Bought" button per game, and later the game card).
+  - **The panel** (`index.html` aside `#wishlist-panel`, `static/js/wishlist.js`, `routers/pages.py` `index_context`). Server-rendered from the stored copy, so the first paint needs no script; the script
+    only adds the buttons. Rules worth knowing before touching it:
+    - **Layout.** Signed in: library | centre | wishlist, as grid classes on `.workspace` (`has-library`, `has-wishlist`) plus `with-wishlist` on `.shell` (the `shell_class` block in `base.html`).
+      The side columns are `clamp()` widths so the centre keeps about 430px at 1024px wide. At 60rem and below everything stacks and the page scrolls (the older 52rem rule still applies to pages
+      without the panel); each list gets a `max-height` so a long list does not push the others out of sight.
+    - **Two states, no hide.** "Never fetched" (`users.wishlist_fetched_at` is NULL) and "fetched but empty" are different messages; the panel always lists the stored games alphabetically.
+    - **Ticks save by themselves** (unlike the library's Apply): changes are collected for 600 ms and sent as ONE `POST /wishlist/ticks`; a fetch or a pick sends them first so the server copy is what the
+      person sees, and `pagehide` sends what is left with `keepalive`. A failed save puts the boxes back to what the server holds.
+    - **Messages** are all one shared `<dialog>` (`#wishlist-dialog`); every string is a `data-*` attribute of the aside, and drift tests tie those, the `text.*` keys in the script and the `detail`
+      codes of the router together. A game name is always put in with `textContent`, never as markup.
+    - **"Bought"** reloads the page when the library changed and nothing is waiting in the library's Apply, otherwise it says to press Apply first (a reload would lose those ticks).
+    - **Prices** are the US store's price at the last fetch (`format_usd`), shown only when known. Without script the panel still lists the games; its buttons do nothing (as the library's Apply).
+    - **Not built yet:** the game card that a click on a name will open.
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:
@@ -570,7 +582,7 @@ production volume is writable by the app's user while the container is read-only
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
-**Later** - folders UI, the wishlist panel, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - folders UI, the wishlist game card, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout

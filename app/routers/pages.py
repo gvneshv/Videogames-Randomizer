@@ -11,11 +11,12 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import RANDOMIZE_LIMIT, limiter
-from app.routers.common import CurrentSteamId, templates
+from app.routers.common import CurrentSteamId, format_usd, templates
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -63,7 +64,16 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     completed: set[int] = set()
     display_name = None
     account_id = None
+    wishlist: list[dict] = []
+    wishlist_fetched = False
     if steamid:
+        # The wishlist panel is server-rendered like the library (it works before any script runs); wishlist.js only rebuilds it after a fetch.
+        # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
+        wishlist = [
+            {"appid": game.appid, "name": game.name, "ticked": game.included_in_pick, "price": format_usd(game.price_usd_cents)}
+            for game in await run_db(crud.get_wishlist_games, db, steamid)
+        ]
+        wishlist_fetched = await run_db(crud.get_wishlist_fetched_at, db, steamid) is not None
         library = await run_db(crud.get_user_library, db, steamid)
         completed = await run_db(crud.get_completed_appids, db, steamid)
         display_name = await run_db(crud.get_persona_name, db, steamid)
@@ -92,6 +102,10 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # The pool is ticked AND not completed (crud.get_user_games), so the counter must say the same.
         "included_count": sum(1 for game, included in library if included and game.appid not in completed),
         "completed_appids": completed,
+        "wishlist": wishlist,
+        "wishlist_fetched": wishlist_fetched,
+        "wishlist_ticked_count": sum(1 for game in wishlist if game["ticked"]),
+        "wishlist_max": settings.max_wishlist_per_user,
     }
 
 
