@@ -376,12 +376,33 @@ It is derived data: if the volume is lost, users regenerate it.
   - **Returned values are plain.** `run_db` closes the session and a commit expires an ORM object, so the CRUD functions return `FolderInfo` tuples, not `Folder` rows.
   - **`folders.id` is a generated number**, so `scripts/copy_sqlite_to_postgres.py` moves PostgreSQL's id counter past the copied ids (`reset_sequences`); without it the first
     folder made after a copy collides with a copied id. (Shown on a real server: the failure is a primary-key violation.)
-  - **Not built yet:** the UI (a folder picker on each library row and a folder list), and the **wishlist**, which is on hold: it means games the person does NOT own,
-    which needs a Steam endpoint that has not been confirmed (see the wishlist note below). "Never played" stays a filter on playtime, which means storing
+  - **Not built yet:** the UI (a folder picker on each library row and a folder list). "Never played" stays a filter on playtime, which means storing
     `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
-- **Wishlist (on hold).** The person's Steam wishlist is not a list of library games, so it would not fit `folder_games` (which points at `user_games`). It needs its own
-  table of appids and a way to read Steam's wishlist; whether Steam offers a public Web API for it, and under which key and privacy setting, was not confirmed.
-  Do not build it until that is checked against Steam's documentation.
+- **Wishlist (backend built; the panel is not).** Games the person does NOT own, so they do not fit `folder_games` (which points at `user_games`). `wishlist_games(steamid FK, appid FK, priority,
+  date_added, included_in_pick)`, keyed by (steamid, appid), model `WishlistGame`, migration `a3d7f1c85e92`; code in `crud` (`sync_wishlist`, `get_wishlist_games`, `set_wishlist_ticks`,
+  `get_wishlist_pick_pool`, `remove_from_wishlist`, `claim_wishlist_fetch`), Steam calls in `app/steam/client.py` (`get_wishlist`, `get_store_items`), endpoints in `routers/wishlist.py`.
+  - **What Steam really answers** (recorded with `scripts/probe_wishlist.py` on 2026-11-19): `IWishlistService/GetWishlist/v1` needs the Web API key; without one it answers HTTP 200 with an
+    EMPTY `response` and the header `x-eresult: 15`, which looks exactly like an empty wishlist, so the client reads the header (1 = fine) and never trusts the body alone. Its items are
+    `appid`, `priority`, `date_added` (Unix seconds). `IStoreBrowseService/GetItems/v1` answers the same with and without a key: `name`, and the price as the STRING
+    `best_purchase_option.final_price_in_cents`. So only the wishlist itself needs the key. **Not tested:** what a private profile answers with a valid key (the code treats any eresult other
+    than 1 as "could not read it", `502 wishlist_unreadable`, and an empty list with eresult 1 as an empty wishlist, so a private profile that answers the second way would empty the stored copy),
+    and what a wishlist longer than a few hundred games does to GetItems (`STORE_ITEMS_PER_REQUEST = 50` ids per request is a modest guess, not a measured limit).
+  - **A mirror of Steam's list.** A fetch adds new games (ticked), refreshes `priority` and `date_added`, and drops games Steam no longer lists (bought, or removed on Steam); a person's tick
+    survives every re-fetch. An empty answer empties the copy: there is no other way to clear it, and the loss is only the ticks. Alphabetical order is by name, as everywhere (Python's `casefold()`);
+    `priority` and `date_added` are stored and not used yet.
+  - **Names, covers, prices.** Names go into the shared `games` table (a game Steam does not name gets "App <id>", which never overwrites a real name). A **cover needs no column**: the
+    portrait URL is built from the appid (`app/wallpaper/covers.py`). The price is `games.price_usd_cents` + `price_fetched_at`, read from the US store only, because the table is shared by everyone;
+    it is a hint, as old as its date. Free, unreleased and not-for-sale games have no purchase option, so no price.
+  - **Limits.** `POST /wishlist/fetch` and `POST /wishlist/bought`: 5 a minute per address (`WISHLIST_FETCH_LIMIT`), a per-person cooldown on its own clock (`users.wishlist_fetched_at`,
+    `WISHLIST_COOLDOWN_SECONDS`, 600) so a library fetch does not use it up, and a per-process slot pool (503 `busy`, like the library). The cap is `max_wishlist_per_user` (1000, quoted in the
+    privacy policy, a test ties the two); a longer wishlist keeps the most recently added games and says `truncated`. Only the games that will be kept are asked about.
+  - **"Bought"** takes a game off the stored wishlist only once the library holds it (a hidden game still counts as owned): if the library already has it there is no Steam call; otherwise the library
+    is fetched through the SAME cooldown as "Fetch my games" and merged the same way (with the same hide guards). If the game is still missing, `bought: false`, and the page says to double-check on Steam.
+    Steam's own wishlist cannot be changed from here.
+  - **Hidden games and the wishlist.** Membership lives in `wishlist_games` and nothing in the hide code touches it; a game can be on the wishlist and in the library at once (it is
+    dropped by the next fetch, or by "Bought"). There is no hide for wishlist games.
+  - **Privacy and deletion.** A row in the policy table, the export (`wishlist` section and `wishlist_last_fetched_at`), `crud.delete_user`, the copy script and the drift tests all cover it.
+  - **Not built yet:** the panel (a three-column layout, "Fetch wishlist", "Next I'm buying", a "Bought" button per game, and later the game card).
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:
@@ -549,7 +570,7 @@ production volume is writable by the app's user while the container is read-only
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
-**Later** - folders UI, wishlist (on hold, see above), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - folders UI, the wishlist panel, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout
