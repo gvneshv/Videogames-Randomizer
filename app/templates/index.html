@@ -38,7 +38,7 @@
     {% if library %}
         {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
         <aside class="panel library-panel library" aria-labelledby="library-title"
-               data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked; press Apply to try again."
+               data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked. Press Apply to try again."
                data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
                data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
                data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected"
@@ -157,7 +157,7 @@
                data-rate-limited="You pressed that button too many times in a short while. Wait a minute and try again."
                data-title-cooldown="Too soon to fetch again" data-cooldown="You fetched your wishlist a moment ago. You can fetch it again in about {minutes} min."
                data-title-busy="We're busy right now" data-busy="Please try again in a minute."
-               data-title-unavailable="Steam isn't answering" data-steam-unavailable="Steam isn't answering right now, so nothing was updated. Nothing was lost; try again in a few minutes."
+               data-title-unavailable="Steam isn't answering" data-steam-unavailable="Steam isn't answering right now, so nothing was updated. Nothing was lost. Try again in a few minutes."
                data-title-unreadable="Steam wouldn't show your wishlist" data-wishlist-unreadable="Steam didn't let us read your wishlist. If your Steam profile or its game details are private, set them to public and try again."
                data-title-truncated="Wishlist trimmed" data-truncated="Your wishlist has more than {max} games, so only the {max} most recently added are kept."
                data-title-pick="Next I'm buying" data-pick-result="{name}" data-pick-result-priced="{name} ({price})"
@@ -166,7 +166,7 @@
                data-title-bought="Marked as bought" data-bought="{name} is in your library now, so it came off your wishlist."
                data-bought-hid="{count} other game(s) are no longer in your Steam library and were hidden. Nothing was deleted: you can bring them back in Settings."
                data-bought-reload="The page will reload to show your library." data-bought-apply="Press Apply, then reload the page to see it in your library."
-               data-title-not-yet="Not in your library yet" data-not-yet="{name} isn't in your library yet. Double-check on Steam; a purchase can take a moment to appear."
+               data-title-not-yet="Not in your library yet" data-not-yet="{name} isn't in your library yet. Double-check on Steam. A purchase can take a moment to appear."
                data-title-bought-cooldown="Too soon to check again" data-bought-cooldown="Your library was fetched a moment ago and {name} was not in it. Try again in about {minutes} min."
                data-not-found="That game is not on your wishlist any more. The list was refreshed.">
             <h2 id="wishlist-title">Your wishlist</h2>
