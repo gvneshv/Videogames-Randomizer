@@ -1,4 +1,4 @@
-"""Steam Web API client — just the one call this MVP needs.
+"""Steam Web API client: the library, the display name, the wishlist and the store details of its games.
 
 Docs: https://steamcommunity.com/dev
 
@@ -6,6 +6,11 @@ Note:
 GetOwnedGames only returns results if the target account's "game details" privacy setting is Public.
 A Friends-only or Private profile returns an empty game list with no error — that's a Steam-side restriction, not something we can work around server-side.
 """
+
+import datetime
+import json
+from collections.abc import Sequence
+from typing import Any, NamedTuple
 
 import httpx
 
@@ -16,6 +21,20 @@ STEAM_TIMEOUT = 10.0
 
 GET_OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
 GET_PLAYER_SUMMARIES_URL = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+# Wishlist, as the real answers were recorded by scripts/probe_wishlist.py (2026-11-19):
+# GetWishlist answers only WITH an API key (without one: HTTP 200, an empty `response` and the header `x-eresult: 15`), and its items carry `appid`, `priority`, `date_added` (seconds).
+# GetItems answers the same with and without a key, and names the game (`name`) and prices it (`best_purchase_option.final_price_in_cents`, a STRING of digits).
+GET_WISHLIST_URL = "https://api.steampowered.com/IWishlistService/GetWishlist/v1/"
+GET_STORE_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
+
+# How many app ids go into one GetItems request.
+# The ids travel in the URL (`input_json`), and nobody has measured where Steam refuses a long one,
+# so this is a deliberately modest guess (about 2 KB of query string), not a known limit.
+# One wishlist fetch makes ceil(games / 50) of these calls.
+STORE_ITEMS_PER_REQUEST = 50
+# The store the prices come from.
+# One fixed country, because the answer is stored in the table every person shares (models.Game.price_usd_cents).
+STORE_COUNTRY = "US"
 
 
 class SteamUnavailableError(Exception):
@@ -114,3 +133,143 @@ async def get_persona_name(steamid: str, api_key: str) -> str | None:
     except (httpx.HTTPError, ValueError):
         return None
     return players[0].get("personaname") if players else None
+
+
+class WishlistAccessError(Exception):
+    """Steam answered a wishlist request with HTTP 200 but with an error in the `x-eresult` header (anything but 1).
+
+    The recorded case is eresult 15, "access denied", which is what a request without a valid key gets.
+    With a good key it should mean the person's wishlist is not visible to us (a private profile), but that has NOT been tested,
+    so the router words the message as "could not read it", not as "it is private".
+    It carries only the number: never a URL, which holds the key.
+    """
+
+    def __init__(self, eresult: str):
+        super().__init__(f"Steam refused to show the wishlist (eresult {eresult})")
+        self.eresult = eresult
+
+
+class WishlistEntry(NamedTuple):
+    """One game on a wishlist, as Steam lists it."""
+
+    appid: int
+    priority: int
+    # Naive UTC, like every datetime in the database; None if Steam sent no usable value.
+    date_added: datetime.datetime | None
+
+
+class StoreItem(NamedTuple):
+    """What `GetItems` says about one game.
+    `name` is None for an app the store does not know (or does not show);
+    `price_usd_cents` is None when there is no price (free, not for sale, unreleased)."""
+
+    appid: int
+    name: str | None
+    price_usd_cents: int | None
+
+
+def _from_steam_seconds(value: Any) -> datetime.datetime | None:
+    """Steam's Unix time (seconds) as naive UTC; None for anything that is not a sane number (a bool is not one)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    try:
+        return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).replace(tzinfo=None)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _inner(body: Any, key: str) -> list:
+    """`body["response"][key]` if every step has the expected type, else an empty list: Steam's answers are not ours to trust."""
+    response = body.get("response") if isinstance(body, dict) else None
+    value = response.get(key) if isinstance(response, dict) else None
+    return value if isinstance(value, list) else []
+
+
+async def _get_json(url: str, params: dict[str, Any]) -> tuple[Any, httpx.Headers]:
+    """GET `url` and return its parsed JSON and its headers, mapping failures like get_owned_games does.
+
+    Raises SteamUnavailableError for an outage (timeout, network, 429, 5xx) and SteamRequestError for any other HTTP error status.
+    Both `from None`: the original httpx exception carries the full URL, and the URL carries the API key.
+    A body that is not JSON counts as an outage, as it does for the library.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=STEAM_TIMEOUT) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+        body = response.json()
+    except httpx.HTTPError as exc:
+        if is_steam_outage(exc):
+            raise SteamUnavailableError(describe_failure(exc)) from None
+        if isinstance(exc, httpx.HTTPStatusError):
+            raise SteamRequestError(exc.response.status_code) from None
+        raise
+    except ValueError:
+        raise SteamUnavailableError("Steam returned a non-JSON response") from None
+    return body, response.headers
+
+
+async def get_wishlist(steamid: str, api_key: str) -> list[WishlistEntry]:
+    """Fetch the games on a person's Steam wishlist (appid, priority, date added), in the order Steam gives them.
+
+    Needs the API key: without one Steam answers 200 with nothing in it, which looks exactly like an empty wishlist, so the `x-eresult` header decides.
+    A header that is present and not "1" raises WishlistAccessError;
+    a header that is absent is read as success (every recorded answer had it, but a missing header must not turn a good answer into an error).
+    An empty `items` with eresult 1 is a genuinely empty wishlist.
+    Raises SteamUnavailableError / SteamRequestError like get_owned_games.
+    An entry without a usable integer appid is skipped; a repeated appid keeps its first entry.
+    """
+    body, headers = await _get_json(GET_WISHLIST_URL, {"key": api_key, "steamid": steamid})
+    eresult = headers.get("x-eresult")
+    if eresult is not None and eresult.strip() != "1":
+        raise WishlistAccessError(eresult.strip()[:10])
+    items = _inner(body, "items")
+    entries: dict[int, WishlistEntry] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        appid = item.get("appid")
+        if isinstance(appid, bool) or not isinstance(appid, int) or appid in entries:
+            continue
+        priority = item.get("priority")
+        entries[appid] = WishlistEntry(
+            appid=appid,
+            priority=priority if isinstance(priority, int) and not isinstance(priority, bool) else 0,
+            date_added=_from_steam_seconds(item.get("date_added")),
+        )
+    return list(entries.values())
+
+
+async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
+    """Names and US prices for the given app ids, in batches of STORE_ITEMS_PER_REQUEST.
+    No API key is needed (recorded: the answer is the same with and without).
+
+    The request is the one the probe recorded (`include_basic_info`), because the answer's shape is only known for that request.
+    An app Steam does not answer for is simply absent from the result; one it answers for with `success` other than 1 comes back with `name` None.
+    A price is read from `best_purchase_option.final_price_in_cents`, which Steam sends as a string of digits; anything else means "no price".
+    Raises SteamUnavailableError / SteamRequestError like get_owned_games.
+    """
+    found: dict[int, StoreItem] = {}
+    unique = list(dict.fromkeys(appids))
+    for start in range(0, len(unique), STORE_ITEMS_PER_REQUEST):
+        batch = unique[start : start + STORE_ITEMS_PER_REQUEST]
+        request = {
+            "ids": [{"appid": appid} for appid in batch],
+            "context": {"language": "english", "country_code": STORE_COUNTRY},
+            "data_request": {"include_basic_info": True},
+        }
+        body, _headers = await _get_json(GET_STORE_ITEMS_URL, {"input_json": json.dumps(request)})
+        for item in _inner(body, "store_items"):
+            if not isinstance(item, dict):
+                continue
+            appid = item.get("appid", item.get("id"))
+            if isinstance(appid, bool) or not isinstance(appid, int):
+                continue
+            known = item.get("success") == 1 and isinstance(item.get("name"), str) and item["name"].strip() != ""
+            option = item.get("best_purchase_option")
+            cents = option.get("final_price_in_cents") if isinstance(option, dict) else None
+            found[appid] = StoreItem(
+                appid=appid,
+                name=item["name"].strip() if known else None,
+                price_usd_cents=int(cents) if isinstance(cents, str) and cents.isdigit() else None,
+            )
+    return list(found.values())

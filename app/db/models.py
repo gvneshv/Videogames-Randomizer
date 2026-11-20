@@ -65,6 +65,11 @@ class User(Base):
     # NULL = not issued yet: it is issued at the user's next sign-in (crud.ensure_account_id), which is also how users from before this column get one.
     account_id_encrypted: Mapped[str | None] = mapped_column(String, nullable=True)
 
+    # When this person's wishlist fetch last started (naive UTC, crud.claim_wishlist_fetch); NULL = never fetched.
+    # Same double duty as `last_synced_at`: the cooldown timestamp, set BEFORE Steam is called, and also the only way to tell "never fetched"
+    # (the panel invites a first fetch) from "fetched, and the wishlist is empty" (the panel says so), because an empty list is the same table state in both cases.
+    wishlist_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
     # No relationship to `UserSession` on purpose: sessions are read and written through crud functions that never need the User,
     # and `crud.delete_user` removes them explicitly (there is no ON DELETE CASCADE, see its docstring).
@@ -75,6 +80,14 @@ class Game(Base):
 
     appid: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    # The store price in US cents, as Steam's `GetItems` last answered for the US store (see steam/client.get_store_items);
+    # NULL = no price known (free, not for sale, not released, or never asked).
+    # Only wishlist fetches write it, so a game nobody wishlisted has none.
+    # One fixed country on purpose: the table is shared by everyone, so a price in each reader's own currency would need a row per country.
+    # It is a hint of what the game costs, not a quote: it is as old as `price_fetched_at`.
+    price_usd_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # When `price_usd_cents` was written (naive UTC); NULL = never.
+    price_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class UserGame(Base):
@@ -141,6 +154,31 @@ class FolderGame(Base):
     # The owner, repeated here because the foreign key to `user_games` needs it, and so that every query can filter by it directly.
     steamid: Mapped[str] = mapped_column(String, nullable=False, index=True)
     added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class WishlistGame(Base):
+    """A game on a person's Steam wishlist, as of their last wishlist fetch.
+
+    These are games the person does NOT own, so the row points at the shared `games` table (name, price) and not at `user_games`.
+    Nothing here is ever hidden: there is no per-game hide and no hide-the-whole-wishlist switch (docs/ARCHITECTURE.md, section 8).
+    The list is a mirror of Steam's: a fetch adds what is new, updates `priority` and `date_added`, and drops what Steam no longer lists (bought, or removed on Steam).
+    The one thing that is the person's own is `included_in_pick`, which a fetch never resets.
+    Hiding or un-hiding a game in the library does not touch this table, so a game's place on the wishlist survives it.
+    The cap per person is `Settings.max_wishlist_per_user`.
+    """
+
+    __tablename__ = "wishlist_games"
+
+    steamid: Mapped[str] = mapped_column(ForeignKey("users.steamid"), primary_key=True)
+    appid: Mapped[int] = mapped_column(ForeignKey("games.appid"), primary_key=True)
+    # Steam's own number for the order the person gave on Steam (0 when they never ordered it).
+    # Stored because it comes for free; the panel lists alphabetically and does not use it yet.
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # When the person put the game on their Steam wishlist (naive UTC, converted from Steam's seconds); NULL if Steam gave no usable value.
+    date_added: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    # The tick in the wishlist panel: whether the game is a candidate for "Next I'm buying".
+    # New games start ticked, like `user_games.included_in_random`.
+    included_in_pick: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=expression.true())
 
 
 class UserSession(Base):

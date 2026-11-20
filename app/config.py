@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     # An empty answer never hides anything, whatever the sizes.
     sync_hide_max_share: float = 0.5
     sync_hide_free_allowance: int = 10
+    # Minimum time between two "Fetch wishlist" calls to Steam for the same person (same idea as `sync_cooldown_seconds`, and its own clock:
+    # a wishlist fetch asks Steam once for the list and once more for every `STORE_ITEMS_PER_REQUEST` games on it, so it is the heavier call).
+    wishlist_cooldown_seconds: int = 600
+    # How many games of one person's Steam wishlist are stored (see models.WishlistGame).
+    # A cap, not a feature: it bounds the rows one account can add to the shared `games` table and the number of Steam calls one fetch makes.
+    # A longer wishlist is cut to the most recently added games and the person is told (`truncated`).
+    # Quoted in the privacy policy (a test ties the two).
+    max_wishlist_per_user: int = 1000
     # How many folders one person can make (see models.Folder).
     # A cap, not a feature: it keeps one account from growing the table without limit.
     max_folders_per_user: int = 20

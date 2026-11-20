@@ -14,11 +14,12 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.account import account_id
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession
+from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
+from app.steam.client import StoreItem, WishlistEntry
 
 
 def get_or_create_user(db: Session, steamid: str) -> User:
@@ -425,55 +426,67 @@ class SyncClaim:
     stamp: datetime.datetime | None = None
 
 
-def claim_sync(
-    db: Session, steamid: str, cooldown_seconds: int, now: datetime.datetime | None = None
+def _claim_timestamp(
+    db: Session, steamid: str, column: InstrumentedAttribute[datetime.datetime | None], cooldown_seconds: int, now: datetime.datetime | None
 ) -> SyncClaim:
-    """Atomically decide whether this user may fetch their library from Steam now, and if so record it.
+    """The atomic "may this person call Steam now?" check behind claim_sync and claim_wishlist_fetch, for the timestamp column `column` of `users`.
 
-    The check and the write are ONE conditional UPDATE ("set last_synced_at = now where it is NULL or old enough"),
+    The check and the write are ONE conditional UPDATE ("set the column to now where it is NULL or old enough"),
     so two simultaneous requests - a double-click, two tabs, two worker processes - cannot both win: the database lets exactly one UPDATE match.
     A read-then-write version of this would let both through.
-
-    The timestamp is written *before* Steam is called, so the slot is taken even if the request is slow.
-    If the fetch then fails because Steam is down, call release_sync_claim so the user isn't locked out of retrying by an outage that wasn't their doing.
-    `now` is injectable for tests.
     """
     now = now or utcnow()
     user = get_or_create_user(db, steamid)
-    previous = user.last_synced_at
+    previous = getattr(user, column.key)
 
     threshold = now - datetime.timedelta(seconds=cooldown_seconds)
-    stmt = (
-        update(User)
-        .where(User.steamid == steamid, or_(User.last_synced_at.is_(None), User.last_synced_at <= threshold))
-        .values(last_synced_at=now)
-    )
+    stmt = update(User).where(User.steamid == steamid, or_(column.is_(None), column <= threshold)).values({column.key: now})
     result = cast(CursorResult, db.execute(stmt))
     db.commit()
     if result.rowcount == 1:
         return SyncClaim(granted=True, previous=previous, stamp=now)
 
     db.refresh(user)  # the Core UPDATE above bypassed the identity map; read what the winning request wrote
-    last = user.last_synced_at
+    last = getattr(user, column.key)
     remaining = (last + datetime.timedelta(seconds=cooldown_seconds) - now).total_seconds() if last else 1
     return SyncClaim(granted=False, retry_after=max(1, math.ceil(remaining)))
 
 
-def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
-    """Give back a granted claim after a failed fetch, so the user can retry immediately.
-
-    Compare-and-set on our own timestamp: if some other request claimed in the meantime (last_synced_at no longer equals our `stamp`),
-    this does nothing and leaves their claim alone.
-    """
+def _release_timestamp(db: Session, steamid: str, column: InstrumentedAttribute[datetime.datetime | None], claim: SyncClaim) -> None:
+    """Compare-and-set on our own timestamp: put `claim.previous` back only if the column still holds our `claim.stamp`.
+    If some other request claimed in the meantime, this does nothing and leaves their claim alone."""
     if not claim.granted:
         return
-    stmt = (
-        update(User)
-        .where(User.steamid == steamid, User.last_synced_at == claim.stamp)
-        .values(last_synced_at=claim.previous)
-    )
-    db.execute(stmt)
+    db.execute(update(User).where(User.steamid == steamid, column == claim.stamp).values({column.key: claim.previous}))
     db.commit()
+
+
+def claim_sync(
+    db: Session, steamid: str, cooldown_seconds: int, now: datetime.datetime | None = None
+) -> SyncClaim:
+    """Atomically decide whether this user may fetch their library from Steam now, and if so record it (`last_synced_at`; see _claim_timestamp).
+
+    The timestamp is written *before* Steam is called, so the slot is taken even if the request is slow.
+    If the fetch then fails because Steam is down, call release_sync_claim so the user isn't locked out of retrying by an outage that wasn't their doing.
+    `now` is injectable for tests.
+    """
+    return _claim_timestamp(db, steamid, User.last_synced_at, cooldown_seconds, now)
+
+
+def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
+    """Give back a granted library claim after a failed fetch, so the user can retry immediately (see _release_timestamp)."""
+    _release_timestamp(db, steamid, User.last_synced_at, claim)
+
+
+def claim_wishlist_fetch(db: Session, steamid: str, cooldown_seconds: int, now: datetime.datetime | None = None) -> SyncClaim:
+    """The same as claim_sync, for the wishlist: its own clock (`users.wishlist_fetched_at`), so fetching one does not lock out the other."""
+    return _claim_timestamp(db, steamid, User.wishlist_fetched_at, cooldown_seconds, now)
+
+
+def release_wishlist_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
+    """Give back a granted wishlist claim after a failed fetch.
+    A first fetch that failed leaves "never fetched" as it was."""
+    _release_timestamp(db, steamid, User.wishlist_fetched_at, claim)
 
 
 def get_user_games(db: Session, steamid: str, *, included_only: bool = False) -> list[Game]:
@@ -589,13 +602,14 @@ def delete_user(db: Session, steamid: str) -> int | None:
     Returns how many games they had, or None if there was no such user.
 
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
-    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid` or `folders.steamid` (the migrations never added one),
-    so the children go first (memberships, folders, games, sessions), then the user;
+    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid`, `folders.steamid` or `wishlist_games.steamid` (the migrations never added one),
+    so the children go first (wishlist, memberships, folders, games, sessions), then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
     Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None
+    db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid))
     db.execute(delete(FolderGame).where(FolderGame.steamid == steamid))  # memberships point at `user_games` and `folders`, so they go before both
     db.execute(delete(Folder).where(Folder.steamid == steamid))
     removed = db.execute(delete(UserGame).where(UserGame.steamid == steamid))
@@ -778,3 +792,151 @@ def set_folder_members(db: Session, steamid: str, folder_id: int, appids: Collec
         db.execute(stmt.on_conflict_do_nothing(index_elements=["folder_id", "appid"]))
         db.commit()
     return len(new)
+
+
+# ---- wishlist (games the person wants but does not own; models.WishlistGame) --------------------------------------------------------------
+
+
+class WishlistItem(NamedTuple):
+    """One row of the wishlist panel: the game, what the person's list says about it, and its last known price (None = none known)."""
+
+    appid: int
+    name: str
+    priority: int
+    date_added: datetime.datetime | None
+    included_in_pick: bool
+    price_usd_cents: int | None
+
+
+@dataclass(frozen=True)
+class WishlistSyncResult:
+    """What a wishlist fetch did, for the answer the panel shows (see sync_wishlist)."""
+
+    # Games now on the list.
+    count: int
+    # Games that were not on it before / that Steam no longer lists and so were dropped.
+    added: int = 0
+    removed: int = 0
+    # True when Steam listed more than the cap and only the most recently added games were kept.
+    truncated: bool = False
+
+
+def limit_wishlist(entries: Sequence[WishlistEntry], cap: int) -> tuple[list[WishlistEntry], bool]:
+    """The entries that fit under `cap` and whether some did not: the most recently added are kept, ties by app id.
+
+    One app id counts once (the first entry wins, like Steam's own order).
+    The epoch stands in for an unknown date, so a game with no date is the first to be cut.
+    The result does not depend on the order Steam listed them in, and applying it twice changes nothing
+    (the router uses it to decide which games to ask Steam about, and sync_wishlist uses it again on the same list).
+    """
+    unique: dict[int, WishlistEntry] = {}
+    for entry in entries:
+        unique.setdefault(entry.appid, entry)
+    ranked = sorted(unique.values(), key=lambda entry: (entry.date_added or datetime.datetime(1970, 1, 1), entry.appid), reverse=True)
+    kept = ranked[: max(0, cap)]
+    return kept, len(ranked) > len(kept)
+
+
+def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], items: Sequence[StoreItem], *, cap: int) -> WishlistSyncResult:
+    """Make this person's stored wishlist match what Steam just listed (`entries`), using `items` for the names and prices.
+
+    A mirror of Steam's list: new games are added ticked, `priority` and `date_added` are refreshed, and a game Steam no longer lists is dropped
+    (bought, or removed on Steam). The person's tick (`included_in_pick`) of a game that stays is never touched, so fetching again does not reset their choices.
+    Nothing here reads `user_games`: hiding or un-hiding a library game cannot move a game on or off the wishlist (docs/ARCHITECTURE.md, section 8).
+    An EMPTY list from Steam therefore empties the table. That is deliberate (the person may really have emptied their wishlist and there is no other way to clear it),
+    and cheap to get wrong: the next fetch brings the games back, and the only thing lost is the ticks.
+
+    More than `cap` entries: see limit_wishlist; `truncated` says so.
+    Names go into the shared `games` table, like owned games' names: a game Steam names is stored under that name; one it does not name gets the placeholder "App <id>",
+    which only ever fills a MISSING row and is replaced by the real name as soon as one is known. Prices are written for the games Steam answered for, even with None.
+    All of it is one transaction, so a failure part-way leaves the old wishlist as it was.
+    """
+    kept, truncated = limit_wishlist(entries, cap)
+    info = {item.appid: item for item in items}
+    now = utcnow()
+    insert = _dialect_insert(db)
+
+    named = [{"appid": entry.appid, "name": info[entry.appid].name} for entry in kept if entry.appid in info and info[entry.appid].name]
+    named_ids = {row["appid"] for row in named}
+    for chunk in _chunks(named, _UPSERT_CHUNK):
+        stmt = insert(Game).values(list(chunk))
+        stmt = stmt.on_conflict_do_update(index_elements=["appid"], set_={"name": stmt.excluded.name}, where=Game.name != stmt.excluded.name)
+        db.execute(stmt)
+    placeholders = [{"appid": entry.appid, "name": f"App {entry.appid}"} for entry in kept if entry.appid not in named_ids]
+    for chunk in _chunks(placeholders, _UPSERT_CHUNK):
+        db.execute(insert(Game).values(list(chunk)).on_conflict_do_nothing(index_elements=["appid"]))
+
+    priced = [{"appid": entry.appid, "price_usd_cents": info[entry.appid].price_usd_cents, "price_fetched_at": now} for entry in kept if entry.appid in info]
+    if priced:
+        db.execute(update(Game), priced)  # ORM bulk UPDATE by primary key: one executemany
+
+    existing = set(db.scalars(select(WishlistGame.appid).where(WishlistGame.steamid == steamid)))
+    listed = {entry.appid for entry in kept}
+    gone = sorted(existing - listed)
+    for chunk in _chunks(gone, _UPSERT_CHUNK):
+        db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid, WishlistGame.appid.in_(chunk)))
+
+    rows = [
+        {"steamid": steamid, "appid": entry.appid, "priority": entry.priority, "date_added": entry.date_added, "included_in_pick": True}
+        for entry in kept
+    ]
+    for chunk in _chunks(rows, _UPSERT_CHUNK):
+        stmt = insert(WishlistGame).values(list(chunk))
+        # `included_in_pick` is not in `set_`: that is what keeps a re-fetch from resetting the person's ticks.
+        # The WHERE skips rewriting identical rows, which is nearly all of them on a re-fetch (the same reason as in upsert_owned_games).
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["steamid", "appid"],
+            set_={"priority": stmt.excluded.priority, "date_added": stmt.excluded.date_added},
+            where=or_(WishlistGame.priority != stmt.excluded.priority, WishlistGame.date_added.is_distinct_from(stmt.excluded.date_added)),
+        )
+        db.execute(stmt)
+    db.commit()
+    return WishlistSyncResult(count=len(kept), added=len(listed - existing), removed=len(gone), truncated=truncated)
+
+
+def get_wishlist_games(db: Session, steamid: str) -> list[WishlistItem]:
+    """The person's wishlist, sorted by name (casefold, then appid; Python's sort for the same reason as get_user_library)."""
+    rows = db.execute(
+        select(Game.appid, Game.name, WishlistGame.priority, WishlistGame.date_added, WishlistGame.included_in_pick, Game.price_usd_cents)
+        .join(WishlistGame, WishlistGame.appid == Game.appid)
+        .where(WishlistGame.steamid == steamid)
+    ).all()
+    return sorted((WishlistItem(*row) for row in rows), key=lambda item: (item.name.casefold(), item.appid))
+
+
+def get_wishlist_fetched_at(db: Session, steamid: str) -> datetime.datetime | None:
+    """When the wishlist was last fetched from Steam (naive UTC); None if never, or if there is no such user."""
+    return db.scalar(select(User.wishlist_fetched_at).where(User.steamid == steamid))
+
+
+def set_wishlist_ticks(db: Session, steamid: str, appids: Collection[int], ticked: bool) -> int:
+    """Tick or untick the given wishlist games (`included_in_pick`), for this person only. Returns how many rows matched.
+    An appid that is not on their wishlist (or is on somebody else's) matches nothing, like set_included."""
+    if not appids:
+        return 0
+    stmt = update(WishlistGame).where(WishlistGame.steamid == steamid, WishlistGame.appid.in_(appids)).values(included_in_pick=ticked)
+    result = cast(CursorResult, db.execute(stmt))
+    db.commit()
+    return result.rowcount
+
+
+def get_wishlist_pick_pool(db: Session, steamid: str) -> list[Game]:
+    """The wishlist games that are ticked: the candidates for "Next I'm buying"."""
+    stmt = select(Game).join(WishlistGame, WishlistGame.appid == Game.appid).where(WishlistGame.steamid == steamid, WishlistGame.included_in_pick.is_(True))
+    return list(db.scalars(stmt))
+
+
+def is_on_wishlist(db: Session, steamid: str, appid: int) -> bool:
+    return db.scalar(select(func.count()).select_from(WishlistGame).where(WishlistGame.steamid == steamid, WishlistGame.appid == appid)) == 1
+
+
+def owns_game(db: Session, steamid: str, appid: int) -> bool:
+    """Whether the person's library holds the game at all, hidden or not: a hidden game is still one they own (a sync never un-hides it)."""
+    return db.scalar(select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid, UserGame.appid == appid)) == 1
+
+
+def remove_from_wishlist(db: Session, steamid: str, appid: int) -> bool:
+    """Drop one game from the person's stored wishlist (the "Bought" button). True if it was there. Steam's own wishlist cannot be changed from here."""
+    result = cast(CursorResult, db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid, WishlistGame.appid == appid)))
+    db.commit()
+    return result.rowcount == 1
