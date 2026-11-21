@@ -61,14 +61,12 @@ def exhaust_randomize(client: TestClient) -> None:
         ("POST", "/settings/hidden/unhide", 30, {"data": {"all": "1"}}),
         ("POST", "/settings/delete", 5, {}),  # the one budget that is per HOUR, not per minute; an anonymous press counts like any other
         ("POST", "/settings/wallpaper", 6, {}),  # per hour too: a build downloads ~150 covers
-        ("POST", "/wishlist/fetch", 5, {}),
         ("POST", "/wishlist/bought", 5, {"json": {"appid": 1}}),
-        ("GET", "/wishlist", 30, {}),
         ("POST", "/wishlist/ticks", 30, {"json": {"tick": []}}),
         ("POST", "/wishlist/pick", 30, {}),
     ],
     ids=["login", "login-callback", "refresh", "randomize", "apply-ticks", "complete-games", "hide-games", "unhide-games", "delete-account", "create-wallpaper",
-         "fetch-wishlist", "wishlist-bought", "list-wishlist", "tick-wishlist", "pick-wishlist"],
+         "wishlist-bought", "tick-wishlist", "pick-wishlist"],
 )
 def test_a_route_allows_exactly_its_budget_per_minute_and_then_answers_429(client, method, path, budget, kwargs):
     statuses = press(client, method, path, budget + 1, **kwargs)
@@ -117,6 +115,7 @@ def test_a_request_over_the_limit_is_not_carried_out(client, monkeypatch, login_
 
     monkeypatch.setattr(crud, "claim_sync", counting_claim_sync)
     monkeypatch.setattr("app.routers.library.get_owned_games", _no_games)
+    monkeypatch.setattr("app.routers.library.get_wishlist", _no_games)  # the wishlist rides along; an empty one is all this test needs
     login_as(client, "steam1")
     try:
         statuses = press(client, "POST", "/games/refresh", 6)

@@ -105,38 +105,12 @@ def db_client(db):
     app.dependency_overrides.clear()
 
 
-def test_picking_with_an_empty_library_opens_the_no_games_dialog(db, db_client, login_as):
+def test_an_ordinary_visit_opens_no_dialog_and_no_query_parameter_drives_the_page(db, db_client, login_as):
     crud.get_or_create_user(db, "steam1")
     login_as(db_client, "steam1")
 
-    html = db_client.post("/randomize").text
-
-    assert '<dialog id="no-games-dialog"' in html
-    assert "No games fetched yet" in html
-    assert 'data-auto-open open>' in html  # visible even without script; auto-open-dialog.js reopens it as a modal
-    assert '<form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>' in html
-    assert '<script src="/static/js/auto-open-dialog.js" defer></script>' in html
-    assert 'class="error"' not in html  # the old inline red line is gone
-
-
-def test_the_no_games_dialog_is_not_shown_when_games_exist_but_all_are_unticked(db, db_client, login_as):
-    crud.get_or_create_user(db, "steam1")
-    crud.upsert_owned_games(db, "steam1", [SteamGame(appid=10, name="Half-Life")])
-    crud.set_included(db, "steam1", [10], False)
-    login_as(db_client, "steam1")
-
-    html = db_client.post("/randomize").text
-
-    assert "no-games-dialog" not in html
-    assert "Every game is unticked" in html  # shown as a dialog (see tests/api/test_alerts.py); the library panel stays on the page behind it
-
-
-def test_the_no_games_dialog_does_not_appear_on_an_ordinary_visit(db, db_client, login_as):
-    crud.get_or_create_user(db, "steam1")
-    login_as(db_client, "steam1")
-
-    assert "no-games-dialog" not in db_client.get("/").text
-    assert "no-games-dialog" not in db_client.get("/?error=no_games").text  # the page is never driven by a query parameter
+    assert "data-auto-open" not in db_client.get("/").text
+    assert "data-auto-open" not in db_client.get("/?error=no_games").text
 
 
 def test_the_dialog_script_is_served(db_client):

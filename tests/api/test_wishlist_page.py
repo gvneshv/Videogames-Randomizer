@@ -1,4 +1,4 @@
-"""The wishlist panel on the index page: what the server renders, and that the script's texts and the server's answers stay in step.
+"""The wishlist panel and the main panel's buttons on the index page: what the server renders, and that the script's texts and the server's answers stay in step.
 
 The behaviour of wishlist.js itself (clicks, dialogs, the reload after "Bought") is checked in a real browser, not here;
 what is pinned here is everything a browser check cannot cheaply keep pinned:
@@ -29,7 +29,7 @@ def _open_tag(html: str, tag: str, element_id: str) -> str:
 
     Fails with a readable message when the element is missing: ``None.group`` would hide which element the page lost.
     """
-    found = re.search(rf'<{tag} id="{re.escape(element_id)}"[^>]*>', html)
+    found = re.search(rf'<{tag}\b[^>]*\bid="{re.escape(element_id)}"[^>]*>', html)
     assert found, f"no <{tag} id={element_id!r}> on the page"
     return found.group(0)
 
@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
 ROUTER = (ROOT / "app" / "routers" / "wishlist.py").read_text(encoding="utf-8")
+PAGES_ROUTER = (ROOT / "app" / "routers" / "pages.py").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -68,8 +69,7 @@ def add_wishlist(db, games, steamid=ME):
     """games: (appid, name, price_cents); added on consecutive days."""
     entries = [WishlistEntry(appid, 0, datetime.datetime(2026, 1, 1) + datetime.timedelta(days=appid)) for appid, _, _ in games]
     items = [StoreItem(appid, name, cents) for appid, name, cents in games]
-    crud.claim_wishlist_fetch(db, steamid, 0)
-    crud.sync_wishlist(db, steamid, entries, items, cap=1000)
+    crud.sync_wishlist(db, steamid, entries, items, cap=1000)  # also stamps the wishlist as fetched
 
 
 def page(client) -> str:
@@ -83,21 +83,38 @@ def panel(html: str) -> str:
 # ---- the panel and the layout -------------------------------------------------------------------------------------------------------
 
 
-def test_a_signed_in_page_has_the_panel_the_two_buttons_the_dialog_and_the_script(client):
+def test_a_signed_in_page_has_the_panel_the_buttons_the_dialog_and_the_script(client):
     html = page(client)
 
-    assert 'id="wishlist-panel"' in html and 'id="wishlist-fetch"' in html and 'id="wishlist-pick"' in html
-    assert "Fetch wishlist" in html and "Next I&rsquo;m buying" in html
-    assert '<dialog id="wishlist-dialog"' in html and "data-auto-open" not in html.split('id="wishlist-dialog"')[1].split(">")[0]
+    assert 'id="wishlist-panel"' in html and 'id="library-pick"' in html and 'id="wishlist-pick"' in html
+    assert "Pick a game for me" in html and "Next I&rsquo;m buying" in html and "Fetch my games" in html
+    assert "Fetch wishlist" not in html  # the one fetch button fetches both
+    assert '<dialog id="action-dialog"' in html and "data-auto-open" not in html.split('id="action-dialog"')[1].split(">")[0]
     assert '<script src="/static/js/wishlist.js" defer></script>' in html
 
 
-def test_the_two_buttons_are_in_the_main_panel_and_the_wishlist_is_its_own_panel_after_it(client):
+def test_the_buttons_are_in_the_main_panel_in_the_order_play_fetch_buy_then_the_account_buttons(client):
     html = page(client)
 
     main = html.split('<main class="panel main-panel">')[1].split("</main>")[0]
-    assert 'id="wishlist-fetch"' in main and 'id="wishlist-pick"' in main and 'id="wishlist-panel"' not in main
+    assert 'id="wishlist-panel"' not in main
+    positions = [main.index(marker) for marker in ('id="library-pick"', 'action="/games/refresh"', 'id="wishlist-pick"', 'href="/settings"', 'action="/logout"')]
+    assert positions == sorted(positions)
     assert html.index("</main>") < html.index('id="wishlist-panel"')  # library | main | wishlist, in this order in the markup (the stacked layout follows it)
+
+
+def test_fetching_is_a_plain_form_so_it_works_without_script_and_through_the_unapplied_ticks_guard(client):
+    main = page(client).split('<main class="panel main-panel">')[1].split("</main>")[0]
+
+    assert '<form action="/games/refresh" method="post" class="inline-form action-fetch">' in main
+
+
+def test_the_dialogs_extra_buttons_start_hidden(client):
+    dialog = page(client).split('<dialog id="action-dialog"')[1].split("</dialog>")[0]
+
+    assert "hidden" in _open_tag(dialog, "button", "action-dialog-again") and "hidden" in _open_tag(dialog, "form", "action-dialog-fetch")
+    assert '<form method="dialog"><button class="btn btn-primary">Got it</button></form>' in dialog
+    assert 'action="/games/refresh"' in dialog  # nothing fetched yet: the dialog can offer the fetch itself
 
 
 def test_a_visitor_who_is_not_signed_in_sees_no_wishlist_at_all(db):
@@ -132,7 +149,7 @@ def test_before_the_first_fetch_the_panel_invites_one_and_has_no_list(client):
 
 
 def test_a_wishlist_fetched_empty_says_it_is_empty_not_that_it_was_never_fetched(client, db):
-    crud.claim_wishlist_fetch(db, ME, 0)
+    crud.sync_wishlist(db, ME, [], [], cap=1000)  # fetched, and Steam listed nothing
 
     html = panel(page(client))
 
@@ -174,15 +191,6 @@ def test_nobody_sees_anothers_wishlist_on_their_page(client, db):
     assert "Secret Game" not in page(client) and "$1.00" not in page(client)
 
 
-def test_the_randomize_error_page_carries_the_panel_too(client, db):
-    """"Nothing to pick from" renders the same index page behind its dialog, so the wishlist must be there."""
-    add_wishlist(db, [(1, "Wanted", None)])
-
-    html = client.post("/randomize", headers=BROWSER).text
-
-    assert 'id="wishlist-panel"' in html and "Wanted" in panel(html)
-
-
 # ---- the page is cached nowhere it should not be, and nothing inline ------------------------------------------------------------------
 
 
@@ -206,14 +214,25 @@ def kebab(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
 
 
-def panel_attributes() -> set[str]:
-    """The data-* attributes on the panel's own opening tag (the list inside it has a few of its own, read as `list.dataset`)."""
-    opening = INDEX.split('id="wishlist-panel"')[1].split("<h2")[0]
+def attributes_of(marker: str) -> set[str]:
+    """The data-* attributes on the opening tag of the element with this `id="..."` (what follows ends at its first child: an <h2> or a <button>)."""
+    opening = re.split(r"<h2|<button", INDEX.split(marker)[1])[0]
     return set(re.findall(r"\bdata-([a-z-]+)=", opening))
 
 
+def panel_attributes() -> set[str]:
+    """What the script reads as `text.*`: the main panel's strings (the pick buttons) and the wishlist panel's.
+    The list inside the wishlist has a few of its own, read as `list.dataset`."""
+    return attributes_of('id="main-actions"') | attributes_of('id="wishlist-panel"')
+
+
+def test_the_two_panels_never_use_the_same_text_name():
+    """The script merges both sets into one object: a name on both panels would silently let one hide the other."""
+    assert attributes_of('id="main-actions"') & attributes_of('id="wishlist-panel"') == set()
+
+
 def test_every_string_the_script_reads_is_in_the_template():
-    """`text.fooBar` in wishlist.js is `data-foo-bar` on the panel; a missing one would show "undefined" to a person."""
+    """`text.fooBar` in wishlist.js is `data-foo-bar` on one of the two panels, a missing one would show "undefined" to a person."""
     used = set(re.findall(r"\btext\.(\w+)", WISHLIST_JS))
     assert used, "the script reads no texts?"
     attributes = panel_attributes()
@@ -227,26 +246,41 @@ def test_every_string_the_template_offers_is_used_by_the_script():
     assert sorted(attributes - used) == [], "the template carries texts nothing reads"
 
 
-def test_every_code_the_router_can_answer_with_is_handled_by_the_script():
-    """The codes (`detail`) of routers/wishlist.py are the contract with wishlist.js; an unhandled one would fall into the generic error."""
-    spoken = [quoted for expression in re.findall(r"detail=([^)\n]*)", ROUTER) for quoted in re.findall(r'"([a-z_]+)"', expression)]
-    codes = set(spoken) | {"cooldown"}  # the cooldown answer is built by _cooldown() as a dict, not with detail=
-    assert codes == {"busy", "steam_unavailable", "wishlist_unreadable", "none_ticked", "wishlist_empty", "not_found", "cooldown"}, "a code was added or removed: update wishlist.js"
+def codes_of(source: str) -> set[str]:
+    return {quoted for expression in re.findall(r"detail=([^)\n]*)", source) for quoted in re.findall(r'"([a-z_]+)"', expression)}
+
+
+def test_every_code_the_routers_can_answer_with_is_handled_by_the_script():
+    """The codes (`detail`) of routers/wishlist.py and of POST /randomize are the contract with wishlist.js, an unhandled one would fall into the generic error."""
+    randomize = PAGES_ROUTER.split("async def randomize")[1]
+    codes = codes_of(ROUTER) | codes_of(randomize) | {"cooldown"}  # the cooldown answer is built by _cooldown() as a dict, not with detail=
+    assert codes == {"busy", "steam_unavailable", "none_ticked", "wishlist_empty", "not_found", "no_games", "none_included", "cooldown"}, "a code was added or removed: update wishlist.js"
     for code in codes:
         assert f'"{code}"' in WISHLIST_JS, f"wishlist.js does not handle {code}"
 
 
-def test_the_row_the_script_builds_has_the_classes_and_attributes_the_template_row_has():
+def test_the_row_has_what_the_script_looks_for():
+    """The script only reads the rows (it builds none): the classes and attributes it queries must stay in the template's row."""
     macro = INDEX.split("{% macro wishlist_row(game) %}")[1].split("{% endmacro %}")[0]
     for token in ("wishlist-name", "wishlist-price", "row-bought", "data-bought-appid", "data-appid", "autocomplete"):
         assert token in macro, f"the template row lost {token}"
-    for token in ("wishlist-name", "wishlist-price", "row-bought", "boughtAppid", "appid", "autocomplete"):
-        assert token in WISHLIST_JS, f"the script's row lost {token}"
+    for token in (".wishlist-name", ".row-bought", "boughtAppid", "data-appid"):
+        assert token in WISHLIST_JS, f"the script no longer looks for {token}"
 
 
-def test_the_cap_in_the_panel_is_the_one_the_code_enforces(client):
-    assert settings.max_wishlist_per_user == 1000
-    assert "{max}" in panel(page(client))  # the number is filled in from the server's answer, never typed into the text
+def test_the_script_builds_no_rows_any_more():
+    """The list is only ever rendered by the server (the fetch reloads the page), so a second copy of the row in the script would just drift."""
+    assert "createElement" not in WISHLIST_JS
+
+
+def test_the_limit_is_shown_under_the_count_from_the_setting_with_or_without_games(client, db, monkeypatch):
+    html = page(client)
+    assert '<span id="wishlist-limit" class="wishlist-limit">1000 games max</span>' in panel(html)  # nothing fetched yet, and it is still there
+    assert html.index('id="wishlist-count"') < html.index('id="wishlist-limit"') < html.index('id="wishlist-status"')
+
+    monkeypatch.setattr(settings, "max_wishlist_per_user", 25)
+    add_wishlist(db, [(1, "Wanted", None)])
+    assert '>25 games max</span>' in panel(page(client))  # the number is the setting's, never typed into the template
 
 
 # ---- price text -------------------------------------------------------------------------------------------------------------------------

@@ -155,7 +155,7 @@ def test_every_endpoint_refuses_a_revoked_cookie(device, login_as, db, monkeypat
 
     assert client.post("/games/inclusion", json={"include": [1]}).status_code == 401
     assert client.post("/games/refresh").headers["location"] == "/"
-    assert SIGN_IN_BUTTON in client.post("/randomize", headers=BROWSER).text
+    assert client.post("/randomize").status_code == 401
 
 
 # ---- logging out ---------------------------------------------------------------------------------------------------------------------

@@ -37,10 +37,18 @@ def steam(monkeypatch):
     async def fake_owned(steamid, api_key):
         return state["games"]
 
+    async def no_wishlist(steamid, api_key):
+        return []  # "Fetch my games" fetches the wishlist too: an empty one, here
+
+    async def no_items(appids):
+        return []
+
     async def no_name(steamid, api_key):
         return None
 
     monkeypatch.setattr("app.routers.library.get_owned_games", fake_owned)
+    monkeypatch.setattr("app.routers.library.get_wishlist", no_wishlist)
+    monkeypatch.setattr("app.routers.library.get_store_items", no_items)
     monkeypatch.setattr("app.routers.common.get_persona_name", no_name)
     return state
 

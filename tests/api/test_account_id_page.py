@@ -113,16 +113,6 @@ def test_the_page_without_the_id_is_left_alone(client):
     assert "cache-control" not in client.get("/", headers=BROWSER).headers
 
 
-def test_the_page_that_explains_an_empty_pool_shows_it_too_and_is_not_cached(db, client, login_as):
-    """POST /randomize renders the same template when there is nothing to pick from."""
-    _member(db, client, login_as, "1")
-
-    response = client.post("/randomize")
-
-    assert ID_PATTERN.findall(response.text) != []
-    assert response.headers["cache-control"] == "no-store"
-
-
 def test_a_key_that_cannot_read_the_ids_does_not_break_the_page(db, client, login_as, monkeypatch, caplog):
     _member(db, client, login_as, "1")
     mine = crud.get_account_id(db, "1")

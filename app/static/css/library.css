@@ -26,6 +26,7 @@
  * The row keeps its height when the message is empty, so the list doesn't jump. */
 .library-meta { display: grid; grid-auto-rows: 1.5rem; margin: 0.2rem 0 0.4rem; font-size: 0.9rem; }
 .selected-count { font-weight: 600; }
+.wishlist-limit { color: var(--color-muted); }
 /* The status message has a line of its own, always reserved (empty or not), and never wraps:
  * a message that changes the height of this block would push the whole list down and back up on every toggle.
  * The line is as wide as the panel, which fits our longest message. */

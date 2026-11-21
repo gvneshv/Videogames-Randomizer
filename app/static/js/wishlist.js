@@ -1,44 +1,52 @@
 /*
- * The wishlist panel and its two buttons ("Fetch wishlist", "Next I'm buying"), next to the library (templates/index.html, routers/wishlist.py).
+ * What the buttons on the index page do: the two "pick" buttons ("Pick a game for me" for the library, "Next I'm buying" for the wishlist),
+ * the wishlist panel's ticks and its "Bought" buttons (templates/index.html, routers/pages.py, routers/wishlist.py).
+ * "Fetch my games" is not here: it is a plain form that fetches the library and the wishlist together (routers/library.py) and reloads the page.
  *
  * What this script does, and does not:
- * - The panel is rendered by the server; this script only changes it after something the person did:
- *   a fetch (the list is read again from GET /wishlist and rebuilt), a tick, "Bought", "Next I'm buying".
+ * - The wishlist panel is rendered by the server (so it lists the games before any script runs):
+ *   this script only changes it after something the person did, a tick or "Bought".
  * - Ticks save BY THEMSELVES: changes are collected for a short moment and sent as one request (POST /wishlist/ticks), so ten quick clicks are one request,
  *   not ten (the endpoint has a per-minute limit).
  *   There is no Apply and no "unsaved" state to guard, unlike the library.
  *   A request that fails puts the boxes it carried back to what they were, and says so in a dialog.
- * - Every message is the one dialog #wishlist-dialog: a title and a sentence, both from the panel's data-* attributes (all text stays in the template),
- *   with {placeholders} filled in here.
+ * - Every message is the one dialog #action-dialog: a title and a sentence, from the data-* attributes of the main panel (#main-actions) and of the wishlist panel
+ *   (all text stays in the template, and the two sets of names never overlap), with {placeholders} filled in here.
+ *   A pick shows a "Pick again" button, and an answer of "nothing fetched yet" shows a "Fetch my games" button.
  *   Names always go in as text (textContent), never as markup: a game's name is data from Steam.
+ * - "Pick a game for me" picks from what the SERVER holds as ticked,
+ *   so with unapplied ticks in the library it asks the person to press Apply first instead of picking a game they have just unticked.
  * - "Bought" asks the server to look at the library again.
  *   The answer is `bought: true` (the row goes away, and the page is reloaded so the new games show in the library list, unless the library has unapplied ticks:
  *   reloading would lose them, so the dialog says to press Apply first),
- *   or `bought: false` (nothing changes; the dialog says to double-check on Steam, because a purchase can take a moment to appear).
- * - The server's answers are matched by their `detail` code (the same words as in routers/wishlist.py); anything unknown is the generic error.
- *
- * The rows this script builds must stay the same as the ones templates/index.html renders (the wishlist_row macro).
+ *   or `bought: false` (nothing changes, and the dialog says to double-check on Steam, because a purchase can take a moment to appear).
+ * - The server's answers are matched by their `detail` code (the same words as in routers/pages.py and routers/wishlist.py), and anything unknown is the generic error.
  */
 (function () {
   "use strict";
 
   var panel = document.getElementById("wishlist-panel");
+  var actions = document.getElementById("main-actions");
   var list = document.getElementById("wishlist");
-  var dialog = document.getElementById("wishlist-dialog");
-  var fetchBtn = document.getElementById("wishlist-fetch");
+  var dialog = document.getElementById("action-dialog");
+  var libraryPickBtn = document.getElementById("library-pick");
   var pickBtn = document.getElementById("wishlist-pick");
   var countEl = document.getElementById("wishlist-count");
   var statusEl = document.getElementById("wishlist-status");
   var never = document.getElementById("wishlist-never");
   var none = document.getElementById("wishlist-none");
-  if (!panel || !list || !dialog || !fetchBtn || !pickBtn) {
+  if (!panel || !actions || !list || !dialog || !libraryPickBtn || !pickBtn) {
     return;
   }
-  var text = panel.dataset;
-  var dialogTitle = document.getElementById("wishlist-dialog-title");
-  var dialogText = document.getElementById("wishlist-dialog-text");
+  var text = Object.assign({}, actions.dataset, panel.dataset);
+  var dialogTitle = document.getElementById("action-dialog-title");
+  var dialogText = document.getElementById("action-dialog-text");
+  var againBtn = document.getElementById("action-dialog-again");
+  var fetchForm = document.getElementById("action-dialog-fetch");
   var busy = false;
   var reloadOnClose = false;
+  /* What "Pick again" does, for the dialog that is open (null when it has no such button). */
+  var again = null;
   /* How long ticks are collected before they are sent. */
   var TICK_DELAY_MS = 600;
   /* appid -> the state to save (true = ticked). */
@@ -66,10 +74,15 @@
   }
 
   /* One dialog for everything.
-   * A browser without <dialog> gets a plain alert. */
-  function say(title, message) {
+   * `options.again` is a function that picks once more (it shows "Pick again"), `options.fetch` shows "Fetch my games".
+   * A browser without <dialog> gets a plain alert, and no extra buttons: the page's own buttons are right there. */
+  function say(title, message, options) {
+    options = options || {};
     dialogTitle.textContent = title;
     dialogText.textContent = message;
+    again = options.again || null;
+    againBtn.hidden = !again;
+    fetchForm.hidden = !options.fetch;
     if (typeof dialog.showModal === "function") {
       dialog.showModal();
     } else {
@@ -79,6 +92,15 @@
   }
 
   dialog.addEventListener("close", afterDialog);
+
+  /* The button is in the dialog, so the dialog is closed first and the pick starts from a clean page. */
+  againBtn.addEventListener("click", function () {
+    var pickAgain = again;
+    dialog.close();
+    if (pickAgain) {
+      pickAgain();
+    }
+  });
 
   function rowFor(appid) {
     return list.querySelector('li[data-appid="' + appid + '"]');
@@ -104,51 +126,6 @@
       never.hidden = never.hidden || rows.length > 0;
       none.hidden = none.hidden || rows.length > 0;
     }
-  }
-
-  /* The same row the server renders (the wishlist_row macro in index.html). */
-  function buildRow(game) {
-    var li = document.createElement("li");
-    li.dataset.appid = String(game.appid);
-    var label = document.createElement("label");
-    var box = document.createElement("input");
-    box.type = "checkbox";
-    box.value = String(game.appid);
-    box.setAttribute("autocomplete", "off");
-    box.checked = game.ticked;
-    box.defaultChecked = game.ticked;
-    var name = document.createElement("span");
-    name.className = "wishlist-name";
-    name.textContent = game.name;
-    label.appendChild(box);
-    label.appendChild(name);
-    li.appendChild(label);
-    if (game.price) {
-      var price = document.createElement("span");
-      price.className = "wishlist-price";
-      price.textContent = game.price;
-      li.appendChild(price);
-    }
-    var bought = document.createElement("button");
-    bought.type = "button";
-    bought.className = "row-bought";
-    bought.dataset.boughtAppid = String(game.appid);
-    bought.title = list.dataset.boughtTitle || "I bought this game";
-    bought.appendChild(
-      document.createTextNode(list.dataset.boughtLabel || "Bought"),
-    );
-    var hidden = document.createElement("span");
-    hidden.className = "visually-hidden";
-    hidden.textContent = " " + game.name;
-    bought.appendChild(hidden);
-    li.appendChild(bought);
-    return li;
-  }
-
-  function showGames(data) {
-    var rows = data.games.map(buildRow);
-    list.replaceChildren.apply(list, rows);
-    refreshSummary(data.fetched_at !== null);
   }
 
   /* ---- talking to the server ---- */
@@ -183,24 +160,17 @@
   }
 
   /* The dialog for a failed request: by the server's code where it has one, else by the status. */
-  function sayFailure(result, name) {
+  function sayFailure(result) {
     var code =
       result.body && typeof result.body.detail === "string"
         ? result.body.detail
         : "";
     if (result.status === 401) {
       say(text.titleError, text.expired);
-    } else if (code === "cooldown") {
-      say(
-        text.titleCooldown,
-        fill(text.cooldown, { minutes: minutes(result.body) }),
-      );
     } else if (code === "busy") {
       say(text.titleBusy, text.busy);
     } else if (code === "steam_unavailable") {
       say(text.titleUnavailable, text.steamUnavailable);
-    } else if (code === "wishlist_unreadable") {
-      say(text.titleUnreadable, text.wishlistUnreadable);
     } else if (result.status === 429) {
       say(text.titleError, text.rateLimited);
     } else {
@@ -210,44 +180,11 @@
 
   function setBusy(on) {
     busy = on;
-    fetchBtn.disabled = on;
+    libraryPickBtn.disabled = on;
     pickBtn.disabled = on;
     list.querySelectorAll(".row-bought").forEach(function (button) {
       button.disabled = on;
     });
-  }
-
-  async function reloadList() {
-    var result = await call("GET", "/wishlist");
-    if (result.status === 200 && result.body) {
-      showGames(result.body);
-      return result.body;
-    }
-    return null;
-  }
-
-  async function fetchWishlist() {
-    if (busy) {
-      return;
-    }
-    await sendPendingTicks(); /* the server copy must hold the person's latest ticks before a fetch rewrites the list around them */
-    setBusy(true);
-    setStatus(text.fetching);
-    var result = await call("POST", "/wishlist/fetch");
-    if (result.status === 200 && result.body) {
-      var data = await reloadList();
-      setStatus(data ? text.updated : "");
-      if (result.body.truncated) {
-        say(
-          text.titleTruncated,
-          fill(text.truncated, { max: data ? data.max : result.body.count }),
-        );
-      }
-    } else {
-      setStatus("");
-      sayFailure(result);
-    }
-    setBusy(false);
   }
 
   async function pickNext() {
@@ -266,11 +203,12 @@
           name: result.body.name,
           price: result.body.price,
         }),
+        { again: pickNext },
       );
     } else if (result.body && result.body.detail === "none_ticked") {
       say(text.titlePickNone, text.noneTicked);
     } else if (result.body && result.body.detail === "wishlist_empty") {
-      say(text.titlePickEmpty, text.wishlistEmpty);
+      say(text.titlePickEmpty, text.wishlistEmpty, { fetch: true });
     } else {
       sayFailure(result);
     }
@@ -281,6 +219,29 @@
   function libraryHasUnappliedTicks() {
     var apply = document.getElementById("apply-btn");
     return !!apply && !apply.disabled;
+  }
+
+  /* "Pick a game for me": one game from the library, shown in the dialog. */
+  async function pickLibrary() {
+    if (busy) {
+      return;
+    }
+    if (libraryHasUnappliedTicks()) {
+      say(text.titleApplyFirst, text.applyFirst);
+      return;
+    }
+    setBusy(true);
+    var result = await call("POST", "/randomize");
+    if (result.status === 200 && result.body && result.body.name) {
+      say(text.titlePlaying, result.body.name, { again: pickLibrary });
+    } else if (result.body && result.body.detail === "none_included") {
+      say(text.titleNoneIncluded, text.noneIncluded);
+    } else if (result.body && result.body.detail === "no_games") {
+      say(text.titleNoGames, text.noGames, { fetch: true });
+    } else {
+      sayFailure(result);
+    }
+    setBusy(false);
   }
 
   async function bought(button) {
@@ -294,7 +255,7 @@
     }
     var name = nameOf(li);
     setBusy(true);
-    setStatus(text.fetching);
+    setStatus(text.checking);
     var result = await call("POST", "/wishlist/bought", { appid: appid });
     setStatus("");
     if (result.status === 200 && result.body && result.body.bought) {
@@ -311,7 +272,9 @@
     } else if (result.status === 200 && result.body) {
       say(text.titleNotYet, fill(text.notYet, { name: name }));
     } else if (result.body && result.body.detail === "not_found") {
-      await reloadList();
+      /* Not on the wishlist any more (it was fetched again in another tab, say): the row is stale, so drop it. */
+      li.remove();
+      refreshSummary();
       say(text.titleError, text.notFound);
     } else if (result.body && result.body.detail === "cooldown") {
       say(
@@ -330,7 +293,7 @@
   /* ---- ticks ---- */
 
   /* Send what has been collected.
-   * Resolves when the request is done, so a fetch or a pick can wait for it. */
+   * Resolves when the request is done, so a pick can wait for it. */
   async function sendPendingTicks() {
     if (tickTimer !== null) {
       window.clearTimeout(tickTimer);
@@ -404,7 +367,7 @@
     }
   });
 
-  fetchBtn.addEventListener("click", fetchWishlist);
+  libraryPickBtn.addEventListener("click", pickLibrary);
   pickBtn.addEventListener("click", pickNext);
 
   /* Ticks still waiting for their moment when the person leaves: send them now (best effort; a page being closed cannot be waited for). */

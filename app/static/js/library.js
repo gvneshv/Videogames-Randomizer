@@ -465,9 +465,9 @@
 
   document.addEventListener("submit", function (event) {
     var form = event.target;
-    if (form.closest && form.closest("dialog")) {
+    if (form.getAttribute("method") === "dialog") {
       return;
-    } /* The dialog's own "Got it" form. */
+    } /* A dialog's own "Got it" form closes it and goes nowhere. A form that does something, even inside a dialog, is still guarded. */
     blockIfUnsaved(event);
   });
 

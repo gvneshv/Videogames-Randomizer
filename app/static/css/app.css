@@ -397,6 +397,25 @@ a { color: var(--color-accent); }
     .workspace.has-wishlist:not(.has-library) .main-panel { align-self: start; }
 }
 
+/* The main panel's buttons: a game to play on the left, the one fetch in the middle, a game to buy on the right, and the account buttons below.
+ * Three in a row need about 31rem, which the centre column does not always have between two side panels, so the row is a container query on the panel's own width:
+ * a narrower panel (or a browser without container queries) gets the same buttons stacked, the fetch first because it is what a new visitor needs first.
+ * A container query styles the container's DESCENDANTS, never the container itself, which is why the row is an element inside .actions and not .actions. */
+.actions { container-type: inline-size; }
+.actions-row { display: flex; flex-direction: column; align-items: center; } /* no gap: every .btn has its own margin */
+.actions-row .action-fetch { order: -1; }
+.actions-row .action-pick,
+.actions-row .action-buy,
+.actions-row .action-fetch .btn { min-width: 11rem; }
+.actions-account { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.8rem; }
+@container (min-width: 31rem) {
+    .actions-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    .actions-row .action-fetch { order: 0; }
+    .actions-row .action-pick,
+    .actions-row .action-buy,
+    .actions-row .action-fetch .btn { min-width: 0; white-space: nowrap; padding-inline: 0.9rem; } /* a little narrower, so the three have room to spare on a 31rem panel */
+}
+
 @media (prefers-reduced-motion: reduce) {
     .theme-toggle-knob { transition: none; }
     .account-id-flash span { animation: none; }

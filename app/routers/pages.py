@@ -1,4 +1,4 @@
-"""The pages a person looks at: the index (library panel + main panel) and the random pick.
+"""The pages a person looks at: the index (library panel, main panel, wishlist panel), and the library's random pick (JSON, shown in a dialog).
 
 Slice 4 made the index a panel layout: the library list beside the main panel, with search and select/deselect all,
 and the user's Steam display name instead of the raw SteamID.
@@ -7,7 +7,7 @@ and the user's Steam display name instead of the raw SteamID.
 import logging
 
 from cryptography.fernet import InvalidToken
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,11 @@ NOTICES = {
     "terms_required",
 }
 
+# What happened to the wishlist during "Fetch my games" when it was not a plain success, carried by `?wishlist=` next to `?notice=` (see routers/library.py).
+# "unavailable": Steam stopped answering, "unreadable": Steam would not show the list, "truncated": the list was longer than the cap and was cut.
+# A whitelist for the same reason as NOTICES.
+WISHLIST_OUTCOMES = {"unavailable", "unreadable", "truncated"}
+
 
 def notice_from_query(request: Request) -> dict:
     """Template context for the `?notice=` / `?wait=` query parameters (see NOTICES).
@@ -51,15 +56,17 @@ def notice_from_query(request: Request) -> dict:
         count = min(max(int(request.query_params.get("count", "0")), 0), 1_000_000)
     except ValueError:
         count = 0
-    return {"notice": notice if notice in NOTICES else None, "wait_minutes": wait_minutes, "hidden_count": count}
+    wishlist = request.query_params.get("wishlist")
+    return {
+        "notice": notice if notice in NOTICES else None,
+        "wait_minutes": wait_minutes,
+        "hidden_count": count,
+        "wishlist_outcome": wishlist if wishlist in WISHLIST_OUTCOMES else None,
+    }
 
 
 async def index_context(db: Session, steamid: str | None) -> dict:
-    """Template context shared by every response that renders index.html.
-
-    The randomize error path needs the full library too: if the user has unticked everything,
-    the page that says "nothing to pick from" must still show the checklist, or they'd have no way to fix it.
-    """
+    """Template context for index.html."""
     library = []
     completed: set[int] = set()
     display_name = None
@@ -67,7 +74,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     wishlist: list[dict] = []
     wishlist_fetched = False
     if steamid:
-        # The wishlist panel is server-rendered like the library (it works before any script runs); wishlist.js only rebuilds it after a fetch.
+        # The wishlist panel is server-rendered like the library (it lists the games before any script runs); wishlist.js only adds the buttons.
         # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
         wishlist = [
             {"appid": game.appid, "name": game.name, "ticked": game.included_in_pick, "price": format_usd(game.price_usd_cents)}
@@ -128,19 +135,20 @@ async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends
     return render_index(request, {**context, **notice_from_query(request)})
 
 
-@router.post("/randomize", response_class=HTMLResponse)
+@router.post("/randomize")
 @limiter.limit(RANDOMIZE_LIMIT)
 async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
-    games = []
-    if steamid:
-        games = await run_db(crud.get_user_games, db, steamid, included_only=True)
+    """The library's "Pick a game for me": one game at random from the ticked, not completed ones.
+    The page shows it in a dialog (static/js/pick.js).
 
+    404 `no_games` if the person has no library yet, 404 `none_included` if they have games but every one is unticked or completed.
+    The two are told apart because the first is fixed by fetching and the second by ticking, and the dialog says which.
+    """
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    games = await run_db(crud.get_user_games, db, steamid, included_only=True)
     if not games:
-        context = await index_context(db, steamid)
-        # "no_games": nothing synced yet.
-        # "none_included": games exist but every one is unticked.
-        error = "none_included" if context["game_count"] else "no_games"
-        return render_index(request, {**context, "error": error})
-
+        has_games = bool(await run_db(crud.get_user_games, db, steamid))
+        raise HTTPException(status_code=404, detail="none_included" if has_games else "no_games")
     chosen = pick_random_game(games)
-    return templates.TemplateResponse(request, "result.html", {"game": chosen})
+    return {"appid": chosen.appid, "name": chosen.name}

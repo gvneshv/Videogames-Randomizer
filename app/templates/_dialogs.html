@@ -6,18 +6,16 @@
      It is rendered with `open`, so it is still visible as a plain box if the script cannot run;
      auto-open-dialog.js then reopens it as a real modal (centered, page dimmed, focus inside).
    - `auto_open=false`: rendered closed, for dialogs a script opens in response to something the person did (library.js).
-   - `fetch_button=true`: adds a "Fetch my games" button next to "Got it" (used when the library is empty).
    - The body is the call block: {% call alert("some-id", "Title") %}Text.{% endcall %}
 
    Underscore prefix: a partial that is imported by other templates, never rendered on its own.
 #}
-{% macro alert(id, title, auto_open=true, fetch_button=false) -%}
+{% macro alert(id, title, auto_open=true) -%}
 <dialog id="{{ id }}" class="dialog" aria-labelledby="{{ id }}-title"{% if auto_open %} data-auto-open open{% endif %}>
     <h2 id="{{ id }}-title">{{ title }}</h2>
     <p>{{ caller() }}</p>
     <div class="dialog-actions">
-        <form method="dialog"><button class="btn{% if not fetch_button %} btn-primary{% endif %}">Got it</button></form>
-        {% if fetch_button %}<form action="/games/refresh" method="post"><button class="btn btn-primary" type="submit">Fetch my games</button></form>{% endif %}
+        <form method="dialog"><button class="btn btn-primary">Got it</button></form>
     </div>
 </dialog>
 {%- endmacro %}

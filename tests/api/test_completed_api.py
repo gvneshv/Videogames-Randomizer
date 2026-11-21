@@ -74,10 +74,11 @@ def test_the_page_marks_a_completed_game_and_counts_the_pool_without_it(client):
 def test_a_completed_game_is_never_picked_and_a_pool_of_only_completed_games_says_so(client):
     client.post("/games/completed", json={"complete": [10, 20]})
     for _ in range(15):
-        assert "Game 30" in client.post("/randomize", headers=BROWSER).text
+        assert client.post("/randomize").json()["name"] == "Game 30"
 
     client.post("/games/completed", json={"complete": [30]})
-    assert "unticked or marked completed" in client.post("/randomize", headers=BROWSER).text
+    response = client.post("/randomize")
+    assert response.status_code == 404 and response.json()["detail"] == "none_included"
 
 
 def test_a_garbage_body_is_refused(client):

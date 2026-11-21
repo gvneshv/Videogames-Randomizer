@@ -25,7 +25,7 @@ TEMPLATES = Path(__file__).resolve().parents[2] / "app" / "templates"
 # (address, dialog id, title, a phrase from the body)
 NOTICE_DIALOGS = [
     ("/?notice=sync_cooldown&wait=7", "sync-cooldown-dialog", "Too soon to fetch again", "again in about 7 min"),
-    ("/?notice=sync_busy", "sync-busy-dialog", "We're busy right now", "try fetching your library again in a minute"),
+    ("/?notice=sync_busy", "sync-busy-dialog", "We're busy right now", "try fetching again in a minute"),
     ("/?notice=steam_unavailable", "steam-unavailable-dialog", "Steam isn't answering", "Nothing was lost"),
 ]
 
@@ -113,27 +113,38 @@ def test_a_logged_out_visitor_is_not_shown_messages_about_a_library_they_do_not_
         assert "data-auto-open" not in client.get(address, headers=BROWSER).text
 
 
-def test_picking_with_everything_unticked_is_a_dialog_and_the_library_stays_on_the_page(member_with_games, db):
-    crud.set_included(db, "steam1", [10, 20], False)
+WISHLIST_OUTCOME_DIALOGS = [
+    ("/?wishlist=unreadable", "wishlist-outcome-dialog", "Wishlist not updated", "Your library is up to date. Steam didn't let us read your wishlist, so it was left as it was."),
+    ("/?wishlist=unavailable", "wishlist-outcome-dialog", "Wishlist not updated", "Steam stopped answering before your wishlist could be updated"),
+    ("/?wishlist=truncated", "wishlist-trimmed-dialog", "Wishlist trimmed", "only the 1000 most recently added are kept"),
+]
 
-    page = text_of(member_with_games.post("/randomize"))
 
-    shown = auto_open_dialogs_in(page)
+@pytest.mark.parametrize(("address", "dialog_id", "title", "phrase"), WISHLIST_OUTCOME_DIALOGS, ids=["unreadable", "unavailable", "truncated"])
+def test_a_wishlist_that_was_not_a_plain_success_is_one_dialog_of_its_own(member, address, dialog_id, title, phrase):
+    shown = auto_open_dialogs_in(text_of(member.get(address, headers=BROWSER)))
+
     assert len(shown) == 1
-    assert 'id="none-included-dialog"' in shown[0]
-    assert "Every game is unticked" in shown[0]
-    assert 'id="library"' in page  # the checklist is on the page behind the dialog, so the person can fix it right there
-    assert 'class="error"' not in page
+    assert f'<dialog id="{dialog_id}" class="dialog"' in shown[0]
+    assert f">{title}</h2>" in shown[0]
+    assert phrase in " ".join(shown[0].split())  # the browser collapses the line breaks the template leaves between sentences, so the test does too
 
 
-def test_the_empty_library_dialog_offers_fetching_as_well_as_got_it(member):
-    page = text_of(member.post("/randomize"))
+def test_the_wishlist_sentence_joins_the_librarys_dialog_instead_of_opening_a_second_one(member):
+    shown = auto_open_dialogs_in(text_of(member.get("/?notice=sync_hid&count=2&wishlist=unreadable", headers=BROWSER)))
 
-    shown = auto_open_dialogs_in(page)
     assert len(shown) == 1
-    assert 'id="no-games-dialog"' in shown[0]
-    assert '<form method="dialog"><button class="btn">Got it</button></form>' in shown[0]
-    assert 'action="/games/refresh"' in shown[0]
+    assert 'id="sync-hid-dialog"' in shown[0]
+    assert "2 games are no longer in your Steam library" in shown[0]
+    assert "Steam didn't let us read your wishlist" in shown[0]
+
+
+def test_an_unknown_wishlist_outcome_shows_nothing(member):
+    assert "data-auto-open" not in member.get("/?wishlist=anything", headers=BROWSER).text
+
+
+def test_a_logged_out_visitor_is_not_shown_the_wishlist_outcome(client):
+    assert "data-auto-open" not in client.get("/?wishlist=unreadable", headers=BROWSER).text
 
 
 def test_an_ordinary_visit_opens_no_dialog(member_with_games):

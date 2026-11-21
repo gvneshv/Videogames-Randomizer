@@ -6,6 +6,18 @@
 {# The wishlist panel needs more room than the library alone, so a signed-in page stacks its panels earlier (css: .shell.with-wishlist). #}
 {% block shell_class %}{% if steamid %} with-wishlist{% endif %}{% endblock %}
 
+{% macro wishlist_note(outcome) %}
+    {# The sentence about the wishlist in the answer to "Fetch my games" (?wishlist=, whitelisted in routers/pages.py), or nothing for a plain success.
+       The library is fetched first and kept whatever happens to the wishlist, which is why every one of these says the wishlist was left as it was. #}
+    {%- if outcome == "unreadable" -%}
+        Steam didn't let us read your wishlist, so it was left as it was. If your Steam profile or its game details are private, set them to public and try again.
+    {%- elif outcome == "unavailable" -%}
+        Steam stopped answering before your wishlist could be updated, so it was left as it was. Try again in a few minutes.
+    {%- elif outcome == "truncated" -%}
+        Your wishlist has more than {{ wishlist_max }} games, so only the {{ wishlist_max }} most recently added are kept.
+    {%- endif -%}
+{% endmacro %}
+
 {% macro library_row(game, included, rank, done) %}
     {# A completed game's tick stays saved but is neither shown nor editable (disabled, drawn empty): the game is out of the random pool whatever it says.
        "Completed" is saved at once (library.js, POST /games/completed): the game is never picked at random, but stays listed and on the wallpaper.
@@ -23,7 +35,7 @@
 {% macro wishlist_row(game) %}
     {# One wishlist game: a tick (is it a candidate for "Next I'm buying"), the name, its price if Steam gave one, and the "Bought" button.
        The tick saves by itself a moment after it is changed (wishlist.js, POST /wishlist/ticks); there is no Apply here.
-       wishlist.js builds the same row after a fetch (keep the two in step), always with the name as text, never as markup. #}
+       The name is always text, never markup (Jinja escapes it). #}
     <li data-appid="{{ game.appid }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
@@ -120,66 +132,72 @@
             of <span id="game-count">{{ game_count }}</span> game(s) are in the random pool.
         </p>
 
-        <form action="/games/refresh" method="post" class="inline-form">
-            <button class="btn" type="submit">Fetch my games</button>
-        </form>
+        {# The buttons: a game to play on the left, the one fetch in the middle, a game to buy on the right, and the account buttons below (css: .actions).
+           "Fetch my games" is a plain form: it fetches the library AND the wishlist from Steam (routers/library.py), under one cooldown, and reloads the page.
+           The two pick buttons work through script (wishlist.js, JSON answers shown in a dialog), like the library's Apply: without script they do nothing.
+           Every string the script shows for them is a data-* attribute here, and the wishlist's are on its own panel
+           (a test keeps both lists equal to what the script reads). #}
+        <div class="actions" id="main-actions"
+             data-title-playing="You&rsquo;re playing&hellip;"
+             data-title-none-included="Nothing to pick from" data-none-included="Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply."
+             data-title-no-games="No games fetched yet" data-no-games="Your library is empty, so there is nothing to pick from. Press &quot;Fetch my games&quot; to load it from Steam. If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings."
+             data-title-apply-first="Changes not applied" data-apply-first="You changed the ticks in your library but haven't pressed Apply yet. Press Apply first, so the pick uses your latest choices.">
+            <div class="actions-row">
+                <button class="btn btn-primary action-pick" type="button" id="library-pick">Pick a game for me</button>
+                <form action="/games/refresh" method="post" class="inline-form action-fetch">
+                    <button class="btn" type="submit">Fetch my games</button>
+                </form>
+                <button class="btn btn-primary action-buy" type="button" id="wishlist-pick">Next I&rsquo;m buying</button>
+            </div>
 
-        <form action="/randomize" method="post" class="inline-form">
-            <button class="btn btn-primary" type="submit">Pick a game for me</button>
-        </form>
-
-        {# The wishlist's two buttons work through script (wishlist.js; the answers are JSON), like the library's Apply: without script they do nothing.
-           "Fetch wishlist" copies the wishlist from Steam (its own cooldown, separate from "Fetch my games");
-           "Next I'm buying" picks one of the ticked wishlist games at random, and tells the person in a dialog. #}
-        <button class="btn" type="button" id="wishlist-fetch">Fetch wishlist</button>
-        <button class="btn btn-primary" type="button" id="wishlist-pick">Next I&rsquo;m buying</button>
-
-        {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login only;
-           ending every login of the account ("Log out on all devices") lives in the settings, next to the list of sessions it affects. #}
-        <a class="btn" href="/settings">Settings</a>
-        <form action="/logout" method="post" class="inline-form">
-            <button class="btn" type="submit">Log out</button>
-        </form>
+            {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login only;
+               ending every login of the account ("Log out on all devices") lives in the settings, next to the list of sessions it affects. #}
+            <div class="actions-account">
+                <a class="btn" href="/settings">Settings</a>
+                <form action="/logout" method="post" class="inline-form">
+                    <button class="btn" type="submit">Log out</button>
+                </form>
+            </div>
+        </div>
     {% endif %}
 {% endblock %}
 {% block wishlist %}
     {% if steamid %}
-        {# The wishlist: games the person wants and does not own, copied from Steam by "Fetch wishlist" (routers/wishlist.py).
+        {# The wishlist: games the person wants and does not own, copied from Steam by "Fetch my games", together with the library (routers/library.py).
            There is no hide here and nothing is ever sent back to Steam: "Bought" only checks the library and takes the game off this copy.
            The panel is alphabetical, like the library.
            The data-* attributes hold every string wishlist.js shows (the dialogs' titles and texts, with {placeholders} it fills in), so all text stays in the template.
            One data attribute per answer the server can give (a test keeps the two lists equal). #}
         <aside class="panel library-panel wishlist-panel" id="wishlist-panel" aria-labelledby="wishlist-title"
                data-count-format="{total} on your wishlist, {ticked} ticked"
-               data-fetching="Fetching…" data-updated="Wishlist updated" data-tick-error="The tick could not be saved. Please try again."
+               data-checking="Checking&hellip;" data-tick-error="The tick could not be saved. Please try again."
                data-title-error="Something went wrong" data-error="The request didn't go through. Please try again."
                data-expired="Your session expired. Log in again."
                data-rate-limited="You pressed that button too many times in a short while. Wait a minute and try again."
-               data-title-cooldown="Too soon to fetch again" data-cooldown="You fetched your wishlist a moment ago. You can fetch it again in about {minutes} min."
                data-title-busy="We're busy right now" data-busy="Please try again in a minute."
                data-title-unavailable="Steam isn't answering" data-steam-unavailable="Steam isn't answering right now, so nothing was updated. Nothing was lost. Try again in a few minutes."
-               data-title-unreadable="Steam wouldn't show your wishlist" data-wishlist-unreadable="Steam didn't let us read your wishlist. If your Steam profile or its game details are private, set them to public and try again."
-               data-title-truncated="Wishlist trimmed" data-truncated="Your wishlist has more than {max} games, so only the {max} most recently added are kept."
                data-title-pick="Next I'm buying" data-pick-result="{name}" data-pick-result-priced="{name} ({price})"
                data-title-pick-none="Nothing to pick from" data-none-ticked="Every game on your wishlist is unticked. Tick a game and try again."
-               data-title-pick-empty="No wishlist yet" data-wishlist-empty="There is nothing to pick from yet. Press &quot;Fetch wishlist&quot; to load your wishlist from Steam."
+               data-title-pick-empty="No wishlist yet" data-wishlist-empty="There is nothing to pick from yet. Press &quot;Fetch my games&quot; to load your wishlist from Steam."
                data-title-bought="Marked as bought" data-bought="{name} is in your library now, so it came off your wishlist."
                data-bought-hid="{count} other game(s) are no longer in your Steam library and were hidden. Nothing was deleted: you can bring them back in Settings."
                data-bought-reload="The page will reload to show your library." data-bought-apply="Press Apply, then reload the page to see it in your library."
                data-title-not-yet="Not in your library yet" data-not-yet="{name} isn't in your library yet. Double-check on Steam. A purchase can take a moment to appear."
                data-title-bought-cooldown="Too soon to check again" data-bought-cooldown="Your library was fetched a moment ago and {name} was not in it. Try again in about {minutes} min."
-               data-not-found="That game is not on your wishlist any more. The list was refreshed.">
+               data-not-found="That game is not on your wishlist any more. It was taken off this list, and the next fetch will bring it up to date.">
             <h2 id="wishlist-title">Your wishlist</h2>
             <p class="library-meta">
-                {# Live count, filled in by wishlist.js from data-count-format; the second line is the progress/status line (same pattern as the library's). #}
+                {# Live count, filled in by wishlist.js from data-count-format; the last line is the progress/status line (same pattern as the library's). #}
                 <span id="wishlist-count" class="selected-count">{% if wishlist %}{{ wishlist|length }} on your wishlist, {{ wishlist_ticked_count }} ticked{% endif %}</span>
+                {# The most games that are kept (Settings.max_wishlist_per_user), always shown so nobody is surprised by a longer list being cut. #}
+                <span id="wishlist-limit" class="wishlist-limit">{{ wishlist_max }} games max</span>
                 <span id="wishlist-status" class="status" role="status" aria-live="polite"></span>
             </p>
             <ul id="wishlist" class="library-list wishlist-list" data-bought-label="Bought" data-bought-title="I bought this game"{% if not wishlist %} hidden{% endif %}>
                 {% for game in wishlist %}{{ wishlist_row(game) }}{% endfor %}
             </ul>
             {# Two empty states, exactly one shown at a time (wishlist.js keeps it so): never fetched, and fetched but empty. #}
-            <p id="wishlist-never" class="wishlist-note"{% if wishlist_fetched or wishlist %} hidden{% endif %}>You haven&rsquo;t fetched your wishlist yet. Press &ldquo;Fetch wishlist&rdquo; to copy it from Steam.</p>
+            <p id="wishlist-never" class="wishlist-note"{% if wishlist_fetched or wishlist %} hidden{% endif %}>You haven&rsquo;t fetched your wishlist yet. Press &ldquo;Fetch my games&rdquo; to copy it from Steam, together with your library.</p>
             <p id="wishlist-none" class="wishlist-note"{% if not wishlist_fetched or wishlist %} hidden{% endif %}>Your Steam wishlist is empty.</p>
         </aside>
     {% endif %}
@@ -187,8 +205,9 @@
 {% block scripts %}
     {% from "_dialogs.html" import alert %}
     {# Every message to the person is a dialog built with the `alert` macro (see _dialogs.html); auto-open-dialog.js opens it as a modal.
-       At most one is rendered per page: `error` comes from a POST to /randomize, `notice` from a redirect
-       (`?notice=`, whitelisted in routers/pages.py), and those two never happen together.
+       At most one is rendered per page: `notice` and `wishlist_outcome` come from a redirect (`?notice=` and `?wishlist=`, whitelisted in routers/pages.py),
+       and when both are there the wishlist's outcome is a sentence inside the notice's dialog.
+       The pick buttons' dialog is not one of these: it is opened by script.
        A logged-out visitor can only see the failed-login message; the others describe the library, which they don't have. #}
     {% if not steamid %}
         {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
@@ -207,50 +226,60 @@
                 You can sign in through Steam again at any time to start over with a fresh account.
             {% endcall %}
         {% endif %}
-    {% elif error == "no_games" %}
-        {# "Pick a game" was pressed before any library was fetched. #}
-        {% call alert("no-games-dialog", "No games fetched yet", fetch_button=true) %}
-            Your library is empty, so there is nothing to pick from. Press "Fetch my games" to load it from Steam.
-            If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings.
-        {% endcall %}
-    {% elif error == "none_included" %}
-        {# The library is on the page behind the dialog, so the person can fix this without going anywhere. #}
-        {% call alert("none-included-dialog", "Nothing to pick from") %}
-            Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply.
-        {% endcall %}
     {% elif notice == "sync_cooldown" %}
         {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. #}
         {% call alert("sync-cooldown-dialog", "Too soon to fetch again") %}
-            You fetched your library a moment ago. You can fetch it again in about {{ wait_minutes }} min.
+            You fetched your library and wishlist a moment ago. You can fetch them again in about {{ wait_minutes }} min.
         {% endcall %}
     {% elif notice == "sync_busy" %}
-        {% call alert("sync-busy-dialog", "We're busy right now") %}Please try fetching your library again in a minute.{% endcall %}
+        {% call alert("sync-busy-dialog", "We're busy right now") %}Please try fetching again in a minute.{% endcall %}
     {% elif notice == "sync_hid" %}
         {# Outcome of "Fetch my games": Steam no longer lists some games the person had, so they were hidden (crud.sync_library). #}
         {% call alert("sync-hid-dialog", "Library updated") %}
             {{ hidden_count }} {{ "game is" if hidden_count == 1 else "games are" }} no longer in your Steam library, so {{ "it was" if hidden_count == 1 else "they were" }} hidden.
             Nothing was deleted: you can bring {{ "it" if hidden_count == 1 else "them" }} back in Settings, under Hidden games.
+            {{ wishlist_note(wishlist_outcome) }}
         {% endcall %}
     {% elif notice == "sync_empty" %}
         {% call alert("sync-empty-dialog", "Steam listed no games") %}
             Steam returned an empty library, so nothing was hidden and nothing changed. Check that your Steam profile's game details are set to public, then try again.
+            {{ wishlist_note(wishlist_outcome) }}
         {% endcall %}
     {% elif notice == "sync_threshold" %}
         {% call alert("sync-threshold-dialog", "Nothing was hidden") %}
             Many of your games were missing from Steam's answer, which looks more like a Steam hiccup than a real change, so none were hidden. New games were added.
-            Try again later; you can also hide games yourself with the Hide button.
+            Try again later. You can also hide games yourself with the Hide button.
+            {{ wishlist_note(wishlist_outcome) }}
         {% endcall %}
     {% elif notice == "steam_unavailable" %}
         {% call alert("steam-unavailable-dialog", "Steam isn't answering") %}
-            Steam isn't answering right now, so your library wasn't updated. Nothing was lost; try again in a few minutes.
+            Steam isn't answering right now, so your library wasn't updated. Nothing was lost. Try again in a few minutes.
         {% endcall %}
+    {% elif wishlist_outcome %}
+        {# The library was fetched without anything to report, but the wishlist was not a plain success (?wishlist=). #}
+        {% if wishlist_outcome == "truncated" %}
+            {% call alert("wishlist-trimmed-dialog", "Wishlist trimmed") %}{{ wishlist_note(wishlist_outcome) }}{% endcall %}
+        {% else %}
+            {% call alert("wishlist-outcome-dialog", "Wishlist not updated") %}Your library is up to date. {{ wishlist_note(wishlist_outcome) }}{% endcall %}
+        {% endif %}
     {% endif %}
     <script src="/static/js/auto-open-dialog.js" defer></script>
     {% if account_id %}<script src="/static/js/account-id.js" defer></script>{% endif %}
     {% if steamid %}
-        {# One dialog for everything wishlist.js has to say (an error, the pick, the outcome of "Bought");
-        the script fills in the title and the sentence from the panel's data-* strings. #}
-        {% call alert("wishlist-dialog", "", auto_open=false) %}<span id="wishlist-dialog-text"></span>{% endcall %}
+        {# One dialog for everything wishlist.js has to say (a pick, an error, the outcome of "Bought"):
+           the script fills in the title and the sentence from the data-* strings of the main panel and the wishlist panel.
+           It has two buttons the `alert` macro has not:
+           "Pick again" (a pick shows it) and "Fetch my games" (shown when there was nothing to pick from because nothing was fetched yet).
+           The fetch form is NOT exempt from library.js's unapplied-ticks guard (only forms with method="dialog" are). #}
+        <dialog id="action-dialog" class="dialog" aria-labelledby="action-dialog-title">
+            <h2 id="action-dialog-title"></h2>
+            <p id="action-dialog-text"></p>
+            <div class="dialog-actions">
+                <form method="dialog"><button class="btn btn-primary">Got it</button></form>
+                <button class="btn" type="button" id="action-dialog-again" hidden>Pick again</button>
+                <form action="/games/refresh" method="post" id="action-dialog-fetch" hidden><button class="btn" type="submit">Fetch my games</button></form>
+            </div>
+        </dialog>
         <script src="/static/js/wishlist.js" defer></script>
     {% endif %}
     {% if library %}

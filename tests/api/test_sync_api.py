@@ -1,9 +1,10 @@
-"""HTTP-level tests for POST /games/refresh: cooldown, concurrency cap and Steam failures.
+"""HTTP-level tests for POST /games/refresh ("Fetch my games": the library AND the wishlist): cooldown, concurrency cap and Steam failures.
 
-Steam is replaced by a stub (`app.routers.library.get_owned_games`), so these never touch the network.
+Steam is replaced by a stub (`app.routers.library.get_owned_games`, `get_wishlist` and `get_store_items`), so these never touch the network.
 """
 
 import asyncio
+import datetime
 import logging
 
 import httpx
@@ -20,7 +21,8 @@ from app.main import app
 from app.db.models import User
 from app.steam.client import Game as SteamGame
 from app.steam import client as steam_client
-from app.steam.client import SteamRequestError, SteamUnavailableError
+from app.config import settings
+from app.steam.client import SteamRequestError, SteamUnavailableError, StoreItem, WishlistAccessError, WishlistEntry
 
 BROWSER = {"accept": "text/html,application/xhtml+xml"}
 
@@ -39,8 +41,18 @@ def db():
 @pytest.fixture
 def steam(monkeypatch):
     """Stub Steam.
-    `state["calls"]` counts library fetches; set `state["error"]` to make the next fetches fail."""
-    state = {"calls": 0, "error": None, "games": [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Portal")]}
+    `state["calls"]` counts library fetches and `state["error"]` makes them fail;
+    `state["wishlist_calls"]` and `state["wishlist_error"]` are the same for the wishlist (the list of `state["wishlist"]` entries, empty unless a test fills it)."""
+    state = {
+        "calls": 0,
+        "error": None,
+        "games": [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Portal")],
+        "wishlist_calls": 0,
+        "wishlist_error": None,
+        "wishlist": [],
+        "items_calls": [],
+        "items_error": None,
+    }
 
     async def fake_owned(steamid, api_key):
         state["calls"] += 1
@@ -48,10 +60,24 @@ def steam(monkeypatch):
             raise state["error"]
         return state["games"]
 
+    async def fake_wishlist(steamid, api_key):
+        state["wishlist_calls"] += 1
+        if state["wishlist_error"]:
+            raise state["wishlist_error"]
+        return state["wishlist"]
+
+    async def fake_items(appids):
+        state["items_calls"].append(list(appids))
+        if state["items_error"]:
+            raise state["items_error"]
+        return [StoreItem(appid=appid, name=f"Wish {appid}", price_usd_cents=999) for appid in appids]
+
     async def no_name(steamid, api_key):
         return None
 
     monkeypatch.setattr("app.routers.library.get_owned_games", fake_owned)
+    monkeypatch.setattr("app.routers.library.get_wishlist", fake_wishlist)
+    monkeypatch.setattr("app.routers.library.get_store_items", fake_items)
     monkeypatch.setattr("app.routers.common.get_persona_name", no_name)
     return state
 
@@ -239,3 +265,163 @@ def test_other_exceptions_are_still_not_swallowed_by_that_handler(client, steam,
 
     with pytest.raises(RuntimeError, match="a bug"):
         client.post("/games/refresh", headers=BROWSER)
+
+# ---- the wishlist rides along with the library --------------------------------------------------------------------------------------
+
+THEN = datetime.datetime(2026, 1, 1)
+
+
+def _wish(*appids):
+    return [WishlistEntry(appid=appid, priority=n, date_added=THEN) for n, appid in enumerate(appids)]
+
+
+def test_one_press_fetches_the_library_and_the_wishlist(client, db, steam, login_as):
+    login_as(client, "steam1")
+    steam["wishlist"] = _wish(500, 600)
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/"  # a plain success says nothing
+    assert steam["calls"] == 1 and steam["wishlist_calls"] == 1
+    assert {g.name for g in crud.get_user_games(db, "steam1")} == {"Half-Life", "Portal"}
+    assert {g.name for g in crud.get_wishlist_games(db, "steam1")} == {"Wish 500", "Wish 600"}
+    assert crud.get_wishlist_fetched_at(db, "steam1") is not None
+
+
+def test_there_is_one_cooldown_for_both(client, steam, login_as):
+    login_as(client, "steam1")
+    client.post("/games/refresh")
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"].startswith("/?notice=sync_cooldown")
+    assert steam["calls"] == 1 and steam["wishlist_calls"] == 1
+
+
+def test_an_empty_wishlist_is_still_a_fetched_one(client, db, steam, login_as):
+    login_as(client, "steam1")
+
+    client.post("/games/refresh")
+
+    assert crud.get_wishlist_games(db, "steam1") == []
+    assert crud.get_wishlist_fetched_at(db, "steam1") is not None  # "fetched, and empty", not "never fetched"
+
+
+def test_steam_being_down_for_the_library_means_the_wishlist_is_not_even_asked(client, db, steam, login_as):
+    login_as(client, "steam1")
+    steam["error"] = SteamUnavailableError("down")
+
+    client.post("/games/refresh")
+
+    assert steam["wishlist_calls"] == 0
+    assert crud.get_wishlist_fetched_at(db, "steam1") is None
+
+
+def test_a_wishlist_steam_would_not_show_keeps_the_library_and_the_old_wishlist_and_the_cooldown(client, db, steam, login_as):
+    login_as(client, "steam1")
+    steam["wishlist"] = _wish(500)
+    client.post("/games/refresh")
+    db.expire_all()
+    db.get(User, "steam1").last_synced_at = None  # as if the cooldown had run out
+    db.commit()
+    steam["games"] = [SteamGame(appid=10, name="Half-Life"), SteamGame(appid=20, name="Portal"), SteamGame(appid=30, name="Doom")]
+    steam["wishlist_error"] = WishlistAccessError("15")
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/?wishlist=unreadable"
+    assert {g.name for g in crud.get_user_games(db, "steam1")} == {"Half-Life", "Portal", "Doom"}  # the library part still counted
+    assert {g.name for g in crud.get_wishlist_games(db, "steam1")} == {"Wish 500"}  # and the wishlist is as it was
+    assert client.post("/games/refresh").headers["location"].startswith("/?notice=sync_cooldown")  # asking again straight away would get the same answer
+
+
+def test_a_steam_outage_during_the_wishlist_gives_the_cooldown_back(client, db, steam, login_as):
+    login_as(client, "steam1")
+    steam["wishlist_error"] = SteamUnavailableError("down")
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/?wishlist=unavailable"
+    assert {g.name for g in crud.get_user_games(db, "steam1")} == {"Half-Life", "Portal"}
+    assert crud.get_wishlist_fetched_at(db, "steam1") is None  # still "never fetched"
+
+    steam["wishlist_error"] = None  # Steam recovers, and the person may retry at once
+    assert client.post("/games/refresh").headers["location"] == "/"
+    assert steam["wishlist_calls"] == 2
+
+
+def test_a_bug_in_the_wishlist_step_gives_the_cooldown_back_too(db, steam, login_as):
+    quiet = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
+    crud.get_or_create_user(db, "steam1")
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        login_as(quiet, "steam1")
+        steam["wishlist_error"] = RuntimeError("bug")
+
+        assert quiet.post("/games/refresh").status_code == 500
+
+        db.expire_all()
+        assert db.get(User, "steam1").last_synced_at is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_a_wishlist_longer_than_the_cap_is_cut_and_the_page_says_so(client, db, steam, login_as, monkeypatch):
+    login_as(client, "steam1")
+    monkeypatch.setattr(settings, "max_wishlist_per_user", 2)
+    steam["wishlist"] = [WishlistEntry(appid=n, priority=n, date_added=THEN + datetime.timedelta(days=n)) for n in (1, 2, 3)]
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/?wishlist=truncated"
+    assert {g.appid for g in crud.get_wishlist_games(db, "steam1")} == {2, 3}  # the most recently added are kept
+
+
+def test_the_library_and_the_wishlist_outcomes_travel_together(client, db, steam, login_as):
+    login_as(client, "steam1")
+    client.post("/games/refresh")
+    db.expire_all()
+    db.get(User, "steam1").last_synced_at = None
+    db.commit()
+    steam["games"] = [SteamGame(appid=10, name="Half-Life")]  # Portal is gone from Steam's answer: it is hidden (within the free allowance)
+    steam["wishlist_error"] = WishlistAccessError("15")
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/?notice=sync_hid&count=1&wishlist=unreadable"
+
+
+def test_only_the_wishlist_games_that_will_be_stored_are_asked_about(client, steam, login_as, monkeypatch):
+    login_as(client, "steam1")
+    monkeypatch.setattr(settings, "max_wishlist_per_user", 3)
+    steam["wishlist"] = [WishlistEntry(n, 0, THEN + datetime.timedelta(days=n)) for n in range(1, 6)]
+
+    client.post("/games/refresh")
+
+    assert sorted(steam["items_calls"][0]) == [3, 4, 5]  # the newest three: the others cost no store call
+
+
+def test_an_outage_in_the_second_wishlist_call_stores_nothing_and_keeps_the_old_list(client, db, steam, login_as):
+    login_as(client, "steam1")
+    steam["wishlist"] = _wish(500)
+    client.post("/games/refresh")
+    db.expire_all()
+    db.get(User, "steam1").last_synced_at = None
+    db.commit()
+    steam["wishlist"] = _wish(77)
+    steam["items_error"] = SteamUnavailableError("HTTP 500")
+
+    response = client.post("/games/refresh")
+
+    assert response.headers["location"] == "/?wishlist=unavailable"
+    assert {g.appid for g in crud.get_wishlist_games(db, "steam1")} == {500}  # half an answer is never stored
+
+
+def test_a_wishlist_steam_will_not_show_is_logged_by_its_number_and_never_by_the_key(client, steam, login_as, caplog):
+    login_as(client, "steam1")
+    caplog.set_level(logging.DEBUG)
+    steam["wishlist_error"] = WishlistAccessError("15")
+
+    client.post("/games/refresh")
+
+    assert "eresult 15" in caplog.text and settings.steam_api_key not in caplog.text

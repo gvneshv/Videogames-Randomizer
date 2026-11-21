@@ -74,14 +74,13 @@ def test_index_renders_checkbox_state_from_the_database(client, two_games, login
     assert "checked" not in inputs["20"]
 
 
-def test_randomize_with_everything_unticked_still_shows_the_library(client, two_games, login_as):
+def test_randomize_with_everything_unticked_says_so(client, two_games, login_as):
     login_as(client, "steam1")
     client.post("/games/inclusion", json={"exclude": [10, 20]})
 
-    html = client.post("/randomize").text
+    response = client.post("/randomize")
 
-    assert "Every game is unticked" in html
-    assert 'id="library"' in html  # the user can fix it without leaving the page
+    assert response.status_code == 404 and response.json()["detail"] == "none_included"
 
 
 def test_index_greets_the_user_by_display_name_and_falls_back_to_steamid(client, two_games, db, login_as):
