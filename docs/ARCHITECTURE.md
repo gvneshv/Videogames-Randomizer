@@ -380,22 +380,29 @@ It is derived data: if the volume is lost, users regenerate it.
     `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
 - **Wishlist (backend and panel built; the game card is not).** Games the person does NOT own, so they do not fit `folder_games` (which points at `user_games`). `wishlist_games(steamid FK, appid FK, priority,
   date_added, included_in_pick)`, keyed by (steamid, appid), model `WishlistGame`, migration `a3d7f1c85e92`; code in `crud` (`sync_wishlist`, `get_wishlist_games`, `set_wishlist_ticks`,
-  `get_wishlist_pick_pool`, `remove_from_wishlist`, `claim_wishlist_fetch`), Steam calls in `app/steam/client.py` (`get_wishlist`, `get_store_items`), endpoints in `routers/wishlist.py`.
+  `get_wishlist_pick_pool`, `remove_from_wishlist`), Steam calls in `app/steam/client.py` (`get_wishlist`, `get_store_items`), the fetch in `routers/library.py` (with the library, see Limits) and the other endpoints in `routers/wishlist.py`.
   - **What Steam really answers** (recorded with `scripts/probe_wishlist.py` on 2026-11-19): `IWishlistService/GetWishlist/v1` needs the Web API key; without one it answers HTTP 200 with an
     EMPTY `response` and the header `x-eresult: 15`, which looks exactly like an empty wishlist, so the client reads the header (1 = fine) and never trusts the body alone. Its items are
     `appid`, `priority`, `date_added` (Unix seconds). `IStoreBrowseService/GetItems/v1` answers the same with and without a key: `name`, and the price as the STRING
-    `best_purchase_option.final_price_in_cents`. So only the wishlist itself needs the key. **Not tested:** what a private profile answers with a valid key (the code treats any eresult other
-    than 1 as "could not read it", `502 wishlist_unreadable`, and an empty list with eresult 1 as an empty wishlist, so a private profile that answers the second way would empty the stored copy),
-    and what a wishlist longer than a few hundred games does to GetItems (`STORE_ITEMS_PER_REQUEST = 50` ids per request is a modest guess, not a measured limit).
+    `best_purchase_option.final_price_in_cents`. So only the wishlist itself needs the key. **Private profiles:** the owner reported on 2026-11-21 that both the library and the wishlist fetch worked for a private profile. Not recorded is whether
+    that was the account that owns the API key, which Steam may treat differently from other people's accounts (I am not certain), so the privacy hints in the messages and the legal texts stay as they were until a second account has been tried.
+    The code treats any eresult other than 1 as "could not read it" (`?wishlist=unreadable`) and an empty list with eresult 1 as an empty wishlist, so a private profile that answered the second way would empty the stored copy.
+    Also not measured:
+    what a wishlist longer than a few hundred games does to GetItems (`STORE_ITEMS_PER_REQUEST = 50` ids per request is a modest guess, not a measured limit).
   - **A mirror of Steam's list.** A fetch adds new games (ticked), refreshes `priority` and `date_added`, and drops games Steam no longer lists (bought, or removed on Steam); a person's tick
     survives every re-fetch. An empty answer empties the copy: there is no other way to clear it, and the loss is only the ticks. Alphabetical order is by name, as everywhere (Python's `casefold()`);
     `priority` and `date_added` are stored and not used yet.
   - **Names, covers, prices.** Names go into the shared `games` table (a game Steam does not name gets "App <id>", which never overwrites a real name). A **cover needs no column**: the
     portrait URL is built from the appid (`app/wallpaper/covers.py`). The price is `games.price_usd_cents` + `price_fetched_at`, read from the US store only, because the table is shared by everyone;
     it is a hint, as old as its date. Free, unreleased and not-for-sale games have no purchase option, so no price.
-  - **Limits.** `POST /wishlist/fetch` and `POST /wishlist/bought`: 5 a minute per address (`WISHLIST_FETCH_LIMIT`), a per-person cooldown on its own clock (`users.wishlist_fetched_at`,
-    `WISHLIST_COOLDOWN_SECONDS`, 600) so a library fetch does not use it up, and a per-process slot pool (503 `busy`, like the library). The cap is `max_wishlist_per_user` (1000, quoted in the
-    privacy policy, a test ties the two); a longer wishlist keeps the most recently added games and says `truncated`. Only the games that will be kept are asked about.
+  - **One fetch, one cooldown.** "Fetch my games" (`POST /games/refresh`, `routers/library.py`) fetches the library FIRST and then the wishlist, under the one cooldown `users.last_synced_at`
+    (`SYNC_COOLDOWN_SECONDS`, 600), the one slot pool and the one 5-a-minute address limit. There is no separate wishlist button, clock or setting any more. The library is stored before the wishlist is
+    tried and is never undone by it. What the wishlist did is carried back on the redirect as `?wishlist=` next to `?notice=` (whitelisted in `routers/pages.py`): `unreadable` (Steam answered but would not show the list: the
+    cooldown is KEPT, asking again straight away gets the same answer), `unavailable` (Steam stopped answering: the cooldown is GIVEN BACK so a retry is possible at once), `truncated` (it worked, the list was cut to the cap).
+    A plain success says nothing. If the library part fails, the wishlist is not even asked for. Nothing of the wishlist is stored unless both of its Steam answers (the list, then the game details) arrived.
+    `users.wishlist_fetched_at` is no longer a cooldown: `sync_wishlist` stamps it in the same transaction as the list, which is what "never fetched" is judged by.
+  - **Other limits.** `POST /wishlist/bought` has the same 5 a minute (`WISHLIST_FETCH_LIMIT`), the library's cooldown and a slot pool of its own (503 `busy`). The cap is `max_wishlist_per_user` (1000, quoted in the
+    privacy policy and shown under the panel's count as "N games max", a test ties them); a longer wishlist keeps the most recently added games and says `truncated`. Only the games that will be kept are asked about.
   - **"Bought"** takes a game off the stored wishlist only once the library holds it (a hidden game still counts as owned): if the library already has it there is no Steam call; otherwise the library
     is fetched through the SAME cooldown as "Fetch my games" and merged the same way (with the same hide guards). If the game is still missing, `bought: false`, and the page says to double-check on Steam.
     Steam's own wishlist cannot be changed from here.
@@ -403,17 +410,22 @@ It is derived data: if the volume is lost, users regenerate it.
     dropped by the next fetch, or by "Bought"). There is no hide for wishlist games.
   - **Privacy and deletion.** A row in the policy table, the export (`wishlist` section and `wishlist_last_fetched_at`), `crud.delete_user`, the copy script and the drift tests all cover it.
   - **The panel** (`index.html` aside `#wishlist-panel`, `static/js/wishlist.js`, `routers/pages.py` `index_context`). Server-rendered from the stored copy, so the first paint needs no script; the script
-    only adds the buttons. Rules worth knowing before touching it:
+    only adds the behaviour. Rules worth knowing before touching it:
+    - **The buttons** are in the centre: a game to play (`#library-pick`) on the left, "Fetch my games" (a plain form) in the middle, a game to buy (`#wishlist-pick`) on the right, Settings and Log out below.
+      The three in a row are a CSS container query on the panel's own width (31rem), so the panel stacks them (fetch first) when the neighbours leave it too little room.
+      Both picks are JSON calls shown in the one dialog, each with "Pick again". `POST /randomize` answers `{appid, name}` or 404 `no_games` / `none_included`, and there is no page for the result any more.
+      The library pick asks to press Apply first when the library has unapplied ticks (it would pick from what the server holds), and fetching from the dialog goes through library.js's unapplied-ticks guard like any other form.
     - **Layout.** Signed in: library | centre | wishlist, as grid classes on `.workspace` (`has-library`, `has-wishlist`) plus `with-wishlist` on `.shell` (the `shell_class` block in `base.html`).
       The side columns are `clamp()` widths so the centre keeps about 430px at 1024px wide. At 60rem and below everything stacks and the page scrolls (the older 52rem rule still applies to pages
       without the panel); each list gets a `max-height` so a long list does not push the others out of sight.
     - **Two states, no hide.** "Never fetched" (`users.wishlist_fetched_at` is NULL) and "fetched but empty" are different messages; the panel always lists the stored games alphabetically.
     - **Ticks save by themselves** (unlike the library's Apply): changes are collected for 600 ms and sent as ONE `POST /wishlist/ticks`; a fetch or a pick sends them first so the server copy is what the
       person sees, and `pagehide` sends what is left with `keepalive`. A failed save puts the boxes back to what the server holds.
-    - **Messages** are all one shared `<dialog>` (`#wishlist-dialog`); every string is a `data-*` attribute of the aside, and drift tests tie those, the `text.*` keys in the script and the `detail`
-      codes of the router together. A game name is always put in with `textContent`, never as markup.
+    - **Messages** of the script are all one shared `<dialog>` (`#action-dialog`); every string is a `data-*` attribute of the centre panel (`#main-actions`) or of the aside, and drift tests tie those, the `text.*` keys in the script and the `detail`
+      codes of the routers together. The outcome of a fetch is a notice dialog rendered by the server (`wishlist_note` in `index.html`), not the script's. A game name is always put in with `textContent`, never as markup.
+    - **No semicolons** in anything a person reads (templates and their `data-*` strings): `tests/unit/test_user_facing_text.py` fails on one.
     - **"Bought"** reloads the page when the library changed and nothing is waiting in the library's Apply, otherwise it says to press Apply first (a reload would lose those ticks).
-    - **Prices** are the US store's price at the last fetch (`format_usd`), shown only when known. Without script the panel still lists the games; its buttons do nothing (as the library's Apply).
+    - **Prices** are the US store's price at the last fetch (`format_usd`), shown only when known. Without script the panel still lists the games and "Fetch my games" still works (it is a form), but the two pick buttons, the ticks and "Bought" do nothing (as the library's Apply).
     - **Not built yet:** the game card that a click on a name will open.
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column

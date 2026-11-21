@@ -1,4 +1,4 @@
-"""Library endpoints: fetch the user's games from Steam, and save the checklist ticks.
+"""Library endpoints: fetch the user's games and wishlist from Steam (one button, one cooldown), and save the checklist ticks.
 
 Slice 2 added real persistence: the game list lives in the DB keyed by SteamID (the session cookie holds only the SteamID),
 so it survives restarts and works across several worker processes.
@@ -9,7 +9,9 @@ bringing it back is in routers/account_settings.py.
 """
 
 import asyncio
+import logging
 import math
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -21,7 +23,9 @@ from app.db import crud
 from app.db.session import get_db, run_db
 from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
-from app.steam.client import SteamUnavailableError, get_owned_games
+from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_wishlist
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -53,15 +57,45 @@ class CompletedChanges(BaseModel):
     uncomplete: list[int] = []
 
 
+async def _fetch_wishlist(db: Session, steamid: str) -> str | None:
+    """Copy the person's Steam wishlist into the database.
+    Returns None when it worked, or a short word for what the page should say about it.
+
+    "unavailable": Steam stopped answering (a transient failure, worth a retry), "unreadable": Steam answered but would not show the list (see WishlistAccessError),
+    "truncated": it worked, but the list was longer than `max_wishlist_per_user` so only the most recently added games were kept.
+    Nothing is stored unless BOTH Steam answers (the list, then the game details) arrived, so a failure leaves the old wishlist exactly as it was.
+    Anything else (our bug, a bad API key) is not caught: the caller releases the cooldown and lets it surface.
+    """
+    try:
+        entries = await get_wishlist(steamid, settings.steam_api_key)
+        # Only the games that will be stored are asked about: a very long wishlist must not cost a call per fifty games it cannot keep.
+        wanted, _truncated = crud.limit_wishlist(entries, settings.max_wishlist_per_user)
+        items = await get_store_items([entry.appid for entry in wanted])
+        result = await run_db(crud.sync_wishlist, db, steamid, entries, items, cap=settings.max_wishlist_per_user)
+    except SteamUnavailableError:
+        return "unavailable"
+    except WishlistAccessError as error:
+        # WARNING, not ERROR: with a good key this is usually the person's privacy setting, which is not our bug. With a bad one it is, and the number tells which.
+        logger.warning("Steam would not show a wishlist (eresult %s)", error.eresult)
+        return "unreadable"
+    return "truncated" if result.truncated else None
+
+
 @router.post("/games/refresh")
 @limiter.limit(REFRESH_LIMIT)
 async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):  # `request`: see app/ratelimit.py
-    """Fetch the user's library from Steam and merge it into the DB.
+    """Fetch the user's library AND wishlist from Steam and merge them into the DB.
+    This is the one "Fetch my games" button.
 
     Guarded three ways, because this is the one expensive endpoint (see docs/ARCHITECTURE.md, section 5):
     a per-process cap on simultaneous syncs, a per-user cooldown, and Steam failures that don't burn the user's cooldown.
     A per-IP rate limit (app/ratelimit.py) sits in front of all three.
-    Every outcome redirects back to the index page; the reason is carried in `?notice=` and shown there.
+    Every outcome redirects back to the index page; the reason is carried in `?notice=` (the library) and `?wishlist=` (the wishlist) and shown there.
+
+    The library comes first and is the part that matters: if Steam does not answer for it, nothing else is tried and nothing is stored.
+    Once it is stored, the wishlist is a second step that can fail on its own without undoing the first (the page says so).
+    The cooldown is kept after a wishlist that Steam would not show ("unreadable": asking again straight away gets the same answer)
+    and given back after a Steam outage, so the person can retry at once.
     """
     if steamid is None:
         return RedirectResponse("/", status_code=303)
@@ -95,16 +129,27 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
             await run_db(crud.release_sync_claim, db, steamid, claim)
             raise
 
+        try:
+            wishlist_outcome = await _fetch_wishlist(db, steamid)
+        except Exception:
+            await run_db(crud.release_sync_claim, db, steamid, claim)
+            raise
+        if wishlist_outcome == "unavailable":
+            await run_db(crud.release_sync_claim, db, steamid, claim)
+
     # Outside the slot: it is one cheap best-effort call and shouldn't hold a sync slot while it waits on Steam.
     await refresh_persona_name(db, steamid)
     # Say so when the sync did something beyond adding games: hiding must never happen silently, and a skipped hide explains why a gone game is still listed.
+    params: dict[str, str | int] = {}
     if result.hidden:
-        return RedirectResponse(f"/?notice=sync_hid&count={result.hidden}", status_code=303)
-    if result.skipped == "empty":
-        return RedirectResponse("/?notice=sync_empty", status_code=303)
-    if result.skipped == "threshold":
-        return RedirectResponse("/?notice=sync_threshold", status_code=303)
-    return RedirectResponse("/", status_code=303)
+        params = {"notice": "sync_hid", "count": result.hidden}
+    elif result.skipped == "empty":
+        params = {"notice": "sync_empty"}
+    elif result.skipped == "threshold":
+        params = {"notice": "sync_threshold"}
+    if wishlist_outcome:
+        params["wishlist"] = wishlist_outcome
+    return RedirectResponse(f"/?{urlencode(params)}" if params else "/", status_code=303)
 
 
 @router.post("/games/inclusion")

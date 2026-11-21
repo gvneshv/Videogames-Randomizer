@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     release_stage: str = "Private Beta"
     # Minimum time between two "Fetch my games" calls to Steam for the same user.
     # Re-fetching only matters right after buying something, so 10 minutes costs users nothing but caps what one person (or a script pressing the button) can make us do.
+    # One clock for the library and the wishlist: the button fetches both.
     sync_cooldown_seconds: int = 600
     # How many library syncs one worker process runs at the same time; further requests are told to retry shortly instead of queueing.
     # The limit is per process (see docs/ARCHITECTURE.md, "Per-process state").
@@ -68,9 +69,6 @@ class Settings(BaseSettings):
     # An empty answer never hides anything, whatever the sizes.
     sync_hide_max_share: float = 0.5
     sync_hide_free_allowance: int = 10
-    # Minimum time between two "Fetch wishlist" calls to Steam for the same person (same idea as `sync_cooldown_seconds`, and its own clock:
-    # a wishlist fetch asks Steam once for the list and once more for every `STORE_ITEMS_PER_REQUEST` games on it, so it is the heavier call).
-    wishlist_cooldown_seconds: int = 600
     # How many games of one person's Steam wishlist are stored (see models.WishlistGame).
     # A cap, not a feature: it bounds the rows one account can add to the shared `games` table and the number of Steam calls one fetch makes.
     # A longer wishlist is cut to the most recently added games and the person is told (`truncated`).

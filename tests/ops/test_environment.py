@@ -27,7 +27,6 @@ def test_settings_use_the_forced_test_environment():
     assert settings.smtp_host == "" and settings.smtp_security == "starttls" and settings.smtp_from == ""
     assert settings.sync_cooldown_seconds == 600
     assert settings.max_concurrent_syncs == 4
-    assert settings.wishlist_cooldown_seconds == 600
     assert settings.max_wishlist_per_user == 1000
     assert settings.session_max_age_seconds == 30 * 24 * 60 * 60
     assert settings.db_pool_size == 10

@@ -429,7 +429,7 @@ class SyncClaim:
 def _claim_timestamp(
     db: Session, steamid: str, column: InstrumentedAttribute[datetime.datetime | None], cooldown_seconds: int, now: datetime.datetime | None
 ) -> SyncClaim:
-    """The atomic "may this person call Steam now?" check behind claim_sync and claim_wishlist_fetch, for the timestamp column `column` of `users`.
+    """The atomic "may this person call Steam now?" check behind claim_sync, for the timestamp column `column` of `users`.
 
     The check and the write are ONE conditional UPDATE ("set the column to now where it is NULL or old enough"),
     so two simultaneous requests - a double-click, two tabs, two worker processes - cannot both win: the database lets exactly one UPDATE match.
@@ -476,17 +476,6 @@ def claim_sync(
 def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
     """Give back a granted library claim after a failed fetch, so the user can retry immediately (see _release_timestamp)."""
     _release_timestamp(db, steamid, User.last_synced_at, claim)
-
-
-def claim_wishlist_fetch(db: Session, steamid: str, cooldown_seconds: int, now: datetime.datetime | None = None) -> SyncClaim:
-    """The same as claim_sync, for the wishlist: its own clock (`users.wishlist_fetched_at`), so fetching one does not lock out the other."""
-    return _claim_timestamp(db, steamid, User.wishlist_fetched_at, cooldown_seconds, now)
-
-
-def release_wishlist_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
-    """Give back a granted wishlist claim after a failed fetch.
-    A first fetch that failed leaves "never fetched" as it was."""
-    _release_timestamp(db, steamid, User.wishlist_fetched_at, claim)
 
 
 def get_user_games(db: Session, steamid: str, *, included_only: bool = False) -> list[Game]:
@@ -850,6 +839,7 @@ def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], i
     Names go into the shared `games` table, like owned games' names: a game Steam names is stored under that name; one it does not name gets the placeholder "App <id>",
     which only ever fills a MISSING row and is replaced by the real name as soon as one is known. Prices are written for the games Steam answered for, even with None.
     All of it is one transaction, so a failure part-way leaves the old wishlist as it was.
+    `users.wishlist_fetched_at` is stamped in that same transaction, so it only ever moves when the stored copy really matches Steam's list.
     """
     kept, truncated = limit_wishlist(entries, cap)
     info = {item.appid: item for item in items}
@@ -890,6 +880,7 @@ def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], i
             where=or_(WishlistGame.priority != stmt.excluded.priority, WishlistGame.date_added.is_distinct_from(stmt.excluded.date_added)),
         )
         db.execute(stmt)
+    db.execute(update(User).where(User.steamid == steamid).values(wishlist_fetched_at=now))
     db.commit()
     return WishlistSyncResult(count=len(kept), added=len(listed - existing), removed=len(gone), truncated=truncated)
 

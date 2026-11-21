@@ -65,9 +65,10 @@ class User(Base):
     # NULL = not issued yet: it is issued at the user's next sign-in (crud.ensure_account_id), which is also how users from before this column get one.
     account_id_encrypted: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # When this person's wishlist fetch last started (naive UTC, crud.claim_wishlist_fetch); NULL = never fetched.
-    # Same double duty as `last_synced_at`: the cooldown timestamp, set BEFORE Steam is called, and also the only way to tell "never fetched"
-    # (the panel invites a first fetch) from "fetched, and the wishlist is empty" (the panel says so), because an empty list is the same table state in both cases.
+    # When the stored wishlist last matched Steam's list (naive UTC, written by crud.sync_wishlist in the same transaction as the list); NULL = never fetched.
+    # Not a cooldown: the one cooldown for "Fetch my games" (library and wishlist together) is `last_synced_at`.
+    # It is the only way to tell "never fetched" (the panel invites a first fetch) from "fetched, and the wishlist is empty" (the panel says so),
+    # because an empty list is the same table state in both cases.
     wishlist_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")

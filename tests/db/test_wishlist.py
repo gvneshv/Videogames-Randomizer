@@ -320,45 +320,30 @@ def test_a_hidden_game_is_still_owned(db):
 # ---- the cooldown ----------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_wishlist_has_a_cooldown_of_its_own(db):
+def test_storing_a_wishlist_stamps_it_as_fetched_and_leaves_the_librarys_clock_alone(db):
     now = datetime.datetime(2026, 11, 19, 12, 0, 0)
+    crud.claim_sync(db, ME, 600, now=now)  # the one cooldown, taken by "Fetch my games" before anything is asked of Steam
+    assert crud.get_wishlist_fetched_at(db, ME) is None  # a claim says nothing about the wishlist: it may still fail
 
-    first = crud.claim_wishlist_fetch(db, ME, 600, now=now)
-    again = crud.claim_wishlist_fetch(db, ME, 600, now=now + datetime.timedelta(seconds=100))
-    later = crud.claim_wishlist_fetch(db, ME, 600, now=now + datetime.timedelta(seconds=600))
+    crud.sync_wishlist(db, ME, [], [], cap=1000)
 
-    assert first.granted and not again.granted and again.retry_after == 500 and later.granted
-    assert crud.get_wishlist_fetched_at(db, ME) == now + datetime.timedelta(seconds=600)
-
-
-def test_the_wishlist_clock_and_the_library_clock_are_separate(db):
-    now = datetime.datetime(2026, 11, 19, 12, 0, 0)
-
-    assert crud.claim_sync(db, ME, 600, now=now).granted
-    assert crud.claim_wishlist_fetch(db, ME, 600, now=now).granted  # the library fetch did not use up the wishlist's turn
-    assert not crud.claim_sync(db, ME, 600, now=now).granted
-    assert db.get(User, ME).last_synced_at == now and db.get(User, ME).wishlist_fetched_at == now  # type: ignore[union-attr]
+    assert crud.get_wishlist_fetched_at(db, ME) is not None  # "fetched, and empty", not "never fetched"
+    assert db.get(User, ME).last_synced_at == now  # type: ignore[union-attr]
 
 
-def test_a_released_first_fetch_is_never_fetched_again(db):
-    claim = crud.claim_wishlist_fetch(db, ME, 600)
-    assert crud.get_wishlist_fetched_at(db, ME) is not None
+def test_a_second_fetch_moves_the_stamp_forward(db):
+    crud.sync_wishlist(db, ME, [], [], cap=1000)
+    first = crud.get_wishlist_fetched_at(db, ME)
 
-    crud.release_wishlist_claim(db, ME, claim)
+    crud.sync_wishlist(db, ME, [], [], cap=1000)
 
-    assert crud.get_wishlist_fetched_at(db, ME) is None  # the panel can still say "never fetched"
-    assert crud.claim_wishlist_fetch(db, ME, 600).granted
+    assert first is not None and crud.get_wishlist_fetched_at(db, ME) >= first  # type: ignore[operator]
 
 
-def test_a_release_does_not_undo_somebody_elses_claim(db):
-    old = datetime.datetime(2026, 11, 19, 12, 0, 0)
-    claim = crud.claim_wishlist_fetch(db, ME, 600, now=old)
-    newer = crud.claim_wishlist_fetch(db, ME, 600, now=old + datetime.timedelta(seconds=700))
-    assert newer.granted
+def test_a_sync_for_somebody_else_does_not_mark_this_person_as_fetched(db):
+    crud.sync_wishlist(db, OTHER, [], [], cap=1000)
 
-    crud.release_wishlist_claim(db, ME, claim)  # an old claim coming back late
-
-    assert crud.get_wishlist_fetched_at(db, ME) == old + datetime.timedelta(seconds=700)
+    assert crud.get_wishlist_fetched_at(db, ME) is None
 
 
 def test_never_fetched_is_none_for_everybody_who_has_not_fetched(db):

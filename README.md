@@ -151,8 +151,8 @@ The test suite itself uses in-memory SQLite by default because that is fast; `sc
   `GetOwnedGames` endpoint only returns data if the account's "game details"
   privacy setting is Public. There's no API-level way around this.
 - **Rate limits are per IP address and per worker process.** Login, its
-  callback, `/games/refresh`, `/randomize`, the library's Apply button and the
-  wishlist's fetch and "Bought" buttons answer 429 when pressed too often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
+  callback, `/games/refresh` (the one "Fetch my games", library and wishlist together), `/randomize`, the library's Apply button and the
+  wishlist's ticks, pick and "Bought" buttons answer 429 when pressed too often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
   run with `--proxy-headers --forwarded-allow-ips <Nginx address>`, or every
   visitor looks like the same address.
 - **Games are keyed by Steam appid, not name** — this is deliberate, since

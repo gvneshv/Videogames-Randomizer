@@ -54,12 +54,11 @@ COMPLETED_LIMIT = "30/minute"
 # Making, renaming and deleting folders, and putting games in and out of them: each press is one or two small statements, so the same ceiling as the other toggles.
 FOLDERS_LIMIT = "30/minute"
 
-# "Fetch wishlist" and the "Bought" button: each press can make several calls to Steam (the list, then the game details in batches; "Bought" fetches the library),
-# so the same ceiling as "Fetch my games".
-# The real rule is the per-person cooldown (Settings.wishlist_cooldown_seconds and sync_cooldown_seconds).
+# The "Bought" button: a press can make a call to Steam (it fetches the library when the game is not in it yet), so the same ceiling as "Fetch my games".
+# The real rule is the per-person cooldown (Settings.sync_cooldown_seconds, shared with "Fetch my games").
 WISHLIST_FETCH_LIMIT = "5/minute"
 
-# Everything else on the wishlist panel: reading the list, the ticks, "Next I'm buying".
+# Everything else on the wishlist panel: the ticks and "Next I'm buying".
 # Cheap statements, so the same ceiling as the other toggles.
 WISHLIST_LIMIT = "30/minute"
 

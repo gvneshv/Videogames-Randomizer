@@ -1,20 +1,20 @@
-"""Wishlist endpoints: fetch the person's Steam wishlist, list it, tick games for "Next I'm buying", pick one, and the "Bought" button.
+"""Wishlist endpoints: tick games for "Next I'm buying", pick one, and the "Bought" button.
 
 All JSON, for the wishlist panel's script (like routers/folders.py), and all about the signed-in person only.
 A refused request is an HTTP error whose `detail` is a short code; the page turns it into words (the texts live in the templates).
 
 What this is not: there is no hide and no Steam-side removal.
-The wishlist is a copy of what Steam lists (models.WishlistGame), refreshed only by pressing "Fetch wishlist", and Steam's own wishlist cannot be changed from here.
+The wishlist is a copy of what Steam lists (models.WishlistGame), refreshed only by "Fetch my games" (routers/library.py, which fetches it together with the library),
+and Steam's own wishlist cannot be changed from here.
+The panel itself is rendered into the page (routers/pages.py), so there is no endpoint that lists it.
 Hiding a library game does not touch it (docs/ARCHITECTURE.md, section 8).
 
-Steam is called from two places: "Fetch wishlist" (the list, then the game details in batches) and "Bought" (the library again).
-The per-process slot count and the per-person cooldowns are what keep one person or script from making us hammer Steam;
+Steam is called from one place here: "Bought" (the library again), through the same per-person cooldown as "Fetch my games".
+The per-process slot count and that cooldown are what keep one person or script from making us hammer Steam;
 a per-address limit (app/ratelimit.py) sits in front.
 """
 
 import asyncio
-import datetime
-import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -27,14 +27,12 @@ from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import WISHLIST_FETCH_LIMIT, WISHLIST_LIMIT, limiter
 from app.routers.common import CurrentSteamId, format_usd
-from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_wishlist
-
-logger = logging.getLogger(__name__)
+from app.steam.client import SteamUnavailableError, get_owned_games
 
 router = APIRouter()
 
-# At most this many wishlist or "Bought" calls to Steam run at once in THIS worker process
-# (the same size as the library's, but a pool of its own: routers do not import each other, and a wishlist fetch should not be refused because libraries are syncing).
+# At most this many "Bought" calls to Steam run at once in THIS worker process
+# (the same size as the library's, but a pool of its own: routers do not import each other, and "Bought" should not be refused because libraries are syncing).
 # Per process, like Settings.max_concurrent_syncs.
 _slots = asyncio.Semaphore(settings.max_concurrent_syncs)
 
@@ -58,80 +56,9 @@ def _require_login(steamid: str | None) -> str:
     return steamid
 
 
-def _iso(value: datetime.datetime | None) -> str | None:
-    """Naive UTC (see models.utcnow) as ISO 8601 with a Z, the same form as the data export."""
-    return value.replace(microsecond=0).isoformat() + "Z" if value else None
-
-
 def _cooldown(retry_after: int) -> JSONResponse:
     """429 for a person who has to wait: the code, the seconds (also as the standard header), and nothing else."""
     return JSONResponse({"detail": "cooldown", "retry_after": retry_after}, status_code=429, headers={"Retry-After": str(retry_after)})
-
-
-@router.get("/wishlist")
-@limiter.limit(WISHLIST_LIMIT)
-async def list_wishlist(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
-    """The person's wishlist, alphabetical, with when it was fetched (`fetched_at` is null until the first fetch: the panel's "never fetched" state)."""
-    owner = _require_login(steamid)
-    games = await run_db(crud.get_wishlist_games, db, owner)
-    fetched_at = await run_db(crud.get_wishlist_fetched_at, db, owner)
-    return {
-        "fetched_at": _iso(fetched_at),
-        "max": settings.max_wishlist_per_user,
-        "games": [
-            {
-                "appid": game.appid,
-                "name": game.name,
-                "priority": game.priority,
-                "date_added": _iso(game.date_added),
-                "ticked": game.included_in_pick,
-                "price_usd_cents": game.price_usd_cents,
-                # The text the page shows ("$9.99"), formatted once on the server (common.format_usd) so no script formats money.
-                "price": format_usd(game.price_usd_cents),
-            }
-            for game in games
-        ],
-    }
-
-
-@router.post("/wishlist/fetch")
-@limiter.limit(WISHLIST_FETCH_LIMIT)
-async def fetch_wishlist(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
-    """Fetch the wishlist from Steam and make the stored copy match it.
-
-    Guarded like the library fetch: a per-process cap on simultaneous fetches (503 `busy`, not queued), a per-person cooldown (429 `cooldown`),
-    and Steam failures that do not burn the cooldown (503 `steam_unavailable`; 502 `wishlist_unreadable` when Steam answers but will not show the list).
-    Nothing is stored unless BOTH Steam answers (the list, then the game details) arrived, so a failure leaves the old wishlist as it was.
-    """
-    owner = _require_login(steamid)
-    # Refuse instead of queueing; no await sits between locked() and the `async with`, so nobody can take the last slot in between (same as routers/library.py).
-    if _slots.locked():
-        raise HTTPException(status_code=503, detail="busy")
-
-    async with _slots:
-        claim = await run_db(crud.claim_wishlist_fetch, db, owner, settings.wishlist_cooldown_seconds)
-        if not claim.granted:
-            return _cooldown(claim.retry_after)
-        try:
-            entries = await get_wishlist(owner, settings.steam_api_key)
-            # Only the games that will be stored are asked about: a very long wishlist must not cost a call per fifty games it cannot keep.
-            wanted, _truncated = crud.limit_wishlist(entries, settings.max_wishlist_per_user)
-            items = await get_store_items([entry.appid for entry in wanted])
-            result = await run_db(crud.sync_wishlist, db, owner, entries, items, cap=settings.max_wishlist_per_user)
-        except SteamUnavailableError:
-            await run_db(crud.release_wishlist_claim, db, owner, claim)
-            raise HTTPException(status_code=503, detail="steam_unavailable") from None
-        except WishlistAccessError as error:
-            await run_db(crud.release_wishlist_claim, db, owner, claim)
-            # WARNING, not ERROR: with a good key this is usually the person's privacy setting, which is not our bug; with a bad one it is, and the number tells which.
-            logger.warning("Steam would not show a wishlist (eresult %s)", error.eresult)
-            raise HTTPException(status_code=502, detail="wishlist_unreadable") from None
-        except Exception:
-            # Our bug or a bad API key, not the person's doing: do not make them wait out the cooldown for it either.
-            await run_db(crud.release_wishlist_claim, db, owner, claim)
-            raise
-
-    return {"count": result.count, "added": result.added, "removed": result.removed, "truncated": result.truncated, "fetched_at": _iso(claim.stamp)}
 
 
 @router.post("/wishlist/ticks")
