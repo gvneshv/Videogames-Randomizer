@@ -213,6 +213,38 @@ def test_the_active_word_shows_for_an_open_folder_only(client):
     assert re.search(r"toggle\(\"is-open\"", FOLDERS_JS)
 
 
+def test_the_library_head_has_its_own_active_word_shown_only_when_the_pick_is_from_the_library_while_folders_are_on_screen(client):
+    """With the Folders panel on screen and no folder open the pick is from the whole library, and the library's collapsed head says so.
+    The word is in the library panel's head (not in the Folders panel), and CSS shows it only under `is-scope`, which folders.js sets."""
+    html = page(client)
+    library_head = html.split('id="library-panel"', 1)[1].split('<div class="panel-body"', 1)[0]
+    assert library_head.count('class="library-active"') == 1 and ">active</span>" in library_head
+    assert 'class="library-active"' not in html.split('id="folders-panel"', 1)[1]
+    assert re.search(r"^\.library-active \{[^}]*display: none", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.library-panel\.is-scope \.library-active \{[^}]*display: inline-block", FOLDERS_CSS, re.M)
+    assert 'libraryPanel.classList.toggle(\n      "is-scope"' in FOLDERS_JS
+
+
+def test_the_main_panel_count_follows_the_scope_of_the_pick(client):
+    """folders.js rewrites `#pool-count` and `#game-count` (both are on the page) from the library's rows:
+    the saved tick (`defaultChecked`, never the unapplied one) and not completed, over the games of the open folders or, with none open, over all of them."""
+    html = page(client)
+    assert 'id="pool-count"' in html and 'id="game-count"' in html
+    assert "box.defaultChecked && !li.classList.contains(\"completed\")" in FOLDERS_JS
+    assert "poolCount.textContent = pooled" in FOLDERS_JS and "gameCount.textContent = scope.size" in FOLDERS_JS
+    # every redraw of the folders, and the switch back to the library, brings the numbers up to date
+    assert FOLDERS_JS.count("updateCounts();") == 2
+
+
+def test_the_small_visual_rules_of_the_folders_panel(client):
+    """The + on the Folders head is drawn bigger than the page's icons, the pencil smaller than the name's letters,
+    the rename field has a 1px ring inside its own box, and the checkbox of a choice row shows the row's pointer."""
+    assert re.search(r"^\.panel-add \.icon \{[^}]*width: 1\.5rem; height: 1\.5rem", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.folder-rename \.icon \{[^}]*width: 0\.6rem; height: 0\.6rem", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.folder-input:focus \{[^}]*box-shadow: inset 0 0 0 1px var\(--color-accent\)", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.choice-list input \{[^}]*cursor: pointer", FOLDERS_CSS, re.M)
+
+
 def test_the_pick_button_finds_the_open_folders_where_the_script_and_the_page_put_them(client):
     """wishlist.js sends the ids of `#folder-list > li.is-open[data-folder-id]` inside `#folders-body` while that body is shown:
     all of it is folders.js's and the template's."""

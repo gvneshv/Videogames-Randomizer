@@ -37,10 +37,18 @@
  * - Renaming happens where the name is.
  *   Enter or the check button saves, Escape or a press anywhere else cancels.
  *
- * "active":
- * an open folder shows the word (markup and CSS only, nothing here sets it) because "Pick a game for me" picks from the open folders while this panel is on screen.
+ * "active" and the numbers:
+ * an open folder shows the word (markup and CSS only) because "Pick a game for me" picks from the open folders while this panel is on screen.
  * wishlist.js reads the rows (`li.is-open`) and sends their ids.
  * If the server says one of them is gone, wishlist.js sends the "folders:stale" event and the folders are read again here.
+ * With this panel on screen and NO folder open the pick is from the whole library, so the library's own head shows the same word
+ * (this script sets `is-scope` on the library panel, the CSS does the rest).
+ * The "N of M game(s) are in the random pool" line of the main panel follows the same scope:
+ * the open folders while this panel is on screen and one is open, the library otherwise.
+ * It is worked out here from the page (updateCounts), not asked from the server:
+ * the library can only change while its own panel is on screen, and then library.js keeps the numbers (the server's, after each save), so there is nothing to ask for.
+ * The same rule counts both ways:
+ * a game is in the pool if its SAVED tick is on (`defaultChecked`, what the server has) and it is not completed, the rule crud.get_user_games applies.
  *
  * Counts: the server counts VISIBLE games.
  * Hiding a game in the library tells this script (the "library:hidden" event from library.js),
@@ -82,6 +90,8 @@
   var deleteConfirm = document.getElementById("folder-delete-confirm");
   var errorDialog = document.getElementById("folders-error-dialog");
   var errorText = document.getElementById("folders-error-text");
+  var poolCount = document.getElementById("pool-count");
+  var gameCount = document.getElementById("game-count");
   if (
     !panel ||
     !libraryPanel ||
@@ -333,6 +343,67 @@
     folderList.replaceChildren(fragment);
     folderList.hidden = folders.length === 0;
     folderNone.hidden = folders.length !== 0;
+    updateCounts();
+  }
+
+  /* What "Pick a game for me" is picking from, shown in two places: the library's "active" tag and the main panel's "N of M" line.
+   * The scope is the open folders when this panel is on screen and at least one is open, the whole library otherwise (the same rule as wishlist.js's activeFolderIds).
+   * The numbers are read from the library's rows: M is the games in scope, N those of them that are in the pool (saved tick on, not completed).
+   * An open folder whose games have not arrived yet (loadOpen draws again when they do) leaves the numbers as they are rather than showing a half count. */
+  function updateCounts() {
+    var openRows = foldersBody.hidden
+      ? []
+      : Array.from(folderList.querySelectorAll("li.is-open[data-folder-id]"));
+    libraryPanel.classList.toggle(
+      "is-scope",
+      !foldersBody.hidden && openRows.length === 0,
+    );
+    if (!poolCount || !gameCount) {
+      return;
+    }
+    var ids = openRows.map(function (row) {
+      return Number(row.dataset.folderId);
+    });
+    if (
+      ids.some(function (id) {
+        return !contents.has(id);
+      })
+    ) {
+      return;
+    }
+    var inPool = new Map();
+    Array.prototype.forEach.call(
+      libraryList.querySelectorAll("li[data-rank]"),
+      function (li) {
+        var box = li.querySelector("input[type=checkbox]");
+        if (box) {
+          inPool.set(
+            Number(box.value),
+            box.defaultChecked && !li.classList.contains("completed"),
+          );
+        }
+      },
+    );
+    var scope = new Set(inPool.keys());
+    if (ids.length) {
+      scope = new Set();
+      ids.forEach(function (id) {
+        contents.get(id).forEach(function (game) {
+          /* A game the library no longer shows (hidden a moment ago) is not counted, so M never exceeds what the person sees. */
+          if (inPool.has(game.appid)) {
+            scope.add(game.appid);
+          }
+        });
+      });
+    }
+    var pooled = 0;
+    scope.forEach(function (appid) {
+      if (inPool.get(appid)) {
+        pooled += 1;
+      }
+    });
+    poolCount.textContent = pooled;
+    gameCount.textContent = scope.size;
   }
 
   /* Ask for the games of every open folder that has none yet, then draw them. */
@@ -422,6 +493,8 @@
       contents.clear();
       render();
       loadOpen();
+    } else {
+      updateCounts();
     }
   }
 

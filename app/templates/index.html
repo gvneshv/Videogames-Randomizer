@@ -95,9 +95,13 @@
                    data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again."
                    data-completed-saved="Saved. Completed games are not picked." data-uncompleted-saved="Saved. The game can be picked again."
                    data-completed-error="The change could not be saved. Please try again.">
-                {# The heading is a button: while the Folders panel below is open, the library shrinks to this row, and pressing it brings the list back (folders.js). #}
+                {# The heading is a button: while the Folders panel below is open, the library shrinks to this row, and pressing it brings the list back (folders.js).
+                   "active" is the same word an open folder shows:
+                   while the Folders panel is on screen and no folder is open, "Pick a game for me" picks from the whole library,
+                   and this tag says so on the library's row (folders.js sets `is-scope` on the panel, the CSS shows the tag). #}
                 <div class="panel-head">
                     <h2 id="library-title"><button type="button" class="panel-toggle" id="library-toggle" aria-expanded="true" aria-controls="library-body">Your library<span class="panel-chevron panel-chevron-open">{{ icon("chevron-up") }}</span><span class="panel-chevron panel-chevron-closed">{{ icon("chevron-down") }}</span></button></h2>
+                    <span class="library-active" title="&quot;Pick a game for me&quot; picks from your whole library, because no folder is open">active</span>
                 </div>
                 <div class="panel-body" id="library-body">
                     <input type="search" id="library-search" class="search" placeholder="Search your games…"

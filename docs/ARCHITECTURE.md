@@ -390,6 +390,9 @@ It is derived data: if the volume is lost, users regenerate it.
       Completed still apply, so a folder can leave the pool empty (`folder_none_included`, the dialog says so and what to do). `wishlist.js` reads the open rows and sends their ids,
       `crud.get_user_games(folder_ids=...)` filters and checks that every id is the person's. The word is markup plus CSS (`.folder.is-open .folder-active`), no script sets it.
       This is a decision of the owner's, not a default: the first version of the folders did not touch the pick at all.
+      The same scope is shown twice more: with the Folders panel on screen and no folder open, the library's collapsed head shows its own "active" (`.library-active`, shown under `.library-panel.is-scope`,
+      which `folders.js` sets), and the main panel's "N of M game(s) are in the random pool" counts the open folders instead of the library (`updateCounts()` in `folders.js`, worked out from the page:
+      saved tick and not completed, no extra request, because the library cannot change while the Folders panel is on screen).
     - **The row button** (folder-plus, before Completed and Hide) opens a picker with one tick per folder. A tick is saved at once, like Completed and Hide, and put back if the request fails.
     - **One choosing pop-up for two jobs:** a new folder (name field plus the whole library) and adding to a folder. It lists the games of the library panel's own rows and marks a completed game.
       **Hidden games are not listed**, because the library and the folder views do not show them either (a hidden game put into a folder would raise the folder's count by nothing the person could see).

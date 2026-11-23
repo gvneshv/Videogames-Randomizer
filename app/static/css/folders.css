@@ -29,6 +29,8 @@
 .panel-add, .folder-add, .folder-save { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-accent); cursor: pointer; }
 .panel-add:hover, .folder-add:hover:not(:disabled), .folder-save:hover { background: var(--color-accent); color: var(--color-on-accent); }
 .folder-add:disabled { opacity: 0.45; cursor: not-allowed; }
+/* The + on the Folders head is the one big action of the panel: the button keeps its size and only the icon is drawn larger inside it. */
+.panel-add .icon { width: 1.5rem; height: 1.5rem; }
 
 .folders-note { margin: 0.6rem 0 0; color: var(--color-muted); text-align: center; }
 
@@ -46,9 +48,15 @@
  * The word stays small so a long name keeps its room. */
 .folder-active { display: none; flex: none; padding: 0.05rem 0.4rem; border: 1px solid var(--color-accent); border-radius: 4px; color: var(--color-accent); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .folder.is-open .folder-active { display: inline-block; }
+/* The library's own "active": the same tag on the library's head, shown while the Folders panel is on screen and no folder is open (folders.js sets `is-scope`).
+ * It sits after the heading, so a library that is open (its head is a plain heading then) never shows it. */
+.library-active { display: none; flex: none; padding: 0.05rem 0.4rem; border: 1px solid var(--color-accent); border-radius: 4px; color: var(--color-accent); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.library-panel.is-scope .library-active { display: inline-block; }
 .folder.is-renaming .folder-active { display: none; }
-/* The pencil is small and sits at the bottom right of the name, where a rename is expected. */
+/* The pencil is small and sits at the bottom right of the name, where a rename is expected.
+ * Its icon is drawn smaller than the lower-case letters of the name (about their x-height), so it reads as a hint and not as a second button. */
 .folder-rename { flex: none; align-self: flex-end; margin-bottom: 0.2rem; padding: 0 0.15rem; border: 0; border-radius: 4px; background: none; color: var(--color-muted); font-size: 0.8rem; cursor: pointer; }
+.folder-rename .icon { width: 0.6rem; height: 0.6rem; }
 .folder-rename:hover, .folder-rename:focus-visible { color: var(--color-accent); }
 .folder-delete { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); cursor: pointer; }
 .folder-delete:hover, .folder-delete:focus-visible { border-color: var(--color-error); color: var(--color-error); }
@@ -62,9 +70,11 @@
 /* The rename editor takes the place of the name and the pencil. */
 .folder.is-renaming .folder-toggle, .folder.is-renaming .folder-rename { display: none; }
 .folder-editor { display: flex; flex: 1 1 10rem; align-items: center; gap: 0.3rem; min-width: 0; }
-/* The rename field has no border either: a fill one step away from the panel's tells it is a field, and the caret shows it has the focus.
- * The page's focus ring is dropped for this one field only because it would draw the very border that was taken away, and the fill is the focus mark. */
+/* The rename field has no border: a fill one step away from the panel's tells it is a field.
+ * The page's focus ring is too thick and too far out here (it ran into the line between two folders), so this one field gets a thin ring drawn INSIDE its own box:
+ * 1px, in the accent colour, and it can never touch the row divider. */
 .folder-input { flex: 1; width: auto; min-width: 0; padding: 0.3rem 0.5rem; border: 0; border-radius: 6px; outline: none; background: var(--color-bg); color: var(--color-text); font-size: 0.95rem; }
+.folder-input:focus { box-shadow: inset 0 0 0 1px var(--color-accent); }
 /* The games of an open folder: the name, a mark for a completed one, and a trash button that takes the game out of this folder (it stays in the library). */
 .folder-games { margin: 0; padding: 0 0.5rem 0.5rem 1.6rem; list-style: none; }
 .folder-games li { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0; }
@@ -88,7 +98,8 @@
 .choice-list { max-height: min(45dvh, 20rem); margin: 0 0 0.8rem; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--color-border); border-radius: 8px; }
 .choice-list li + li { border-top: 1px solid var(--color-border); }
 .choice-list label { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.8rem; cursor: pointer; }
-.choice-list input { flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--color-accent); }
+/* The checkbox gets the row's pointer too: the whole row is the click target, and the cursor changed back to the arrow over the box alone. */
+.choice-list input { flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--color-accent); cursor: pointer; }
 .choice-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Narrow screens: the same height rules as the library list (library.css), so the page scrolls instead of the list getting squeezed. */
