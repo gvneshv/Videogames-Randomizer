@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block head %}
     <link rel="stylesheet" href="/static/css/library.css">
+    <link rel="stylesheet" href="/static/css/folders.css">
 {% endblock %}
 {% block workspace_class %}{% if library %} has-library{% endif %}{% if steamid %} has-wishlist{% endif %}{% endblock %}
 {# The wishlist panel needs more room than the library alone, so a signed-in page stacks its panels earlier (css: .shell.with-wishlist). #}
@@ -21,12 +23,15 @@
 {% macro library_row(game, included, rank, done) %}
     {# A completed game's tick stays saved but is neither shown nor editable (disabled, drawn empty): the game is out of the random pool whatever it says.
        "Completed" is saved at once (library.js, POST /games/completed): the game is never picked at random, but stays listed and on the wallpaper.
-       "Hide" saves at once too (POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings the game back. Both need script. #}
+       "Hide" saves at once too (POST /games/hidden): nothing is deleted, and Settings -> Hidden games brings the game back.
+       The folder button opens a pop-up where the game's folders are ticked and unticked (folders.js).
+       All three need script. #}
     <li{% if done %} class="completed"{% endif %} data-rank="{{ rank }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}{% if done %} disabled{% endif %}>
             <span>{{ game.name }}</span>
         </label>
+        <button type="button" class="row-folder" data-folder-appid="{{ game.appid }}" title="Add to folders" aria-haspopup="dialog">{{ icon("folder-plus") }}<span class="visually-hidden">Folders for {{ game.name }}</span></button>
         <button type="button" class="row-complete" data-complete-appid="{{ game.appid }}" aria-pressed="{{ 'true' if done else 'false' }}" title="Completed games are not picked at random">Completed<span class="visually-hidden"> {{ game.name }}</span></button>
         <button type="button" class="row-hide" data-hide-appid="{{ game.appid }}" title="Hide this game">Hide<span class="visually-hidden"> {{ game.name }}</span></button>
     </li>
@@ -46,41 +51,105 @@
     </li>
 {% endmacro %}
 
+{% macro folder_row(id, name, count) %}
+    {# One folder in the Folders panel.
+       The page renders the folders it knows, and folders.js builds every row it ever adds from a copy of this same markup
+       (the <template> in the scripts block), so the two cannot drift apart.
+       The row is a head and the games in it, which folders.js fills in when the folder is opened.
+       The whole head is the click target for opening and closing (the name is a real button, so the keyboard can do it too).
+       A folder with no games cannot be opened: it shows "empty" in place of the chevron, and the script ignores the click.
+       The name is data, so it only ever goes in as text, in every place it appears: the elements marked data-folder-name are what the script updates on a rename. #}
+    <li class="folder{% if not count %} is-empty{% endif %}" data-folder-id="{{ id }}" data-count="{{ count }}">
+        <div class="folder-head">
+            <button type="button" class="folder-toggle" aria-expanded="false"><span class="folder-name" data-folder-name>{{ name }}</span></button>
+            <button type="button" class="folder-rename" title="Rename this folder">{{ icon("pencil-line") }}<span class="visually-hidden">Rename <span data-folder-name>{{ name }}</span></span></button>
+            <span class="folder-editor" hidden>
+                <input type="text" class="text-input folder-input" maxlength="{{ folder_name_max }}" autocomplete="off" spellcheck="false" aria-label="Folder name">
+                <button type="button" class="folder-save" title="Save the new name">{{ icon("check") }}<span class="visually-hidden">Save the new name</span></button>
+            </span>
+            <span class="folder-state">
+                <span class="folder-empty-mark">empty</span>
+                <span class="folder-chevron folder-chevron-down">{{ icon("chevron-down") }}</span>
+                <span class="folder-chevron folder-chevron-up">{{ icon("chevron-up") }}</span>
+            </span>
+            <button type="button" class="folder-add" title="Add games to this folder">{{ icon("plus") }}<span class="visually-hidden">Add games to <span data-folder-name>{{ name }}</span></span></button>
+            <button type="button" class="folder-delete" title="Delete this folder">{{ icon("trash-2") }}<span class="visually-hidden">Delete <span data-folder-name>{{ name }}</span></span></button>
+        </div>
+        <ul class="folder-games" hidden></ul>
+    </li>
+{% endmacro %}
+
 {% block sidebar %}
     {% if library %}
-        {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
-        <aside class="panel library-panel library" aria-labelledby="library-title"
-               data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked. Press Apply to try again."
-               data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
-               data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
-               data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected"
-               data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again."
-               data-completed-saved="Saved. Completed games are not picked." data-uncompleted-saved="Saved. The game can be picked again."
-               data-completed-error="The change could not be saved. Please try again.">
-            <h2 id="library-title">Your library</h2>
-            <input type="search" id="library-search" class="search" placeholder="Search your games…"
-                   aria-label="Search your games" autocomplete="off">
-            <div class="library-bar">
-                <button type="button" class="btn" id="select-all">Select all</button>
-                <button type="button" class="btn" id="select-none">Deselect all</button>
-                <button type="button" class="btn btn-primary" id="apply-btn" disabled>Apply</button>
-            </div>
-            <p class="library-meta">
-                {# Live count of ticked games (saved or not), filled in by library.js from data-selected-format. #}
-                <span id="selected-count" class="selected-count"></span>
-                <span id="apply-status" class="status" role="status" aria-live="polite"></span>
-            </p>
-            <ul id="library" class="library-list">
-                {# Two blocks, in this order: games still in play, then a divider, then the completed ones.
-                   data-rank is the game's place in the whole alphabetical list, so library.js can put a row back where it belongs when "Completed" is toggled. #}
-                {% for game, included, rank in library_open %}{{ library_row(game, included, rank, false) }}{% endfor %}
-                {# Always present, hidden while no completed game is shown (library.js keeps it that way).
-                   Text, not a data-* attribute: nothing in the script reads it. #}
-                <li class="completed-divider" id="completed-divider"{% if not library_done %} hidden{% endif %}>Completed</li>
-                {% for game, included, rank in library_done %}{{ library_row(game, included, rank, true) }}{% endfor %}
-            </ul>
-            <p id="no-matches" class="hint" hidden>No games match your search.</p>
-        </aside>
+        <div class="side-column">
+            {# The data-* attributes hold the UI strings used by library.js, so all user-facing text stays in templates (translatable later). #}
+            <aside class="panel library-panel library" id="library-panel" aria-labelledby="library-title"
+                   data-saving="Saving…" data-saved="Saved" data-error="The request didn't go through. Your changes are still ticked. Press Apply to try again."
+                   data-expired="Your session expired. Log in again." data-unsaved="You have unsaved changes."
+                   data-rate-limited="You pressed Apply too many times in a short while. Wait a minute and try again."
+                   data-pending="Unsaved changes" data-selected-format="{selected} of {total} selected"
+                   data-hidden="Hidden. You can bring it back in Settings." data-hide-error="The game could not be hidden. Please try again."
+                   data-completed-saved="Saved. Completed games are not picked." data-uncompleted-saved="Saved. The game can be picked again."
+                   data-completed-error="The change could not be saved. Please try again.">
+                {# The heading is a button: while the Folders panel below is open, the library shrinks to this row, and pressing it brings the list back (folders.js). #}
+                <div class="panel-head">
+                    <h2 id="library-title"><button type="button" class="panel-toggle" id="library-toggle" aria-expanded="true" aria-controls="library-body">Your library<span class="panel-chevron panel-chevron-open">{{ icon("chevron-up") }}</span><span class="panel-chevron panel-chevron-closed">{{ icon("chevron-down") }}</span></button></h2>
+                </div>
+                <div class="panel-body" id="library-body">
+                    <input type="search" id="library-search" class="search" placeholder="Search your games…"
+                           aria-label="Search your games" autocomplete="off">
+                    <div class="library-bar">
+                        <button type="button" class="btn" id="select-all">Select all</button>
+                        <button type="button" class="btn" id="select-none">Deselect all</button>
+                        <button type="button" class="btn btn-primary" id="apply-btn" disabled>Apply</button>
+                    </div>
+                    <p class="library-meta">
+                        {# Live count of ticked games (saved or not), filled in by library.js from data-selected-format. #}
+                        <span id="selected-count" class="selected-count"></span>
+                        <span id="apply-status" class="status" role="status" aria-live="polite"></span>
+                    </p>
+                    <ul id="library" class="library-list">
+                        {# Two blocks, in this order: games still in play, then a divider, then the completed ones.
+                           data-rank is the game's place in the whole alphabetical list, so library.js can put a row back where it belongs when "Completed" is toggled. #}
+                        {% for game, included, rank in library_open %}{{ library_row(game, included, rank, false) }}{% endfor %}
+                        {# Always present, hidden while no completed game is shown (library.js keeps it that way).
+                           Text, not a data-* attribute: nothing in the script reads it. #}
+                        <li class="completed-divider" id="completed-divider"{% if not library_done %} hidden{% endif %}>Completed</li>
+                        {% for game, included, rank in library_done %}{{ library_row(game, included, rank, true) }}{% endfor %}
+                    </ul>
+                    <p id="no-matches" class="hint" hidden>No games match your search.</p>
+                </div>
+            </aside>
+            {# Under the library: the person's own folders, closed to begin with.
+               Pressing the panel (anywhere but the +) closes the library to its heading and opens the list of folders, one panel open at a time (folders.js).
+               The + makes a new folder.
+               Every string the script shows is a data-* attribute here (a test keeps the list equal to what the script reads),
+               and the {placeholders} in them are filled in by the script.
+               The folders are listed by the server like the library is, so the panel is right before any script runs. #}
+            <aside class="panel library-panel folders-panel is-collapsed" id="folders-panel" aria-labelledby="folders-title"
+                   data-max="{{ folders_max }}" data-name-max="{{ folder_name_max }}" data-selected-format="{selected} of {total} selected"
+                   data-title-new="New folder" data-submit-new="Create folder" data-title-add="Add games to {name}" data-submit-add="Add games"
+                   data-completed-mark="Completed" data-add-title="Add games to this folder" data-add-title-full="Every game is already in this folder"
+                   data-delete-text="&ldquo;{name}&rdquo; will be deleted. The games in it stay in your library."
+                   data-error="The change could not be saved. Please try again." data-expired="Your session expired. Log in again."
+                   data-rate-limited="You did that too many times in a short while. Wait a minute and try again."
+                   data-limit-reached="You can have up to {max} folders. Delete one to make room for a new one."
+                   data-name-empty="Type a name for the folder." data-name-too-long="A folder name can have at most {length} characters."
+                   data-name-invalid="That name has characters that can't be used." data-name-taken="You already have a folder with that name."
+                   data-not-found="That folder doesn't exist any more. The list was updated."
+                   data-partly-made="The folder was made, but its games could not be added. Open the list and press + on the folder to add them.">
+                <div class="panel-head">
+                    <h2 id="folders-title"><button type="button" class="panel-toggle" id="folders-toggle" aria-expanded="false" aria-controls="folders-body">Folders<span class="panel-chevron panel-chevron-open">{{ icon("chevron-up") }}</span><span class="panel-chevron panel-chevron-closed">{{ icon("chevron-down") }}</span></button></h2>
+                    <button type="button" class="panel-add" id="folder-new" title="New folder">{{ icon("plus") }}<span class="visually-hidden">New folder</span></button>
+                </div>
+                <div class="panel-body" id="folders-body" hidden>
+                    <ul id="folder-list" class="folder-list"{% if not folders %} hidden{% endif %}>
+                        {% for folder in folders %}{{ folder_row(folder.id, folder.name, folder.game_count) }}{% endfor %}
+                    </ul>
+                    <p id="folders-none" class="folders-note"{% if folders %} hidden{% endif %}>You have no folders yet. Press + to make one.</p>
+                </div>
+            </aside>
+        </div>
     {% endif %}
 {% endblock %}
 
@@ -298,5 +367,68 @@
            The sentence comes from the data-* strings on the library panel and is filled in by the script. #}
         {% call alert("save-error-dialog", "Couldn't save your changes", auto_open=false) %}<span id="save-error-text"></span>{% endcall %}
         <script src="/static/js/library.js" defer></script>
+
+        {# What folders.js needs besides the panel: the markup for a folder row (a copy of the one the server renders, see the macro above)
+           and the pop-ups. Every pop-up is a native <dialog>, opened and closed by the script.
+           Their forms use method="dialog" on purpose: library.js lets those through its unapplied-ticks guard, because they leave the page nowhere. #}
+        <template id="folder-row-template">{{ folder_row(0, "", 0) }}</template>
+        {# One game inside an open folder: its name, a mark if it is completed (the script fills in the word from the panel's data-completed-mark and unhides it),
+           and a trash button that takes the game out of THIS folder only. The names are filled in as text, like the folder's. #}
+        <template id="folder-game-template">
+            <li class="folder-game">
+                <span class="folder-game-name" data-game-name></span>
+                <span class="game-mark" hidden></span>
+                <button type="button" class="folder-game-remove" title="Remove from this folder">{{ icon("trash-2") }}<span class="visually-hidden">Remove <span data-game-name></span> from <span data-folder-name></span></span></button>
+            </li>
+        </template>
+
+        {# Opened by the folder button on a library row: the person's folders, each with a tick for "this game is in it".
+           A tick or untick is saved at once, like "Completed" and "Hide" are, so there is nothing to confirm. #}
+        <dialog id="folder-picker-dialog" class="dialog" aria-labelledby="folder-picker-title">
+            <h2 id="folder-picker-title">Add to folders</h2>
+            <p id="folder-picker-game" class="dialog-subject"></p>
+            <ul id="folder-picker-list" class="choice-list"></ul>
+            <p id="folder-picker-none" hidden>You have no folders yet. Open the Folders panel and press + to make one.</p>
+            <div class="dialog-actions">
+                <form method="dialog"><button class="btn btn-primary">Done</button></form>
+            </div>
+        </dialog>
+
+        {# One pop-up for the two ways of choosing games: a NEW folder (a name field, and the whole library to choose from)
+           and ADDING to an existing folder (no name field, and only the games that are not in it yet).
+           The script sets the title and the button's label from the panel's data-* strings, and lists the games from the library panel's own rows.
+           The list shows each game's name and a "Completed" mark if it is, and nothing to press but the tick.
+           Hidden games are not in it: the library and the folders do not show them either. #}
+        <dialog id="folder-games-dialog" class="dialog dialog-list" aria-labelledby="folder-games-title">
+            <form method="dialog" id="folder-games-form" class="dialog-form" novalidate>
+                <h2 id="folder-games-title"></h2>
+                <label class="field" id="folder-name-field" hidden>
+                    <span class="field-label">Folder name</span>
+                    <input type="text" id="folder-name-input" class="text-input" maxlength="{{ folder_name_max }}" autocomplete="off" spellcheck="false">
+                </label>
+                <input type="search" id="folder-games-search" class="search" placeholder="Search your games&hellip;" aria-label="Search your games" autocomplete="off">
+                <p class="dialog-count" id="folder-games-count"></p>
+                <ul id="folder-games-list" class="choice-list"></ul>
+                <p id="folder-games-no-matches" hidden>No games match your search.</p>
+                <div class="dialog-actions">
+                    <button type="button" class="btn" id="folder-games-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="folder-games-submit"></button>
+                </div>
+            </form>
+        </dialog>
+
+        {# Asked before a folder is deleted. Nothing but the folder goes: the games stay in the library. #}
+        <dialog id="folder-delete-dialog" class="dialog" aria-labelledby="folder-delete-title">
+            <h2 id="folder-delete-title">Delete this folder?</h2>
+            <p id="folder-delete-text"></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn" id="folder-delete-cancel">Cancel</button>
+                <button type="button" class="btn btn-danger" id="folder-delete-confirm">Delete folder</button>
+            </div>
+        </dialog>
+
+        {# Anything that went wrong with a folder: the sentence comes from the panel's data-* strings and is filled in by the script. #}
+        {% call alert("folders-error-dialog", "Something went wrong", auto_open=false) %}<span id="folders-error-text"></span>{% endcall %}
+        <script src="/static/js/folders.js" defer></script>
     {% endif %}
 {% endblock %}

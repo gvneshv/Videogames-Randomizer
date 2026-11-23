@@ -1,4 +1,4 @@
-"""The pages a person looks at: the index (library panel, main panel, wishlist panel), and the library's random pick (JSON, shown in a dialog).
+"""The pages a person looks at: the index (library and folders panels, main panel, wishlist panel), and the library's random pick (JSON, shown in a dialog).
 
 Slice 4 made the index a panel layout: the library list beside the main panel, with search and select/deselect all,
 and the user's Steam display name instead of the raw SteamID.
@@ -73,6 +73,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     account_id = None
     wishlist: list[dict] = []
     wishlist_fetched = False
+    folders: list[crud.FolderInfo] = []
     if steamid:
         # The wishlist panel is server-rendered like the library (it lists the games before any script runs); wishlist.js only adds the buttons.
         # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
@@ -82,6 +83,8 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         ]
         wishlist_fetched = await run_db(crud.get_wishlist_fetched_at, db, steamid) is not None
         library = await run_db(crud.get_user_library, db, steamid)
+        # The folders panel is server-rendered too (by name, with the number of visible games in each): folders.js takes over from what the page shows.
+        folders = await run_db(crud.get_folders, db, steamid)
         completed = await run_db(crud.get_completed_appids, db, steamid)
         display_name = await run_db(crud.get_persona_name, db, steamid)
         try:
@@ -113,6 +116,9 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         "wishlist_fetched": wishlist_fetched,
         "wishlist_ticked_count": sum(1 for game in wishlist if game["ticked"]),
         "wishlist_max": settings.max_wishlist_per_user,
+        "folders": folders,
+        "folders_max": settings.max_folders_per_user,
+        "folder_name_max": crud.FOLDER_NAME_MAX,
     }
 
 

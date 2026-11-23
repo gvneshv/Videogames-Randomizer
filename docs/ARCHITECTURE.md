@@ -376,8 +376,26 @@ It is derived data: if the volume is lost, users regenerate it.
   - **Returned values are plain.** `run_db` closes the session and a commit expires an ORM object, so the CRUD functions return `FolderInfo` tuples, not `Folder` rows.
   - **`folders.id` is a generated number**, so `scripts/copy_sqlite_to_postgres.py` moves PostgreSQL's id counter past the copied ids (`reset_sequences`); without it the first
     folder made after a copy collides with a copied id. (Shown on a real server: the failure is a primary-key violation.)
-  - **Not built yet:** the UI (a folder picker on each library row and a folder list). "Never played" stays a filter on playtime, which means storing
-    `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
+  - **The UI (built).** `index.html` (aside `#folders-panel`, the row button, four dialogs), `static/js/folders.js`, `static/css/folders.css`, and one more read endpoint,
+    `GET /games/{appid}/folders` (`crud.get_game_folder_ids`), which the row's picker uses to tick the folders a game is already in.
+    - **Two panels, one open.** The left column (`.side-column`) holds "Your library" and, under it, "Folders". Pressing the head of the closed one opens it and shrinks the other to its
+      heading (chevron down = closed, up = open, the same sign the folders use). The page opens on the library. The + on the Folders head is not part of that press.
+    - **A folder row** is a head and the games in it. Pressing anywhere on the head (but its small buttons) opens or closes it. An empty folder shows "empty" and cannot be opened.
+      The + adds games to that folder (only the games not in it yet are listed) and is off when the folder already has every game the library shows. The pencil, small at the
+      bottom right of the name, renames in place: Enter or the check saves, Escape or a press elsewhere cancels. The trash asks first. Deleting was not in the first sketch but the
+      cap of 20 would be a dead end without it. The games stay in the library.
+    - **The row button** (folder-plus, before Completed and Hide) opens a picker with one tick per folder. A tick is saved at once, like Completed and Hide, and put back if the request fails.
+    - **One choosing pop-up for two jobs:** a new folder (name field plus the whole library) and adding to a folder. It lists the games of the library panel's own rows and marks a completed game.
+      **Hidden games are not listed**, because the library and the folder views do not show them either (a hidden game put into a folder would raise the folder's count by nothing the person could see).
+    - **No browser state is trusted.** The server renders the panel, `folders.js` takes the folders from it and renders every row again from a `<template>` that is the same macro, so the two cannot drift.
+      After a make or a rename the list is read from the server again, because the order is Python's `casefold()` and a JavaScript comparison would not match it for every name.
+      The games of an open folder are asked for again whenever the panel is shown. Hiding a game in the library sends `library:hidden`, and the counts are fetched again (a folder's + depends on them).
+    - **Names are checked twice.** `folders.js` checks first (empty, too long, a clash ignoring capitals) so the mistake is told at once, on the field itself with the browser's own validation bubble.
+      The server has the last word, and its code (`name_taken` after a press in another tab) is shown the same way.
+    - **Icons** are inline Lucide SVG from `templates/_icons.html` (credit and licence texts: `NOTICE`, `static/icons/LICENSE-lucide.txt`), drawn in the text colour so they follow the themes.
+    - **Tests:** `tests/api/test_folders_page.py` (markup, escaping, and that the script's strings, ids and error codes match the template and the router), `tests/unit/test_icons.py`.
+      The behaviour of `folders.js` itself is checked in a real browser, not by a test in the repository.
+  - **Not built yet:** "Never played" stays a filter on playtime, which means storing `playtime_forever` on `user_games` (I believe `GetOwnedGames` returns it).
 - **Wishlist (backend and panel built; the game card is not).** Games the person does NOT own, so they do not fit `folder_games` (which points at `user_games`). `wishlist_games(steamid FK, appid FK, priority,
   date_added, included_in_pick)`, keyed by (steamid, appid), model `WishlistGame`, migration `a3d7f1c85e92`; code in `crud` (`sync_wishlist`, `get_wishlist_games`, `set_wishlist_ticks`,
   `get_wishlist_pick_pool`, `remove_from_wishlist`), Steam calls in `app/steam/client.py` (`get_wishlist`, `get_store_items`), the fetch in `routers/library.py` (with the library, see Limits) and the other endpoints in `routers/wishlist.py`.
@@ -412,7 +430,7 @@ It is derived data: if the volume is lost, users regenerate it.
   - **The panel** (`index.html` aside `#wishlist-panel`, `static/js/wishlist.js`, `routers/pages.py` `index_context`). Server-rendered from the stored copy, so the first paint needs no script; the script
     only adds the behaviour. Rules worth knowing before touching it:
     - **The buttons** are in the centre: a game to play (`#library-pick`) on the left, "Fetch my games" (a plain form) in the middle, a game to buy (`#wishlist-pick`) on the right, Settings and Log out below.
-      The three in a row are a CSS container query on the panel's own width (31rem), so the panel stacks them (fetch first) when the neighbours leave it too little room.
+      The three in a row are a CSS container query on the panel's own width (29.5rem), so the panel stacks them (fetch first) when the neighbours leave it too little room.
       Both picks are JSON calls shown in the one dialog, each with "Pick again". `POST /randomize` answers `{appid, name}` or 404 `no_games` / `none_included`, and there is no page for the result any more.
       The library pick asks to press Apply first when the library has unapplied ticks (it would pick from what the server holds), and fetching from the dialog goes through library.js's unapplied-ticks guard like any other form.
     - **Layout.** Signed in: library | centre | wishlist, as grid classes on `.workspace` (`has-library`, `has-wishlist`) plus `with-wishlist` on `.shell` (the `shell_class` block in `base.html`).
@@ -594,7 +612,7 @@ production volume is writable by the app's user while the container is read-only
 Backups, Nginx log rotation (29 days at most) and the daily `app.account.cleanup_exports` are **built** (step 5, items 2 and 6 above). Their acceptance list is docs/DEPLOYMENT.md, section 8.
 CI: `.github/workflows/ci.yml` runs both test suites, pyright, `alembic upgrade` + `alembic check`, and builds the three production images on every push (needs no secrets).
 
-**Later** - folders UI, the wishlist game card, content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
+**Later** - the game card (opened by clicking a game name, for the library and the wishlist), content-flag import, translations table, demo mode (needs trustworthy client IPs), Redis if per-user
 limits must be exact across workers.
 
 ## 11. Code layout
@@ -656,6 +674,7 @@ Rules that keep it from turning back into a flat pile:
   `templates/_dialogs.html`; never an inline paragraph above the buttons and never a one-off style. The server renders it with `open` and
   `static/js/auto-open-dialog.js` turns it into a real modal (and removes `?notice=` from the address once it is dismissed, so a reload does not repeat it);
   dialogs that a script opens after a click (the save-error dialog in `library.js`) use the same macro with `auto_open=false`.
+  The folder pop-ups (picker, choosing games, delete) are not messages but questions, so their way out is "Done" or "Cancel" and not "Got it" (a test lists them); a folder *error* is a normal `alert`.
   The status line next to Apply is for progress only (saving, saved, unsaved). Whole-page errors (404, 405, 403, 429, 500, "Steam isn't answering" at login) stay pages.
   `tests/api/test_alerts.py` fails if a template gets an inline message paragraph.
 - **Routers do not import each other.** Anything two routers need goes in `routers/common.py`. Tests that stub Steam patch the name

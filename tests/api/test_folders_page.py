@@ -1,0 +1,257 @@
+"""The folders panel, the row button and the folder pop-ups on the index page: what the server renders, and that folders.js and the server stay in step.
+
+What folders.js does (opening panels, the pop-ups, renaming, the picker) is checked in a real browser, not here.
+Pinned here is what a browser check cannot cheaply keep pinned:
+the markup, the escaping, and the lists of strings, ids and codes that must match between the script and the template.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.config import settings
+from app.db import crud
+from app.db.session import Base, get_db
+from app.main import app
+from app.steam.client import Game as SteamGame
+
+ME = "76561198000000001"
+BROWSER = {"accept": "text/html,application/xhtml+xml"}
+ROOT = Path(__file__).resolve().parents[2]
+FOLDERS_JS = (ROOT / "app" / "static" / "js" / "folders.js").read_text(encoding="utf-8")
+FOLDERS_ROUTER = (ROOT / "app" / "routers" / "folders.py").read_text(encoding="utf-8")
+INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    monkeypatch.setattr(settings, "media_dir", str(tmp_path / "media"))
+    crud.get_or_create_user(session, ME)
+    crud.upsert_owned_games(session, ME, [SteamGame(appid=n, name=f"Game {n}") for n in (10, 20, 30)])
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def client(db, login_as):
+    app.dependency_overrides[get_db] = lambda: db
+    c = TestClient(app)
+    login_as(c, ME)
+    yield c
+    app.dependency_overrides.clear()
+
+
+def page(client) -> str:
+    return client.get("/", headers=BROWSER).text
+
+
+def open_tag(html: str, tag: str, element_id: str) -> str:
+    found = re.search(rf'<{tag}\b[^>]*\bid="{re.escape(element_id)}"[^>]*>', html)
+    assert found, f"no <{tag} id={element_id!r}> on the page"
+    return found.group(0)
+
+
+def is_hidden(tag: str) -> bool:
+    """The bare `hidden` attribute on an opening tag (not a word inside a class or a text)."""
+    return re.search(r"\shidden(?=[\s>])", tag) is not None
+
+
+def kebab(name: str) -> str:
+    return re.sub(r"([A-Z])", lambda m: "-" + m.group(1).lower(), name)
+
+
+def make(db, name, appids=()):
+    folder = crud.create_folder(db, ME, name, max_folders=20)
+    if appids:
+        crud.set_folder_members(db, ME, folder.id, list(appids), True)
+    return folder
+
+
+# ---- what the server renders -----------------------------------------------------------------------------------------------------
+
+
+def test_the_folders_panel_sits_under_the_library_and_starts_closed(client):
+    html = page(client)
+
+    assert html.index('id="library-panel"') < html.index('id="folders-panel"') < html.index("</main>")
+    assert 'class="side-column"' in html
+    assert 'aria-expanded="true"' in open_tag(html, "button", "library-toggle")
+    assert 'aria-expanded="false"' in open_tag(html, "button", "folders-toggle")
+    assert is_hidden(open_tag(html, "div", "folders-body"))
+    assert "is-collapsed" in open_tag(html, "aside", "folders-panel")
+    assert "is-collapsed" not in open_tag(html, "aside", "library-panel")
+    assert 'id="folder-new"' in html  # the + at the other end of the Folders head
+
+
+def test_the_page_lists_the_folders_by_name_with_their_counts_and_marks_the_empty_one(client, db):
+    make(db, "zebra", [10])
+    make(db, "Alpha", [10, 20])
+    make(db, "Nothing")
+
+    html = page(client)
+    listed = html.split('id="folder-list"')[1].split('id="folders-none"')[0]
+    names = re.findall(r'<span class="folder-name" data-folder-name>([^<]*)</span>', listed)
+
+    assert names == ["Alpha", "Nothing", "zebra"]
+    rows = re.findall(r'<li class="folder([^"]*)" data-folder-id="(\d+)" data-count="(\d+)"', listed)
+    assert [(klass.strip(), int(count)) for klass, _, count in rows] == [("", 2), ("is-empty", 0), ("", 1)]
+    assert not is_hidden(open_tag(html, "ul", "folder-list"))
+    assert is_hidden(open_tag(html, "p", "folders-none"))
+
+
+def test_the_panel_carries_the_limits_the_script_checks_names_and_counts_against(client):
+    tag = open_tag(page(client), "aside", "folders-panel")
+
+    assert f'data-max="{settings.max_folders_per_user}"' in tag
+    assert f'data-name-max="{crud.FOLDER_NAME_MAX}"' in tag
+    assert settings.max_folders_per_user > 0 and crud.FOLDER_NAME_MAX > 0
+
+
+def test_without_folders_the_panel_says_so_and_the_list_is_hidden(client):
+    html = page(client)
+
+    assert is_hidden(open_tag(html, "ul", "folder-list"))
+    assert not is_hidden(open_tag(html, "p", "folders-none"))
+    assert "You have no folders yet. Press + to make one." in html
+
+
+def test_a_folder_count_leaves_out_hidden_games(client, db):
+    make(db, "Mixed", [10, 20])
+    crud.set_hidden(db, ME, [20], True)
+
+    assert 'data-count="1"' in page(client)
+
+
+def test_a_folder_name_is_escaped_everywhere_it_appears(client, db):
+    make(db, "<b>x</b> & <script>alert(1)</script>")
+
+    html = page(client)
+
+    assert "<b>x</b>" not in html and "<script>alert(1)</script>" not in html
+    assert html.count("&lt;b&gt;x&lt;/b&gt; &amp; &lt;script&gt;alert(1)&lt;/script&gt;") >= 4  # the name, and each button's hidden label
+
+
+def test_every_library_row_has_a_folder_button_that_names_its_game(client):
+    html = page(client)
+
+    buttons = re.findall(r'<button type="button" class="row-folder" data-folder-appid="(\d+)"', html)
+    assert buttons == ["10", "20", "30"]
+    assert "Folders for Game 10" in html
+
+
+def test_the_pop_ups_and_the_script_are_on_the_page(client):
+    html = page(client)
+
+    for dialog in ("folder-picker-dialog", "folder-games-dialog", "folder-delete-dialog", "folders-error-dialog"):
+        assert f'<dialog id="{dialog}"' in html
+    assert "data-auto-open" not in html.split('id="folder-picker-dialog"')[1].split('id="folders-error-dialog"')[0]
+    assert '<script src="/static/js/folders.js" defer></script>' in html
+    assert html.index("/static/js/library.js") < html.index("/static/js/folders.js")  # folders.js listens to an event library.js sends
+
+
+def test_the_pop_up_forms_use_method_dialog_so_the_unapplied_ticks_guard_lets_them_through(client):
+    """library.js stops every other form while ticks are unapplied; these never leave the page."""
+    html = page(client)
+
+    for form_id in ("folder-games-form",):
+        assert 'method="dialog"' in open_tag(html, "form", form_id)
+
+
+def test_the_template_row_is_the_same_markup_as_a_server_row(client, db):
+    make(db, "Alpha", [10])
+    html = page(client)
+
+    template = html.split('<template id="folder-row-template">')[1].split("</template>")[0]
+    server_row = html.split('<li class="folder"')[1].split("</li>")[0]
+
+    def skeleton(markup: str) -> list[tuple[str, tuple[str, ...]]]:
+        """Every tag with its classes, without the ids, counts and texts that differ from folder to folder."""
+        tags = re.findall(r'<(\w+)([^>]*)>', markup)
+        return [(tag, tuple(sorted(c for c in re.findall(r'class="([^"]*)"', attrs)[0].split() if c != "is-empty")) if 'class="' in attrs else ()) for tag, attrs in tags]
+
+    assert skeleton(template.split('<li class="folder')[1].split("</li>")[0].split(">", 1)[1]) == skeleton(server_row.split(">", 1)[1])
+
+
+def test_a_game_in_an_open_folder_comes_with_a_trash_button_that_names_game_and_folder(client):
+    html = page(client)
+
+    game = html.split('<template id="folder-game-template">')[1].split("</template>")[0]
+    assert 'class="folder-game-remove"' in game and "trash-2" not in game  # the icon is the inline svg, not a name
+    assert "<svg" in game and 'aria-hidden="true"' in game
+    assert "Remove <span data-game-name></span> from <span data-folder-name></span>" in game
+    assert 'title="Remove from this folder"' in game
+
+
+def test_a_logged_out_visitor_gets_no_folders_panel(client):
+    client.cookies.clear()
+
+    html = client.get("/", headers=BROWSER).text
+
+    assert "folders-panel" not in html and "folders.js" not in html
+
+
+def test_a_person_with_no_games_has_no_sidebar_and_so_no_folders_panel(db, login_as):
+    crud.get_or_create_user(db, "76561198000000009")
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        c = TestClient(app)
+        login_as(c, "76561198000000009")
+        assert "folders-panel" not in c.get("/", headers=BROWSER).text
+    finally:
+        app.dependency_overrides.clear()
+
+
+# ---- the script and the template agree -------------------------------------------------------------------------------------------
+
+
+def _strings_the_script_reads() -> set[str]:
+    direct = set(re.findall(r"(?<![\w.])text\.(\w+)", FOLDERS_JS))
+    mapped = set(re.findall(r':\s*"(\w+)",\s*\n', FOLDERS_JS.split("var CODE_TEXT = {")[1].split("};")[0]))
+    return direct | mapped
+
+
+def test_every_text_the_script_reads_is_a_data_attribute_of_the_panel(client):
+    tag = open_tag(page(client), "aside", "folders-panel")
+
+    missing = sorted(name for name in _strings_the_script_reads() if f"data-{kebab(name)}=" not in tag)
+    assert missing == [], f"folders.js reads texts the panel does not have: {missing}"
+
+
+def test_every_data_attribute_of_the_panel_is_read_by_the_script(client):
+    tag = open_tag(page(client), "aside", "folders-panel")
+    used = {kebab(name) for name in _strings_the_script_reads()}
+
+    unused = sorted(a for a in re.findall(r'\bdata-([\w-]+)=', tag) if a not in used)
+    assert unused == [], f"the panel has data-* the script never reads (dead text): {unused}"
+
+
+def test_every_id_the_script_looks_up_is_on_the_page(client):
+    html = page(client)
+    ids = set(re.findall(r'getElementById\("([\w-]+)"\)', FOLDERS_JS))
+
+    missing = sorted(i for i in ids if f'id="{i}"' not in html)
+    assert missing == [], f"folders.js looks for ids the page does not have: {missing}"
+
+
+def test_the_codes_of_the_folder_endpoints_are_the_ones_the_script_handles():
+    codes = set(re.findall(r'^    "(\w+)": \d{3},$', FOLDERS_ROUTER, flags=re.M))
+    handled = set(re.findall(r"^    (\w+): \"\w+\",$", FOLDERS_JS.split("var CODE_TEXT = {")[1].split("};")[0], flags=re.M))
+
+    assert codes == handled, "a folder error code was added or removed: update CODE_TEXT in folders.js and the panel's strings"
+
+
+def test_the_script_builds_no_markup_from_text():
+    """Names are data.
+    `textContent` and `createElement` only: a folder called `<img onerror=...>` must stay a name."""
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert forbidden not in FOLDERS_JS

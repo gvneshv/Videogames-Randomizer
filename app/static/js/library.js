@@ -33,6 +33,7 @@
  * - "Hide" (the button at the end of a row) is NOT a pending change:
  *   it saves at once (POST /games/hidden) and removes the row, because nothing is deleted and the game can be brought back in the settings.
  *   The row leaves `rows` too, so the counters and "Select all" never see it again.
+ *   It also announces itself with a "library:hidden" event, which folders.js uses to keep its counts right.
  * - Search only HIDES rows (li.hidden); it never changes ticks.
  *   (The word "hidden" there is the DOM attribute; the feature above is stored as user_games.hidden.)
  *   Pending changes therefore include hidden rows, and "Select all" / "Deselect all" act on the rows currently shown,
@@ -333,6 +334,10 @@
         if (gameCount) {
           gameCount.textContent = data.library_size;
         }
+        /* folders.js listens: the folder counts and the "+" of each folder depend on how many games the library shows. */
+        document.dispatchEvent(
+          new CustomEvent("library:hidden", { detail: { appid: appid } }),
+        );
         setMessage("saved", section.dataset.hidden);
       },
     );

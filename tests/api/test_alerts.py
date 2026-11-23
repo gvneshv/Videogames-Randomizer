@@ -163,13 +163,25 @@ def test_the_save_error_dialog_is_ready_but_closed_on_the_library_page(member_wi
         assert attribute in page
 
 
-def test_every_dialog_on_a_page_can_be_dismissed_with_got_it(member_with_games):
+# The folder pop-ups are not messages: they ask the person something (which folders, which games, delete or not), so their way out says that instead of "Got it".
+FOLDER_DIALOG_BUTTONS = {"folder-picker-dialog": ">Done</button>", "folder-games-dialog": 'id="folder-games-cancel"', "folder-delete-dialog": 'id="folder-delete-cancel"'}
+
+
+def _dialog_id(dialog: str) -> str:
+    found = re.search(r'<dialog id="([\w-]+)"', dialog)
+    assert found, "a dialog without an id"
+    return found.group(1)
+
+
+def test_every_dialog_on_a_page_can_be_dismissed_with_got_it_or_its_own_way_out(member_with_games):
     page = member_with_games.get("/?notice=sync_busy", headers=BROWSER).text
 
     found = dialogs_in(page)
     assert len(found) >= 3  # the notice, "Changes not applied" and the save-error dialog
     for dialog in found:
-        assert ">Got it</button>" in dialog
+        own = FOLDER_DIALOG_BUTTONS.get(_dialog_id(dialog))
+        assert (own or ">Got it</button>") in dialog
+    assert {_dialog_id(dialog) for dialog in found} >= set(FOLDER_DIALOG_BUTTONS)
 
 
 def test_no_template_has_an_inline_message_paragraph():

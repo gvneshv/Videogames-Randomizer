@@ -226,6 +226,10 @@ a { color: var(--color-accent); }
     font: 0.9rem var(--font-body);
 }
 
+/* An inline icon (templates/_icons.html): as tall as the text beside it, drawn in the text's colour.
+ * Decorative, so the button around it carries the name. */
+.icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+
 /* Pixel-font badge for short numeric labels only. */
 .badge {
     display: inline-block;
@@ -390,7 +394,10 @@ a { color: var(--color-accent); }
 /* The side columns follow the viewport (clamped), not "as wide as they may be": with minmax(14rem, 22rem) the grid hands them 22rem each first and the centre
  * was left with 256px at 1024px wide. The centre is what is left, which is at least 400px from 1024px up (measured). */
 .workspace.has-wishlist { grid-template-columns: minmax(0, 1fr) clamp(14rem, 30vw, 24rem); }
-.workspace.has-library.has-wishlist { grid-template-columns: clamp(14rem, 26vw, 24rem) minmax(0, 1fr) clamp(14rem, 26vw, 24rem); }
+/* The library column is the wider one: each of its rows now carries three buttons (folders, Completed, Hide) beside the name, and at 26vw the name was left about 4rem.
+ * 32vw / 22vw keeps the centre wide enough for the three-button row
+ * (it needs about 29rem, the query says 29.5) from 1280px up (measured there: 482px of room for about 459px of buttons). */
+.workspace.has-library.has-wishlist { grid-template-columns: clamp(16rem, 32vw, 30rem) minmax(0, 1fr) clamp(14rem, 22vw, 24rem); }
 @media (max-width: 60rem) {
     .shell.with-wishlist { height: auto; min-height: 100dvh; }
     .workspace.has-wishlist, .workspace.has-library.has-wishlist { grid-template-columns: minmax(0, 1fr); }
@@ -398,7 +405,8 @@ a { color: var(--color-accent); }
 }
 
 /* The main panel's buttons: a game to play on the left, the one fetch in the middle, a game to buy on the right, and the account buttons below.
- * Three in a row need about 31rem, which the centre column does not always have between two side panels, so the row is a container query on the panel's own width:
+ * Three in a row need about 29rem (measured: 459px of buttons at this padding),
+ * which the centre column does not always have between two side panels, so the row is a container query on the panel's own width:
  * a narrower panel (or a browser without container queries) gets the same buttons stacked, the fetch first because it is what a new visitor needs first.
  * A container query styles the container's DESCENDANTS, never the container itself, which is why the row is an element inside .actions and not .actions. */
 .actions { container-type: inline-size; }
@@ -408,12 +416,12 @@ a { color: var(--color-accent); }
 .actions-row .action-buy,
 .actions-row .action-fetch .btn { min-width: 11rem; }
 .actions-account { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.8rem; }
-@container (min-width: 31rem) {
+@container (min-width: 29.5rem) {
     .actions-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
     .actions-row .action-fetch { order: 0; }
     .actions-row .action-pick,
     .actions-row .action-buy,
-    .actions-row .action-fetch .btn { min-width: 0; white-space: nowrap; padding-inline: 0.9rem; } /* a little narrower, so the three have room to spare on a 31rem panel */
+    .actions-row .action-fetch .btn { min-width: 0; white-space: nowrap; padding-inline: 0.6rem; } /* a little narrower, so the three have room to spare on a 29.5rem panel */
 }
 
 @media (prefers-reduced-motion: reduce) {

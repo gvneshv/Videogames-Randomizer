@@ -1,0 +1,94 @@
+/*
+ * The left column's second panel (Folders) and everything that comes with it: the column itself, the panel heads, the folder rows, the pop-ups for choosing games.
+ * Colors come from the theme tokens (themes.css).
+ * The library's own rows and list are in library.css.
+ *
+ * The column holds two panels and exactly one is open.
+ * The open one takes all the height the column has and its list scrolls inside it (like the library always did), the closed one is only its head row.
+ */
+
+.side-column { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+/* `auto`, not `0`: in a column with no fixed height (the stacked layout on a phone) the panels must be as tall as their content. */
+.side-column > .library-panel { flex: 1 1 auto; }
+.side-column > .library-panel.is-collapsed { flex: none; }
+
+/* The head: the panel's name (a button, so the keyboard can use it) and, for Folders, the + at the other end. */
+.panel-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.library-panel .panel-head h2 { flex: 1; min-width: 0; margin: 0; }
+.library-panel.is-collapsed .panel-head { margin-bottom: 0; }
+.panel-toggle { display: flex; align-items: center; gap: 0.4rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.panel-chevron { display: inline-flex; color: var(--color-muted); }
+/* Down when the panel is closed, up when it is open: the same sign the folders use. */
+.panel-toggle[aria-expanded="true"] .panel-chevron-closed,
+.panel-toggle[aria-expanded="false"] .panel-chevron-open { display: none; }
+.library-panel.is-collapsed .panel-head { cursor: pointer; }
+.panel-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+
+/* The + buttons (a new folder, games into a folder) and the check that saves a new name: the bare icon in the accent colour, with no border (it took too much room).
+ * A keyboard user still gets the page's focus ring, and the hover fill shows what is under the pointer. */
+.panel-add, .folder-add, .folder-save { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-accent); cursor: pointer; }
+.panel-add:hover, .folder-add:hover:not(:disabled), .folder-save:hover { background: var(--color-accent); color: var(--color-on-accent); }
+.folder-add:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.folders-note { margin: 0.6rem 0 0; color: var(--color-muted); text-align: center; }
+
+/* The folder list scrolls inside its panel, like the library list. */
+.folder-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--color-border); border-radius: 8px; }
+.folder-list > li + li { border-top: 1px solid var(--color-border); }
+/* The head is one click target: pressing anywhere on it opens or closes the folder (folders.js), except on its own small buttons. */
+.folder-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem 0.35rem 0.8rem; cursor: pointer; }
+.folder-toggle { flex: 0 1 auto; min-width: 0; padding: 0.15rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+/* The pencil is small and sits at the bottom right of the name, where a rename is expected. */
+.folder-rename { flex: none; align-self: flex-end; margin-bottom: 0.2rem; padding: 0 0.15rem; border: 0; border-radius: 4px; background: none; color: var(--color-muted); font-size: 0.8rem; cursor: pointer; }
+.folder-rename:hover, .folder-rename:focus-visible { color: var(--color-accent); }
+.folder-delete { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); cursor: pointer; }
+.folder-delete:hover, .folder-delete:focus-visible { border-color: var(--color-error); color: var(--color-error); }
+/* The chevron (down: closed, up: open), or the word "empty" for a folder with nothing in it. */
+.folder-state { display: inline-flex; align-items: center; margin-left: auto; color: var(--color-muted); }
+.folder-empty-mark, .folder-chevron-up { display: none; }
+.folder.is-empty .folder-empty-mark { display: inline; font-size: 0.8rem; font-style: italic; }
+.folder.is-empty .folder-chevron { display: none; }
+.folder.is-open .folder-chevron-down { display: none; }
+.folder.is-open .folder-chevron-up { display: inline-flex; }
+/* The rename editor takes the place of the name and the pencil. */
+.folder.is-renaming .folder-toggle, .folder.is-renaming .folder-rename { display: none; }
+.folder-editor { display: flex; flex: 1; align-items: center; gap: 0.3rem; min-width: 0; }
+/* The rename field has no border either: a fill one step away from the panel's tells it is a field, and the caret shows it has the focus.
+ * The page's focus ring is dropped for this one field only because it would draw the very border that was taken away, and the fill is the focus mark. */
+.folder-input { flex: 1; width: auto; min-width: 0; padding: 0.3rem 0.5rem; border: 0; border-radius: 6px; outline: none; background: var(--color-bg); color: var(--color-text); font-size: 0.95rem; }
+/* The games of an open folder: the name, a mark for a completed one, and a trash button that takes the game out of this folder (it stays in the library). */
+.folder-games { margin: 0; padding: 0 0.5rem 0.5rem 1.6rem; list-style: none; }
+.folder-games li { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0; }
+.folder-game-name { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.folder-game-remove { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--color-muted); cursor: pointer; }
+.folder-game-remove:hover, .folder-game-remove:focus-visible { color: var(--color-error); }
+.folder-game-remove:disabled { opacity: 0.45; cursor: wait; }
+/* A small tag after a game's name: "Completed". */
+.game-mark { flex: none; padding: 0.05rem 0.4rem; border: 1px solid var(--color-border); border-radius: 4px; color: var(--color-muted); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* The pop-ups.
+ * A form inside a dialog is right-aligned by default (it holds one button), so the ones that hold a list say otherwise. */
+.dialog .dialog-form { text-align: left; }
+.dialog-list { max-height: calc(100dvh - 2rem); overflow: auto; }
+.dialog .dialog-subject { margin: 0 0 0.6rem; color: var(--color-muted); overflow-wrap: anywhere; }
+.dialog-form .field { display: block; margin: 0 0 0.6rem; }
+.field-label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
+.dialog-form .text-input, .dialog-form .search { width: 100%; }
+.dialog-form .search { margin-bottom: 0; }
+.dialog .dialog-count { margin: 0.5rem 0 0.3rem; font-size: 0.9rem; font-weight: 600; }
+.choice-list { max-height: min(45dvh, 20rem); margin: 0 0 0.8rem; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--color-border); border-radius: 8px; }
+.choice-list li + li { border-top: 1px solid var(--color-border); }
+.choice-list label { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.8rem; cursor: pointer; }
+.choice-list input { flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--color-accent); }
+.choice-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Narrow screens: the same height rules as the library list (library.css), so the page scrolls instead of the list getting squeezed. */
+@media (max-width: 52rem) {
+    .folder-list { flex: none; max-height: 55dvh; }
+}
+@media (max-width: 60rem) {
+    .with-wishlist .folder-list { flex: none; max-height: 55dvh; }
+}
+@media (max-height: 34rem) and (min-width: 52.01rem) {
+    .folder-list { flex: 1 1 0px; min-height: 9rem; }
+}
