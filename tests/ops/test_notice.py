@@ -65,3 +65,13 @@ def test_the_brush_stroke_images_are_credited_to_their_source():
     assert "Brush Stroke PNGs by Vecteezy" in notice and "https://www.vecteezy.com/free-png/brush-stroke" in notice
     for name in ("brush-title.png", "brush-toggle.png"):
         assert (ROOT / "app" / "static" / "img" / name).is_file() and name in notice
+
+
+def test_the_icons_are_credited_and_their_licence_text_ships_with_them():
+    """The site inlines Lucide icons (ISC, partly Feather's MIT), and both licences ask for their notice to stay with copies, so the text ships in the static folder."""
+    notice = _text("NOTICE")
+    assert "Lucide, https://lucide.dev" in notice and "ISC" in notice and "Feather" in notice
+    assert "app/static/icons/LICENSE-lucide.txt" in notice
+    licence = (ROOT / "app" / "static" / "icons" / "LICENSE-lucide.txt").read_text(encoding="utf-8")
+    assert "ISC License" in licence and "MIT License" in licence
+
