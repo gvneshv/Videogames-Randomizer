@@ -9,6 +9,7 @@ import logging
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -141,19 +142,38 @@ async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends
     return render_index(request, {**context, **notice_from_query(request)})
 
 
+class PickScope(BaseModel):
+    """Which part of the library a pick is for.
+    `folder_ids`: only the games in these folders (their union).
+    Empty or missing means the whole library, as it always was."""
+
+    folder_ids: list[int] = []
+
+
 @router.post("/randomize")
 @limiter.limit(RANDOMIZE_LIMIT)
-async def randomize(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+async def randomize(request: Request, steamid: CurrentSteamId, scope: PickScope | None = None, db: Session = Depends(get_db)):
     """The library's "Pick a game for me": one game at random from the ticked, not completed ones.
-    The page shows it in a dialog (static/js/pick.js).
+    The page shows it in a dialog (static/js/wishlist.js).
+
+    With `folder_ids` (the folders that are open in the Folders panel) the pick is limited to the games of those folders.
+    The ticks and "completed" still apply: a folder groups games, it does not override what the person excluded from the pool.
 
     404 `no_games` if the person has no library yet, 404 `none_included` if they have games but every one is unticked or completed.
     The two are told apart because the first is fixed by fetching and the second by ticking, and the dialog says which.
+    With folders, 404 `folder_none_included` means the folders hold games but none can be picked,
+    and 404 `folder_not_found` means one of the ids is not the person's (a folder deleted in another tab, say), which the page answers by reading its folders again.
     """
     if steamid is None:
         raise HTTPException(status_code=401, detail="Not logged in")
-    games = await run_db(crud.get_user_games, db, steamid, included_only=True)
+    folder_ids = (scope.folder_ids if scope else None) or None
+    try:
+        games = await run_db(crud.get_user_games, db, steamid, included_only=True, folder_ids=folder_ids)
+    except crud.FolderError:
+        raise HTTPException(status_code=404, detail="folder_not_found") from None
     if not games:
+        if folder_ids:
+            raise HTTPException(status_code=404, detail="folder_none_included")
         has_games = bool(await run_db(crud.get_user_games, db, steamid))
         raise HTTPException(status_code=404, detail="none_included" if has_games else "no_games")
     chosen = pick_random_game(games)

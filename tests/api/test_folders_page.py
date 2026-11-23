@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FOLDERS_JS = (ROOT / "app" / "static" / "js" / "folders.js").read_text(encoding="utf-8")
 FOLDERS_ROUTER = (ROOT / "app" / "routers" / "folders.py").read_text(encoding="utf-8")
 INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encoding="utf-8")
+WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -190,6 +192,37 @@ def test_a_game_in_an_open_folder_comes_with_a_trash_button_that_names_game_and_
     assert "<svg" in game and 'aria-hidden="true"' in game
     assert "Remove <span data-game-name></span> from <span data-folder-name></span>" in game
     assert 'title="Remove from this folder"' in game
+
+
+def test_a_folder_row_has_the_active_word_between_its_name_and_its_buttons(client, db):
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=10, name="Game 10")])
+    crud.create_folder(db, ME, "Co-op", max_folders=20)
+    html = page(client)
+
+    rows = [html.split('<li class="folder', 1)[1].split("</li>")[0], html.split('<template id="folder-row-template">')[1].split("</template>")[0]]
+    for row in rows:  # the server's row and the script's copy
+        assert row.count('class="folder-active"') == 1 and ">active</span>" in row
+        assert row.index("folder-toggle") < row.index("folder-rename") < row.index('class="folder-active"') < row.index("folder-state") < row.index("folder-add")
+
+
+def test_the_active_word_shows_for_an_open_folder_only(client):
+    """CSS is the switch (folders.js already marks an open row `is-open`), so a closed folder, and a folder being renamed, must not show it."""
+    assert re.search(r"^\.folder-active \{[^}]*display: none", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.folder\.is-open \.folder-active \{[^}]*display: inline-block", FOLDERS_CSS, re.M)
+    assert re.search(r"^\.folder\.is-renaming \.folder-active \{[^}]*display: none", FOLDERS_CSS, re.M)
+    assert re.search(r"toggle\(\"is-open\"", FOLDERS_JS)
+
+
+def test_the_pick_button_finds_the_open_folders_where_the_script_and_the_page_put_them(client):
+    """wishlist.js sends the ids of `#folder-list > li.is-open[data-folder-id]` inside `#folders-body` while that body is shown:
+    all of it is folders.js's and the template's."""
+    html = page(client)
+    assert 'id="folders-body"' in html and 'id="folder-list"' in html
+    assert 'document.getElementById("folders-body")' in WISHLIST_JS
+    assert '"#folder-list > li.is-open[data-folder-id]"' in WISHLIST_JS
+    assert "dataset.folderId" in WISHLIST_JS and "dataset.folderId" in FOLDERS_JS  # the same attribute on both sides
+    assert "folder_ids" in WISHLIST_JS
+    assert 'new CustomEvent("folders:stale")' in WISHLIST_JS and 'addEventListener("folders:stale", ' in FOLDERS_JS  # the event that sends the page to read its folders again
 
 
 def test_a_logged_out_visitor_gets_no_folders_panel(client):

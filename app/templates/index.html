@@ -58,11 +58,15 @@
        The row is a head and the games in it, which folders.js fills in when the folder is opened.
        The whole head is the click target for opening and closing (the name is a real button, so the keyboard can do it too).
        A folder with no games cannot be opened: it shows "empty" in place of the chevron, and the script ignores the click.
+       An open folder shows the small word "active" after its name while the Folders panel is on screen:
+       that is the folder "Pick a game for me" picks from (wishlist.js reads the open rows, the server does the filtering).
+       It is always in the markup and the CSS decides when it shows.
        The name is data, so it only ever goes in as text, in every place it appears: the elements marked data-folder-name are what the script updates on a rename. #}
     <li class="folder{% if not count %} is-empty{% endif %}" data-folder-id="{{ id }}" data-count="{{ count }}">
         <div class="folder-head">
             <button type="button" class="folder-toggle" aria-expanded="false"><span class="folder-name" data-folder-name>{{ name }}</span></button>
             <button type="button" class="folder-rename" title="Rename this folder">{{ icon("pencil-line") }}<span class="visually-hidden">Rename <span data-folder-name>{{ name }}</span></span></button>
+            <span class="folder-active" title="&quot;Pick a game for me&quot; picks only from the open folders">active</span>
             <span class="folder-editor" hidden>
                 <input type="text" class="text-input folder-input" maxlength="{{ folder_name_max }}" autocomplete="off" spellcheck="false" aria-label="Folder name">
                 <button type="button" class="folder-save" title="Save the new name">{{ icon("check") }}<span class="visually-hidden">Save the new name</span></button>
@@ -210,6 +214,8 @@
              data-title-playing="You&rsquo;re playing&hellip;"
              data-title-none-included="Nothing to pick from" data-none-included="Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply."
              data-title-no-games="No games fetched yet" data-no-games="Your library is empty, so there is nothing to pick from. Press &quot;Fetch my games&quot; to load it from Steam. If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings."
+             data-none-in-folders="Every game in the open folder(s) is unticked or marked completed, so there is nothing to pick from. Close the folders to pick from your whole library, or tick a game and press Apply."
+             data-folder-gone="A folder you had open does not exist any more, so nothing was picked. Your folders have been read again, so try once more."
              data-title-apply-first="Changes not applied" data-apply-first="You changed the ticks in your library but haven't pressed Apply yet. Press Apply first, so the pick uses your latest choices.">
             <div class="actions-row">
                 <button class="btn btn-primary action-pick" type="button" id="library-pick">Pick a game for me</button>

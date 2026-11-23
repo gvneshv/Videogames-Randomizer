@@ -478,13 +478,26 @@ def release_sync_claim(db: Session, steamid: str, claim: SyncClaim) -> None:
     _release_timestamp(db, steamid, User.last_synced_at, claim)
 
 
-def get_user_games(db: Session, steamid: str, *, included_only: bool = False) -> list[Game]:
+def get_user_games(db: Session, steamid: str, *, included_only: bool = False, folder_ids: Collection[int] | None = None) -> list[Game]:
+    """The user's visible games, optionally only the random pool (`included_only`) and/or only the games of some of their folders (`folder_ids`).
+
+    `folder_ids` is a union: a game that is in ANY of the folders is kept.
+    None means "no folder filter", while an empty collection means "no folders", so no games.
+    An id that is not the user's raises FolderError("not_found"), the same answer a folder view gives (someone else's folder never reads as an empty one).
+    """
     stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
     if included_only:
         # The random pool: ticked AND not completed.
         # "Completed" wins over the tick, so a finished game leaves the pool without losing its tick (un-complete it and it is back where it was).
         # Completed games still count for everything else, the wallpaper included.
         stmt = stmt.where(UserGame.included_in_random.is_(True), UserGame.completed.is_(False))
+    if folder_ids is not None:
+        wanted = set(folder_ids)
+        owned = db.scalar(select(func.count(Folder.id)).where(Folder.steamid == steamid, Folder.id.in_(wanted))) or 0
+        if owned != len(wanted):
+            raise FolderError("not_found")
+        in_those_folders = select(FolderGame.appid).where(FolderGame.steamid == steamid, FolderGame.folder_id.in_(wanted))
+        stmt = stmt.where(UserGame.appid.in_(in_those_folders))
     return list(db.scalars(stmt))
 
 

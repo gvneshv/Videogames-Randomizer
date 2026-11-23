@@ -16,6 +16,9 @@
  *   Names always go in as text (textContent), never as markup: a game's name is data from Steam.
  * - "Pick a game for me" picks from what the SERVER holds as ticked,
  *   so with unapplied ticks in the library it asks the person to press Apply first instead of picking a game they have just unticked.
+ *   While the Folders panel is on screen it picks only from the folders that are open (each shows "active"):
+ *   their ids are sent, and the server keeps the games that are in any of them (and still ticked and not completed).
+ *   With the library panel on screen, or no folder open, it picks from the whole library as before.
  * - "Bought" asks the server to look at the library again.
  *   The answer is `bought: true` (the row goes away, and the page is reloaded so the new games show in the library list, unless the library has unapplied ticks:
  *   reloading would lose them, so the dialog says to press Apply first),
@@ -221,7 +224,23 @@
     return !!apply && !apply.disabled;
   }
 
-  /* "Pick a game for me": one game from the library, shown in the dialog. */
+  /* The folders "Pick a game for me" is limited to: the open ones, but only while the Folders panel is the one on screen.
+   * (With the library panel showing, the person is looking at the whole library, and an open folder is not a choice they are making.)
+   * The rows are folders.js's; the server does the filtering and checks that every id is the person's. */
+  function activeFolderIds() {
+    var body = document.getElementById("folders-body");
+    if (!body || body.hidden) {
+      return [];
+    }
+    return Array.prototype.map.call(
+      body.querySelectorAll("#folder-list > li.is-open[data-folder-id]"),
+      function (row) {
+        return Number(row.dataset.folderId);
+      },
+    );
+  }
+
+  /* "Pick a game for me": one game from the library, or from the open folders, shown in the dialog. */
   async function pickLibrary() {
     if (busy) {
       return;
@@ -231,11 +250,23 @@
       return;
     }
     setBusy(true);
-    var result = await call("POST", "/randomize");
+    var folderIds = activeFolderIds();
+    var result = await call(
+      "POST",
+      "/randomize",
+      folderIds.length ? { folder_ids: folderIds } : undefined,
+    );
     if (result.status === 200 && result.body && result.body.name) {
       say(text.titlePlaying, result.body.name, { again: pickLibrary });
     } else if (result.body && result.body.detail === "none_included") {
       say(text.titleNoneIncluded, text.noneIncluded);
+    } else if (result.body && result.body.detail === "folder_none_included") {
+      say(text.titleNoneIncluded, text.noneInFolders);
+    } else if (result.body && result.body.detail === "folder_not_found") {
+      /* A folder that was open is gone (deleted in another tab).
+       * folders.js reads its folders again when the panel is shown, so ask it to by a custom event. */
+      document.dispatchEvent(new CustomEvent("folders:stale"));
+      say(text.titleError, text.folderGone);
     } else if (result.body && result.body.detail === "no_games") {
       say(text.titleNoGames, text.noGames, { fetch: true });
     } else {

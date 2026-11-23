@@ -37,6 +37,11 @@
  * - Renaming happens where the name is.
  *   Enter or the check button saves, Escape or a press anywhere else cancels.
  *
+ * "active":
+ * an open folder shows the word (markup and CSS only, nothing here sets it) because "Pick a game for me" picks from the open folders while this panel is on screen.
+ * wishlist.js reads the rows (`li.is-open`) and sends their ids.
+ * If the server says one of them is gone, wishlist.js sends the "folders:stale" event and the folders are read again here.
+ *
  * Counts: the server counts VISIBLE games.
  * Hiding a game in the library tells this script (the "library:hidden" event from library.js),
  * which asks for the counts again, so "the folder already has every game" is never judged from an old number.
@@ -959,6 +964,11 @@
     refreshTimer = window.setTimeout(function () {
       reloadFolders(true);
     }, 400);
+  });
+
+  /* wishlist.js says a pick named a folder the server no longer knows (deleted in another tab): read the folders again, so the row goes. */
+  document.addEventListener("folders:stale", function () {
+    reloadFolders(true);
   });
 
   folders = readFolders();

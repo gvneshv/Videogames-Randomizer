@@ -35,9 +35,18 @@
 /* The folder list scrolls inside its panel, like the library list. */
 .folder-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--color-border); border-radius: 8px; }
 .folder-list > li + li { border-top: 1px solid var(--color-border); }
+/* The head wraps: on a narrow screen a long name keeps the whole first line and "active" and the small buttons go to a second one
+ * (they used to squeeze the name to a few letters). */
 /* The head is one click target: pressing anywhere on it opens or closes the folder (folders.js), except on its own small buttons. */
-.folder-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem 0.35rem 0.8rem; cursor: pointer; }
-.folder-toggle { flex: 0 1 auto; min-width: 0; padding: 0.15rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.3rem; padding: 0.35rem 0.5rem 0.35rem 0.8rem; cursor: pointer; }
+.folder-toggle { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0.15rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+/* "active": the open folder is what "Pick a game for me" picks from (wishlist.js).
+ * Only an open folder shows it, and a closed Folders panel hides all rows anyway.
+ * The accent colour (not muted) is the point: it is the one row that matters for the pick.
+ * The word stays small so a long name keeps its room. */
+.folder-active { display: none; flex: none; padding: 0.05rem 0.4rem; border: 1px solid var(--color-accent); border-radius: 4px; color: var(--color-accent); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.folder.is-open .folder-active { display: inline-block; }
+.folder.is-renaming .folder-active { display: none; }
 /* The pencil is small and sits at the bottom right of the name, where a rename is expected. */
 .folder-rename { flex: none; align-self: flex-end; margin-bottom: 0.2rem; padding: 0 0.15rem; border: 0; border-radius: 4px; background: none; color: var(--color-muted); font-size: 0.8rem; cursor: pointer; }
 .folder-rename:hover, .folder-rename:focus-visible { color: var(--color-accent); }
@@ -52,7 +61,7 @@
 .folder.is-open .folder-chevron-up { display: inline-flex; }
 /* The rename editor takes the place of the name and the pencil. */
 .folder.is-renaming .folder-toggle, .folder.is-renaming .folder-rename { display: none; }
-.folder-editor { display: flex; flex: 1; align-items: center; gap: 0.3rem; min-width: 0; }
+.folder-editor { display: flex; flex: 1 1 10rem; align-items: center; gap: 0.3rem; min-width: 0; }
 /* The rename field has no border either: a fill one step away from the panel's tells it is a field, and the caret shows it has the focus.
  * The page's focus ring is dropped for this one field only because it would draw the very border that was taken away, and the fill is the focus mark. */
 .folder-input { flex: 1; width: auto; min-width: 0; padding: 0.3rem 0.5rem; border: 0; border-radius: 6px; outline: none; background: var(--color-bg); color: var(--color-text); font-size: 0.95rem; }

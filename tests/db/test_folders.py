@@ -250,6 +250,41 @@ def test_folders_do_not_touch_the_random_pool_or_the_flags_of_a_game(db):
     assert crud.count_included(db, ME) == 3
 
 
+# ---- limiting the random pool to folders (the open ones, in the Folders panel) ------------------------------------------------------------
+
+
+def test_the_games_can_be_limited_to_the_union_of_some_folders(db):
+    a, b = make(db, "A"), make(db, "B")
+    crud.set_folder_members(db, ME, a, [10, 20], True)
+    crud.set_folder_members(db, ME, b, [20, 30], True)
+
+    assert names(sorted(crud.get_user_games(db, ME, folder_ids=[a]), key=lambda g: g.appid)) == ["Game 10", "Game 20"]
+    assert sorted(game.appid for game in crud.get_user_games(db, ME, folder_ids=[a, b])) == [10, 20, 30]  # a game in both folders is listed once
+    assert crud.get_user_games(db, ME, folder_ids=[]) == []  # "no folders" is no games, while None is "no filter"
+    assert len(crud.get_user_games(db, ME, folder_ids=None)) == 3
+
+
+def test_a_folder_limit_keeps_the_pool_rules_and_hides_hidden_games(db):
+    a = make(db, "A")
+    crud.set_folder_members(db, ME, a, [10, 20, 30], True)
+    crud.set_included(db, ME, [10], False)
+    crud.set_completed(db, ME, [20], True)
+
+    assert [game.appid for game in crud.get_user_games(db, ME, included_only=True, folder_ids=[a])] == [30]
+
+    crud.set_hidden(db, ME, [30], True)
+    assert crud.get_user_games(db, ME, included_only=True, folder_ids=[a]) == []
+
+
+def test_a_folder_limit_refuses_an_id_that_is_not_the_users(db):
+    mine, theirs = make(db, "Mine"), make(db, "Theirs", OTHER)
+
+    for ids in ([theirs], [mine, theirs], [999_999]):
+        with pytest.raises(crud.FolderError) as error:
+            crud.get_user_games(db, ME, folder_ids=ids)
+        assert error.value.code == "not_found"
+
+
 # ---- hidden games keep their folders -------------------------------------------------------------------------------------------------
 
 

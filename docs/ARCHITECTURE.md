@@ -371,7 +371,8 @@ It is derived data: if the volume is lost, users regenerate it.
   - **Rules.** A name is trimmed and its inner whitespace collapsed, at most 40 characters, printable only (a NUL is refused: PostgreSQL does not store it),
     and unique per person ignoring capital letters (the database constraint only stops an exact repeat, so `crud` compares with `casefold()` first and keeps
     the constraint for two presses at once). At most `max_folders_per_user` (20) folders per person, a setting, quoted in the privacy policy (a test ties the two).
-    Folders do not change the random pool and never touch `included_in_random`, `completed` or `hidden`.
+    Folders never touch `included_in_random`, `completed` or `hidden`, and they are not a second pool: a pick limited to folders keeps only the games that are in the usual pool
+    (ticked, not completed, not hidden) AND in one of the folders. They narrow the pick, they cannot widen it.
   - **Someone else's folder is a 404**, the same answer as for an id that does not exist, so a response never confirms that another person has a folder.
   - **Returned values are plain.** `run_db` closes the session and a commit expires an ORM object, so the CRUD functions return `FolderInfo` tuples, not `Folder` rows.
   - **`folders.id` is a generated number**, so `scripts/copy_sqlite_to_postgres.py` moves PostgreSQL's id counter past the copied ids (`reset_sequences`); without it the first
@@ -384,6 +385,11 @@ It is derived data: if the volume is lost, users regenerate it.
       The + adds games to that folder (only the games not in it yet are listed) and is off when the folder already has every game the library shows. The pencil, small at the
       bottom right of the name, renames in place: Enter or the check saves, Escape or a press elsewhere cancels. The trash asks first. Deleting was not in the first sketch but the
       cap of 20 would be a dead end without it. The games stay in the library.
+    - **"active" and the pick.** An open folder shows a small accent-coloured "active" after its name, because while the Folders panel is on screen "Pick a game for me" picks only from the
+      open folders (all of them together, a game in two counts once). With the library panel on screen, or with no folder open, it picks from the whole library as before. The ticks and
+      Completed still apply, so a folder can leave the pool empty (`folder_none_included`, the dialog says so and what to do). `wishlist.js` reads the open rows and sends their ids,
+      `crud.get_user_games(folder_ids=...)` filters and checks that every id is the person's. The word is markup plus CSS (`.folder.is-open .folder-active`), no script sets it.
+      This is a decision of the owner's, not a default: the first version of the folders did not touch the pick at all.
     - **The row button** (folder-plus, before Completed and Hide) opens a picker with one tick per folder. A tick is saved at once, like Completed and Hide, and put back if the request fails.
     - **One choosing pop-up for two jobs:** a new folder (name field plus the whole library) and adding to a folder. It lists the games of the library panel's own rows and marks a completed game.
       **Hidden games are not listed**, because the library and the folder views do not show them either (a hidden game put into a folder would raise the folder's count by nothing the person could see).
@@ -432,6 +438,7 @@ It is derived data: if the volume is lost, users regenerate it.
     - **The buttons** are in the centre: a game to play (`#library-pick`) on the left, "Fetch my games" (a plain form) in the middle, a game to buy (`#wishlist-pick`) on the right, Settings and Log out below.
       The three in a row are a CSS container query on the panel's own width (29.5rem), so the panel stacks them (fetch first) when the neighbours leave it too little room.
       Both picks are JSON calls shown in the one dialog, each with "Pick again". `POST /randomize` answers `{appid, name}` or 404 `no_games` / `none_included`, and there is no page for the result any more.
+      With a body `{"folder_ids": [...]}` the pick is limited to those folders (the union), and the 404s are `folder_none_included` (nothing pickable in them) and `folder_not_found` (an id is not the person's).
       The library pick asks to press Apply first when the library has unapplied ticks (it would pick from what the server holds), and fetching from the dialog goes through library.js's unapplied-ticks guard like any other form.
     - **Layout.** Signed in: library | centre | wishlist, as grid classes on `.workspace` (`has-library`, `has-wishlist`) plus `with-wishlist` on `.shell` (the `shell_class` block in `base.html`).
       The side columns are `clamp()` widths so the centre keeps about 430px at 1024px wide. At 60rem and below everything stacks and the page scrolls (the older 52rem rule still applies to pages

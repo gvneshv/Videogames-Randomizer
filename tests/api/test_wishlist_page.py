@@ -254,7 +254,7 @@ def test_every_code_the_routers_can_answer_with_is_handled_by_the_script():
     """The codes (`detail`) of routers/wishlist.py and of POST /randomize are the contract with wishlist.js, an unhandled one would fall into the generic error."""
     randomize = PAGES_ROUTER.split("async def randomize")[1]
     codes = codes_of(ROUTER) | codes_of(randomize) | {"cooldown"}  # the cooldown answer is built by _cooldown() as a dict, not with detail=
-    assert codes == {"busy", "steam_unavailable", "none_ticked", "wishlist_empty", "not_found", "no_games", "none_included", "cooldown"}, "a code was added or removed: update wishlist.js"
+    assert codes == {"busy", "steam_unavailable", "none_ticked", "wishlist_empty", "not_found", "no_games", "none_included", "folder_none_included", "folder_not_found", "cooldown"}, "a code was added or removed: update wishlist.js"
     for code in codes:
         assert f'"{code}"' in WISHLIST_JS, f"wishlist.js does not handle {code}"
 
