@@ -111,6 +111,15 @@ async def folder_games(request: Request, folder_id: int, steamid: CurrentSteamId
     return {"games": [{"appid": game.appid, "name": game.name} for game in games]}
 
 
+@router.get("/games/{appid}/folders")
+@limiter.limit(FOLDERS_LIMIT)
+async def game_folders(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """The ids of the person's folders that hold this game: what the folder picker on a library row ticks when it opens.
+    An empty list for a game that is in no folder (and for one the person does not own, which tells them nothing they did not know)."""
+    owner = _require_login(steamid)
+    return {"folder_ids": await run_db(crud.get_game_folder_ids, db, owner, appid)}
+
+
 @router.post("/folders/{folder_id}/games")
 @limiter.limit(FOLDERS_LIMIT)
 async def update_folder_games(request: Request, folder_id: int, body: FolderMembers, steamid: CurrentSteamId, db: Session = Depends(get_db)):

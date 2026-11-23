@@ -220,6 +220,19 @@ def test_a_game_can_be_in_several_folders(db):
     assert [folder.game_count for folder in crud.get_folders(db, ME)] == [1, 1]
 
 
+def test_a_game_names_the_folders_that_hold_it_and_nobody_elses(db):
+    first, second = make(db, "A"), make(db, "B")
+    theirs = make(db, "Theirs", OTHER)
+    crud.set_folder_members(db, ME, first, [10, 20], True)
+    crud.set_folder_members(db, ME, second, [20], True)
+    crud.set_folder_members(db, OTHER, theirs, [10], True)
+
+    assert crud.get_game_folder_ids(db, ME, 10) == [first]
+    assert crud.get_game_folder_ids(db, ME, 20) == [first, second]
+    assert crud.get_game_folder_ids(db, ME, 30) == []
+    assert crud.get_game_folder_ids(db, ME, 999) == []
+
+
 def test_folder_games_are_sorted_by_name_ignoring_capitals(db):
     crud.upsert_owned_games(db, ME, [SteamGame(appid=40, name="alpha"), SteamGame(appid=50, name="Beta")])
     folder_id = make(db)

@@ -57,6 +57,7 @@ def create(client, name="Co-op"):
         ("post", "/folders/1/rename", {"name": "x"}),
         ("post", "/folders/1/delete", None),
         ("get", "/folders/1/games", None),
+        ("get", "/games/10/folders", None),
         ("post", "/folders/1/games", {"add": [10]}),
     ],
 )
@@ -125,6 +126,34 @@ def test_games_are_added_listed_counted_and_removed(client):
     assert client.get("/folders").json()["folders"][0]["count"] == 2
     assert client.post(f"/folders/{folder_id}/games", json={"remove": [10]}).json() == {"added": 0, "removed": 1}
     assert [game["appid"] for game in client.get(f"/folders/{folder_id}/games").json()["games"]] == [20]
+
+
+def test_a_game_says_which_of_my_folders_hold_it(client, db):
+    first = create(client, "Co-op")
+    second = create(client, "Short")
+    create(client, "Empty")
+    client.post(f"/folders/{first}/games", json={"add": [10, 20]})
+    client.post(f"/folders/{second}/games", json={"add": [20]})
+    # Another person's folder with the same game in it never shows up in my answer.
+    crud.set_folder_members(db, OTHER, crud.create_folder(db, OTHER, "Theirs", max_folders=5).id, [10], True)
+
+    assert client.get("/games/10/folders").json() == {"folder_ids": [first]}
+    assert client.get("/games/20/folders").json() == {"folder_ids": [first, second]}
+    assert client.get("/games/30/folders").json() == {"folder_ids": []}
+
+
+def test_a_game_the_person_does_not_own_is_in_no_folder_as_far_as_they_can_tell(client):
+    create(client)
+
+    assert client.get("/games/999/folders").json() == {"folder_ids": []}
+
+
+def test_a_hidden_game_still_names_its_folders(client, db):
+    folder_id = create(client)
+    client.post(f"/folders/{folder_id}/games", json={"add": [10]})
+    crud.set_hidden(db, ME, [10], True)
+
+    assert client.get("/games/10/folders").json() == {"folder_ids": [folder_id]}
 
 
 def test_a_game_in_both_lists_is_taken_out(client):

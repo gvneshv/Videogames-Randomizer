@@ -755,6 +755,15 @@ def get_folder_games(db: Session, steamid: str, folder_id: int) -> list[Game] | 
     return sorted(db.scalars(stmt), key=lambda game: game.name.casefold())
 
 
+def get_game_folder_ids(db: Session, steamid: str, appid: int) -> list[int]:
+    """The ids of this user's folders that hold this game, lowest first (empty if none, or if the user does not own the game).
+
+    It is what the library row's folder picker needs to tick the folders a game is already in.
+    Hidden games are answered like any other: a hidden game keeps its folders (docs/ARCHITECTURE.md, section 8).
+    """
+    return list(db.scalars(select(FolderGame.folder_id).where(FolderGame.steamid == steamid, FolderGame.appid == appid).order_by(FolderGame.folder_id)))
+
+
 def set_folder_members(db: Session, steamid: str, folder_id: int, appids: Collection[int], member: bool) -> int:
     """Put the given games into one of this user's folders (`member=True`) or take them out. Returns how many changed.
 
