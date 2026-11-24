@@ -446,6 +446,11 @@ It is derived data: if the volume is lost, users regenerate it.
     - **Layout.** Signed in: library | centre | wishlist, as grid classes on `.workspace` (`has-library`, `has-wishlist`) plus `with-wishlist` on `.shell` (the `shell_class` block in `base.html`).
       The side columns are `clamp()` widths so the centre keeps about 430px at 1024px wide. At 60rem and below everything stacks and the page scrolls (the older 52rem rule still applies to pages
       without the panel); each list gets a `max-height` so a long list does not push the others out of sight.
+    - **The library column's width is the person's to change** (`js/column-resizer.js`, the `.col-resizer` handle at the end of `.side-column`). One CSS custom property, `--library-width`, on `<html>`
+      goes into the grid rule: `clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))`, so an unset column is exactly what it was, and the CSS (not the script) enforces the limits.
+      The wishlist column is at most 22vw, so 40vw keeps about a third of the screen for the centre at the widest setting. Drag, or Left/Right (16px, Shift 64px), Home/End, Enter and double click to reset.
+      The width is kept in localStorage as `libraryWidth` (pixels; listed in the privacy policy, a test checks that) and is applied by a non-deferred script in the `<head>`, so it never flashes at the old width.
+      The handle only exists while the columns are side by side (above 60rem); stacked, the property has no effect. A stored value is clamped when read, so an old or hand-edited one cannot break the layout.
     - **Two states, no hide.** "Never fetched" (`users.wishlist_fetched_at` is NULL) and "fetched but empty" are different messages; the panel always lists the stored games alphabetically.
     - **Ticks save by themselves** (unlike the library's Apply): changes are collected for 600 ms and sent as ONE `POST /wishlist/ticks`; a fetch or a pick sends them first so the server copy is what the
       person sees, and `pagehide` sends what is left with `keepalive`. A failed save puts the boxes back to what the server holds.

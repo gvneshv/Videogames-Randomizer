@@ -267,7 +267,7 @@ def test_the_policy_lists_every_browser_storage_key_the_scripts_use(client):
         source = script.read_text(encoding="utf-8")
         keys |= set(re.findall(r'(?:THEME_KEY|UNLOCK_KEY|[A-Z_]+_KEY)\s*=\s*"([^"]+)"', source))
         keys |= set(re.findall(r'(?:localStorage|sessionStorage)\.(?:get|set|remove)Item\(\s*"([^"]+)"', source))
-    assert keys == {"theme", "unlockedThemes"}, f"scripts use storage keys the policy does not list: {keys}"
+    assert keys == {"theme", "unlockedThemes", "libraryWidth"}, f"scripts use storage keys the policy does not list: {keys}"
     for key in keys:
         assert f"<code>{key}</code>" in html
 

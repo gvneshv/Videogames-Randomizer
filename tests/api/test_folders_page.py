@@ -28,6 +28,8 @@ FOLDERS_ROUTER = (ROOT / "app" / "routers" / "folders.py").read_text(encoding="u
 INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
 FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encoding="utf-8")
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
+RESIZER_JS = (ROOT / "app" / "static" / "js" / "column-resizer.js").read_text(encoding="utf-8")
+APP_CSS = (ROOT / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -274,6 +276,59 @@ def test_a_person_with_no_games_has_no_sidebar_and_so_no_folders_panel(db, login
         assert "folders-panel" not in c.get("/", headers=BROWSER).text
     finally:
         app.dependency_overrides.clear()
+
+
+# ---- the width of the library column (js/column-resizer.js) -----------------------------------------------------------------------
+
+
+def test_the_width_handle_is_a_focusable_separator_at_the_end_of_the_left_column(client):
+    html = page(client)
+    column = html.split('<div class="side-column">', 1)[1].split("{% block", 1)[0].split('<main class="panel main-panel">', 1)[0]
+    handle = open_tag(column, "div", "column-resizer")
+    assert 'class="col-resizer"' in handle and 'role="separator"' in handle and 'aria-orientation="vertical"' in handle
+    assert 'tabindex="0"' in handle and "aria-label=" in handle  # the keyboard can reach it, and it has a name
+    assert column.rstrip().rfind('id="column-resizer"') > column.rfind('id="folders-panel"')  # after the panels, inside the same column
+
+
+def test_the_resizer_script_is_loaded_before_the_first_paint(client):
+    """Not deferred and in the <head> (like theme.js), so a stored width is applied before anything is drawn and the column does not jump."""
+    html = page(client)
+    assert html.count('<script src="/static/js/column-resizer.js"></script>') == 1
+    assert html.index("/static/js/column-resizer.js") < html.index("<body")
+
+
+def test_a_visitor_with_no_library_gets_no_resizer(db):
+    """No library, no left column, so no handle and no script."""
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        client = TestClient(app)
+        html = client.get("/", headers=BROWSER).text
+    finally:
+        app.dependency_overrides.clear()
+    assert "column-resizer" not in html
+
+
+def test_the_resizer_keeps_the_limits_of_the_grid_rule_and_one_storage_key():
+    """The CSS enforces the limits (16rem, and the smaller of 40rem and 40vw); the script repeats them only for the keyboard's Home/End and the readout."""
+    assert "clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))" in APP_CSS
+    assert "min = 16 * rem" in RESIZER_JS and "40 * rem" in RESIZER_JS and "0.4 * window.innerWidth" in RESIZER_JS
+    assert 'STORAGE_KEY = "libraryWidth"' in RESIZER_JS and 'WIDTH_VAR = "--library-width"' in RESIZER_JS
+    assert "--library-width" in APP_CSS
+
+
+def test_the_resizer_has_every_key_it_promises_and_wraps_storage():
+    for key in ("ArrowLeft", "ArrowRight", "Home", "End", "Enter"):
+        assert f'"{key}"' in RESIZER_JS
+    assert '"dblclick"' in RESIZER_JS and "setPointerCapture" in RESIZER_JS
+    assert RESIZER_JS.count("try {") >= 3  # reading, writing and removing the stored width can all throw (private mode)
+    assert 'getElementById("column-resizer")' in RESIZER_JS
+
+
+def test_the_handle_shows_only_while_the_columns_are_side_by_side():
+    """The same 60rem the grid stacks at: below it there is no column to resize."""
+    assert re.search(r"^\.col-resizer \{ display: none;", FOLDERS_CSS, re.M)
+    assert re.search(r"@media \(min-width: 60\.01rem\) \{\s*\.with-wishlist \.col-resizer \{ display: block; \}", FOLDERS_CSS)
+    assert re.search(r"^\.side-column \{ position: relative;", FOLDERS_CSS, re.M)  # the handle is positioned against the column
 
 
 # ---- the script and the template agree -------------------------------------------------------------------------------------------

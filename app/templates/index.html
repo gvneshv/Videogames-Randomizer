@@ -3,6 +3,8 @@
 {% block head %}
     <link rel="stylesheet" href="/static/css/library.css">
     <link rel="stylesheet" href="/static/css/folders.css">
+    {# Not deferred, on purpose (like theme.js): a width the person chose is applied before the first paint, so the column does not jump. #}
+    {% if library %}<script src="/static/js/column-resizer.js"></script>{% endif %}
 {% endblock %}
 {% block workspace_class %}{% if library %} has-library{% endif %}{% if steamid %} has-wishlist{% endif %}{% endblock %}
 {# The wishlist panel needs more room than the library alone, so a signed-in page stacks its panels earlier (css: .shell.with-wishlist). #}
@@ -157,6 +159,10 @@
                     <p id="folders-none" class="folders-note"{% if folders %} hidden{% endif %}>You have no folders yet. Press + to make one.</p>
                 </div>
             </aside>
+            {# The handle for the column's width: drag it or use the arrow keys (js/column-resizer.js).
+            Hidden by CSS while the panels are stacked. #}
+            <div class="col-resizer" id="column-resizer" role="separator" aria-orientation="vertical" tabindex="0"
+                 aria-label="Library column width" title="Drag to change the width. Double-click to reset."></div>
         </div>
     {% endif %}
 {% endblock %}

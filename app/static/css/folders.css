@@ -7,10 +7,23 @@
  * The open one takes all the height the column has and its list scrolls inside it (like the library always did), the closed one is only its head row.
  */
 
-.side-column { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+.side-column { position: relative; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
 /* `auto`, not `0`: in a column with no fixed height (the stacked layout on a phone) the panels must be as tall as their content. */
 .side-column > .library-panel { flex: 1 1 auto; }
 .side-column > .library-panel.is-collapsed { flex: none; }
+
+/* The handle that changes the column's width (js/column-resizer.js).
+ * It sits in the gap on the column's right edge, a little wider than the gap so it is easy to hit, and shows a thin line in the accent colour only when it is hovered,
+ * focused (the keyboard's mark) or being dragged.
+ * It exists only while the columns are side by side (the same 60rem the grid stacks at, app.css). */
+.col-resizer { display: none; position: absolute; top: 0; bottom: 0; left: calc(100% - 0.25rem); z-index: 1; width: calc(var(--gap) + 0.5rem); cursor: col-resize; touch-action: none; }
+.col-resizer::after { content: ""; position: absolute; top: 0.5rem; bottom: 0.5rem; left: 50%; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-accent); opacity: 0; }
+.col-resizer:hover::after, .col-resizer:focus-visible::after, .is-resizing .col-resizer::after { opacity: 1; }
+.col-resizer:focus { outline: none; }
+.is-resizing { user-select: none; }
+@media (min-width: 60.01rem) {
+    .with-wishlist .col-resizer { display: block; }
+}
 
 /* The head: the panel's name (a button, so the keyboard can use it) and, for Folders, the + at the other end. */
 .panel-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
