@@ -93,7 +93,7 @@ def row_order(html):
     import re
 
     start = html.index('<ul id="library"')
-    items = re.findall(r'<li[^>]*class="completed-divider"[^>]*>|<span>(Game \d+)</span>', html[start : html.index("</ul>", start)])
+    items = re.findall(r'<li[^>]*class="completed-divider"[^>]*>|<span class="game-name"[^>]*>(Game \d+)</span>', html[start : html.index("</ul>", start)])
     return ["--" if not name else name for name in items]
 
 

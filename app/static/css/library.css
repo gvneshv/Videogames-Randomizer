@@ -70,6 +70,11 @@
  * Hidden by script when there are none to show. */
 .library-list li.completed-divider { display: block; padding: 0.35rem 0.8rem; border-top: 2px solid var(--color-accent); background: var(--color-bg); color: var(--color-accent); font: 700 0.75rem var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; }
 .row-complete[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+/* The name opens the game card (js/game-card.js): a dotted underline on hover says it is more than text, the rest of the row still ticks. */
+.game-name { cursor: pointer; }
+.game-name:hover { text-decoration: underline dotted; }
+/* The links in the game card: a wrapping row of plain links, with room to hit each one. */
+.card-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 .library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */
 .library-list input:not(:checked) + span { color: var(--color-muted); text-decoration: line-through; }

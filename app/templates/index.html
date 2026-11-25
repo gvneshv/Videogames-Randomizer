@@ -31,7 +31,7 @@
     <li{% if done %} class="completed"{% endif %} data-rank="{{ rank }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}{% if done %} disabled{% endif %}>
-            <span>{{ game.name }}</span>
+            <span class="game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
         </label>
         <button type="button" class="row-folder" data-folder-appid="{{ game.appid }}" title="Add to folders" aria-haspopup="dialog">{{ icon("folder-plus") }}<span class="visually-hidden">Folders for {{ game.name }}</span></button>
         <button type="button" class="row-complete" data-complete-appid="{{ game.appid }}" aria-pressed="{{ 'true' if done else 'false' }}" title="Completed games are not picked at random">Completed<span class="visually-hidden"> {{ game.name }}</span></button>
@@ -46,7 +46,7 @@
     <li data-appid="{{ game.appid }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
-            <span class="wishlist-name">{{ game.name }}</span>
+            <span class="wishlist-name game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
         </label>
         {% if game.price %}<span class="wishlist-price">{{ game.price }}</span>{% endif %}
         <button type="button" class="row-bought" data-bought-appid="{{ game.appid }}" title="I bought this game">Bought<span class="visually-hidden"> {{ game.name }}</span></button>
@@ -366,6 +366,25 @@
             </div>
         </dialog>
         <script src="/static/js/wishlist.js" defer></script>
+
+        {# The game card: opened by game-card.js when a game's name is clicked, in the library or the wishlist.
+           It shows only what the page already holds (no request), and links to pages about the game on other sites.
+           Every string it shows is a data-* attribute here, with {placeholders} the script fills in. #}
+        <dialog id="game-card-dialog" class="dialog" aria-labelledby="game-card-title"
+                data-status-pool="In the random pool." data-status-unticked="Not in the random pool, because it is unticked."
+                data-status-completed="Completed, so it is not picked at random."
+                data-wishlist-ticked="On your wishlist, a candidate for Next I'm buying." data-wishlist-unticked="On your wishlist, not a candidate for Next I'm buying."
+                data-price="Store price: {price}" data-no-price="No store price is known."
+                data-link-store="Steam store" data-link-steamdb="SteamDB" data-link-pcgw="PCGamingWiki" data-link-protondb="ProtonDB">
+            <h2 id="game-card-title"></h2>
+            <p id="game-card-status"></p>
+            <p id="game-card-price" hidden></p>
+            <ul class="card-links" id="game-card-links"></ul>
+            <div class="dialog-actions">
+                <button type="button" class="btn" id="game-card-close">Close</button>
+            </div>
+        </dialog>
+        <script src="/static/js/game-card.js" defer></script>
     {% endif %}
     {% if library %}
         {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away
