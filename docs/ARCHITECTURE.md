@@ -447,7 +447,7 @@ It is derived data: if the volume is lost, users regenerate it.
       The side columns are `clamp()` widths so the centre keeps about 430px at 1024px wide. At 60rem and below everything stacks and the page scrolls (the older 52rem rule still applies to pages
       without the panel); each list gets a `max-height` so a long list does not push the others out of sight.
     - **The library column's width is the person's to change** (`js/column-resizer.js`, the `.col-resizer` handle at the end of `.side-column`). One CSS custom property, `--library-width`, on `<html>`
-      goes into the grid rule: `clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))`, so an unset column is exactly what it was, and the CSS (not the script) enforces the limits.
+      goes into the grid rule: `clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))`, so an unset (apart from the floor: 22.5rem is the narrowest at which a library row fits, the default 32vw is lower than that below 1125px wide) column is exactly what it was, and the CSS (not the script) enforces the limits.
       The wishlist column is at most 22vw, so 40vw keeps about a third of the screen for the centre at the widest setting. Drag, or Left/Right (16px, Shift 64px), Home/End, Enter and double click to reset.
       The width is kept in localStorage as `libraryWidth` (pixels; listed in the privacy policy, a test checks that) and is applied by a non-deferred script in the `<head>`, so it never flashes at the old width.
       The handle only exists while the columns are side by side (above 60rem); stacked, the property has no effect. A stored value is clamped when read, so an old or hand-edited one cannot break the layout.
@@ -459,7 +459,12 @@ It is derived data: if the volume is lost, users regenerate it.
     - **No semicolons** in anything a person reads (templates and their `data-*` strings): `tests/unit/test_user_facing_text.py` fails on one.
     - **"Bought"** reloads the page when the library changed and nothing is waiting in the library's Apply, otherwise it says to press Apply first (a reload would lose those ticks).
     - **Prices** are the US store's price at the last fetch (`format_usd`), shown only when known. Without script the panel still lists the games and "Fetch my games" still works (it is a form), but the two pick buttons, the ticks and "Bought" do nothing (as the library's Apply).
-    - **Not built yet:** the game card that a click on a name will open.
+    - **The game card** (`js/game-card.js`, the `game-card-dialog` in `index.html`) opens when a NAME is clicked, in the library and in the wishlist (`.game-name`, a span with `role="button"`).
+      It shows only what the page already holds, so it makes no request: the name, one line (library: in the random pool / unticked / completed, from the SAVED tick; wishlist: candidate for "Next I'm buying" or not, and the
+      store price when known) and four links built from the appid: Steam store, SteamDB, PCGamingWiki and ProtonDB. The PCGamingWiki address is its find-by-appid redirect and was NOT checked (no network from the sandbox).
+      The links open in a new tab with `noopener noreferrer`, nothing is loaded from those sites, and the privacy policy does not mention them yet (an open owner-side item). The name sits inside the row's `<label>`, so the
+      script cancels that click (the name does not tick the game, the rest of the row does). **No cover yet:** it needs Valve's CDN in the CSP `img-src` (`app/security.py`) and a line in the privacy policy, which is the owner's call.
+      Not on the card on purpose: playtime, Steam Deck status, folders (each needs data or a request the page does not have).
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:

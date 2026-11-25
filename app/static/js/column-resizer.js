@@ -4,10 +4,10 @@
  *
  * How it works:
  * - The width is one CSS custom property, `--library-width`, on <html>.
- *   app.css puts it into the grid: `clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))`.
+ *   app.css puts it into the grid: `clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))`.
  *   With no value the column keeps the width the page always had (32vw, at most 30rem), and removing the property is what "reset" does.
  * - The limits are the ones in that CSS rule (the CSS is the one that really enforces them, so a wrong number here can never break the layout):
- *   at least 16rem, at most 40rem and never more than 40vw.
+ *   at least 22.5rem (the narrowest at which a library row still fits, see app.css), at most 40rem and never more than 40vw.
  *   The wishlist column is at most 22vw, so the centre keeps at least about a third of the screen.
  * - The chosen width is remembered in localStorage (`libraryWidth`, in pixels, listed in the privacy policy's table of browser storage).
  *   It is written when a drag ends or a key is pressed, not on every pointer move.
@@ -32,10 +32,10 @@
   var BIG_STEP = 64;
   var root = document.documentElement;
 
-  /* The limits in pixels, the same numbers as the CSS rule (16rem; 40rem and 40vw, whichever is smaller). */
+  /* The limits in pixels, the same numbers as the CSS rule (22.5rem; 40rem and 40vw, whichever is smaller). */
   function limits() {
     var rem = parseFloat(window.getComputedStyle(root).fontSize) || 16;
-    var min = 16 * rem;
+    var min = 22.5 * rem;
     return {
       min: min,
       max: Math.max(min, Math.min(40 * rem, 0.4 * window.innerWidth)),

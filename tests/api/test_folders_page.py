@@ -29,6 +29,7 @@ INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
 FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encoding="utf-8")
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 RESIZER_JS = (ROOT / "app" / "static" / "js" / "column-resizer.js").read_text(encoding="utf-8")
+GAME_CARD_JS = (ROOT / "app" / "static" / "js" / "game-card.js").read_text(encoding="utf-8")
 APP_CSS = (ROOT / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
 
 
@@ -309,9 +310,9 @@ def test_a_visitor_with_no_library_gets_no_resizer(db):
 
 
 def test_the_resizer_keeps_the_limits_of_the_grid_rule_and_one_storage_key():
-    """The CSS enforces the limits (16rem, and the smaller of 40rem and 40vw); the script repeats them only for the keyboard's Home/End and the readout."""
-    assert "clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))" in APP_CSS
-    assert "min = 16 * rem" in RESIZER_JS and "40 * rem" in RESIZER_JS and "0.4 * window.innerWidth" in RESIZER_JS
+    """The CSS enforces the limits (22.5rem, and the smaller of 40rem and 40vw); the script repeats them only for the keyboard's Home/End and the readout."""
+    assert "clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw))" in APP_CSS
+    assert "min = 22.5 * rem" in RESIZER_JS and "40 * rem" in RESIZER_JS and "0.4 * window.innerWidth" in RESIZER_JS
     assert 'STORAGE_KEY = "libraryWidth"' in RESIZER_JS and 'WIDTH_VAR = "--library-width"' in RESIZER_JS
     assert "--library-width" in APP_CSS
 
@@ -329,6 +330,52 @@ def test_the_handle_shows_only_while_the_columns_are_side_by_side():
     assert re.search(r"^\.col-resizer \{ display: none;", FOLDERS_CSS, re.M)
     assert re.search(r"@media \(min-width: 60\.01rem\) \{\s*\.with-wishlist \.col-resizer \{ display: block; \}", FOLDERS_CSS)
     assert re.search(r"^\.side-column \{ position: relative;", FOLDERS_CSS, re.M)  # the handle is positioned against the column
+
+
+# ---- the game card (js/game-card.js) ------------------------------------------------------------------------------------------------
+
+
+def test_every_game_name_is_a_card_button_in_the_library_and_in_the_wishlist(client):
+    """The name sits inside the row's label, so it is a `role=button` span the script can tell apart from the rest of the row."""
+    html = page(client)
+    library_names = re.findall(r'<span class="game-name"[^>]*>', html)
+    assert library_names and all('role="button"' in n and 'tabindex="0"' in n for n in library_names)
+    # the wishlist's rows come from a macro, and a test page may have none, so the template itself is read
+    source = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+    assert 'class="wishlist-name game-name" role="button" tabindex="0"' in source
+
+
+def test_the_game_card_dialog_holds_all_its_text_and_the_script_comes_after_it(client):
+    html = page(client)
+    dialog = html.split('<dialog id="game-card-dialog"', 1)[1].split("</dialog>", 1)[0]
+    for attribute in (
+        "data-status-pool", "data-status-unticked", "data-status-completed", "data-wishlist-ticked", "data-wishlist-unticked",
+        "data-price=", "data-no-price", "data-link-store", "data-link-steamdb", "data-link-pcgw", "data-link-protondb",
+    ):
+        assert attribute in dialog
+    for element_id in ("game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close"):
+        assert f'id="{element_id}"' in dialog
+    assert html.index('id="game-card-dialog"') < html.index('/static/js/game-card.js')
+
+
+def test_the_game_card_reads_every_data_attribute_the_dialog_defines():
+    """The script's names (camelCase of the data-* names) and the dialog's must stay in step, in both directions."""
+    html = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+    dialog = html.split('<dialog id="game-card-dialog"', 1)[1].split("</dialog>", 1)[0]
+    defined = {re.sub(r"-(\w)", lambda m: m.group(1).upper(), name) for name in re.findall(r"data-([a-z-]+)=", dialog)}
+    used = set(re.findall(r"text\.(\w+)", GAME_CARD_JS)) | set(re.findall(r'label: "(\w+)"', GAME_CARD_JS))
+    assert defined == used
+
+
+def test_the_game_card_cancels_the_label_click_and_builds_safe_links():
+    """preventDefault keeps a click on the name from also ticking the game, links never put the name in an address, and they leave the site safely."""
+    assert "event.preventDefault(); /* The name is inside" in GAME_CARD_JS
+    assert '/^\\d+$/.test(appid)' in GAME_CARD_JS
+    assert 'anchor.rel = "noopener noreferrer"' in GAME_CARD_JS and 'anchor.target = "_blank"' in GAME_CARD_JS
+    assert "innerHTML" not in GAME_CARD_JS
+    for host in ("store.steampowered.com/app/{appid}/", "steamdb.info/app/{appid}/", "pcgamingwiki.com/api/appid.php?appid={appid}", "protondb.com/app/{appid}"):
+        assert f"https://" in GAME_CARD_JS and host in GAME_CARD_JS
+    assert "box.defaultChecked" in GAME_CARD_JS  # the saved tick, which is what the pick uses
 
 
 # ---- the script and the template agree -------------------------------------------------------------------------------------------

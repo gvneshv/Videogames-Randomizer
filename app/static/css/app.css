@@ -394,13 +394,15 @@ a { color: var(--color-accent); }
 /* The side columns follow the viewport (clamped), not "as wide as they may be": with minmax(14rem, 22rem) the grid hands them 22rem each first and the centre
  * was left with 256px at 1024px wide. The centre is what is left, which is at least 400px from 1024px up (measured). */
 .workspace.has-wishlist { grid-template-columns: minmax(0, 1fr) clamp(14rem, 30vw, 24rem); }
-/* The library column's width is the person's to change (js/column-resizer.js sets --library-width on <html>): between 16rem and the smaller of 40rem and 40vw.
+/* The library column's width is the person's to change (js/column-resizer.js sets --library-width on <html>): between 22.5rem and the smaller of 40rem and 40vw.
+ * 22.5rem (360px) is the narrowest at which a row still fits: the tick, a name that can wrap, and the three buttons (folders, Completed, Hide) beside it.
+ * Narrower, the name's room ran out and the name was drawn under the buttons (it showed at 256px, and at the 328px the default gives at 1024px wide).
  * 40vw is what keeps the centre alive: the wishlist column is at most 22vw, so the centre keeps about a third of the screen even at the widest setting.
  * With no value set the column is what it always was: 32vw, at most 30rem (the wider 40rem limit only applies to a width the person chose).
  * The library column is the wider one: each of its rows now carries three buttons (folders, Completed, Hide) beside the name, and at 26vw the name was left about 4rem.
  * 32vw / 22vw keeps the centre wide enough for the three-button row
  * (it needs about 29rem, the query says 29.5) from 1280px up (measured there: 482px of room for about 459px of buttons). */
-.workspace.has-library.has-wishlist { grid-template-columns: clamp(16rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw)) minmax(0, 1fr) clamp(14rem, 22vw, 24rem); }
+.workspace.has-library.has-wishlist { grid-template-columns: clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw)) minmax(0, 1fr) clamp(14rem, 22vw, 24rem); }
 @media (max-width: 60rem) {
     .shell.with-wishlist { height: auto; min-height: 100dvh; }
     .workspace.has-wishlist, .workspace.has-library.has-wishlist { grid-template-columns: minmax(0, 1fr); }
