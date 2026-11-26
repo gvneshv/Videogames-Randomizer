@@ -139,6 +139,8 @@ class Probe:
         except ValueError:
             self.say(f"-> not JSON. Start of the body:\n{response.text[:RAW_LIMIT]}")
             return None
+        if response.status_code >= 400:
+            self.say(f"-> the refusal says: {response.text[:RAW_LIMIT]}")  # an error code is worth reading, and `shape=False` would otherwise hide it
         if shape:
             self.say("-> JSON shape:")
             self.say(describe(body, self.items, 1))
