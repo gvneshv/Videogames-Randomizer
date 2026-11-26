@@ -280,3 +280,27 @@ def test_the_scripts_set_no_cookies_and_load_nothing_from_other_sites():
         source = re.sub(r"\{#.*?#\}", "", template.read_text(encoding="utf-8"), flags=re.DOTALL)
         for tag in re.findall(r"<(?:script|link|img|iframe)\b[^>]*>", source):
             assert not re.search(r'(?:src|href)\s*=\s*"(?:https?:)?//', tag), f"{template.name} loads something from another site: {tag}"
+
+
+# ---- the terms carry the licence's restrictions, and the third-party credits -----------------------------------------------------------
+
+def test_the_terms_repeat_the_licence_restrictions_for_people_who_never_see_the_licence(client):
+    text = _text(client, "/tos")
+
+    assert "may not copy the service's code, imitate its logic or design, or use it to make a profit" in text
+    assert "Copy, mirror or republish the service's code" in text
+    assert "to make money" in text and "without our written agreement" in text
+
+
+def test_the_terms_credit_and_disclaim_the_content_warning_source(client):
+    text = _text(client, "/tos")
+
+    assert 'href="https://www.doesthedogdie.com"' in text
+    assert "never a promise that a game is free of something" in text
+
+
+def test_the_privacy_policy_names_the_planned_third_party_game_data(client):
+    text = _text(client, "/privacy")
+
+    assert "DoesTheDogDie.com and ProtonDB (planned, section 12)" in text
+    assert "never by your browser" in text
