@@ -465,6 +465,13 @@ It is derived data: if the volume is lost, users regenerate it.
       The links open in a new tab with `noopener noreferrer`, nothing is loaded from those sites, and the privacy policy does not mention them yet (an open owner-side item). The name sits inside the row's `<label>`, so the
       script cancels that click (the name does not tick the game, the rest of the row does). **No cover yet:** it needs Valve's CDN in the CSP `img-src` (`app/security.py`) and a line in the privacy policy, which is the owner's call.
       Not on the card on purpose: playtime, Steam Deck status, folders (each needs data or a request the page does not have).
+    - **The card's next phases (planned, nothing built yet):** a shared `game_details` table keyed by appid, filled on the first open and reused for everyone (description, screenshots, tags, platform flags, Deck and ProtonDB values,
+      `fetched_at`), then content warnings, then extra badges. The sources are asked first by `scripts/probe_game_details.py` (GetItems with every flag we recall, the store's appdetails, Valve's Deck report, ProtonDB's unofficial summary,
+      the cover file names on Valve's image host, and DoesTheDogDie with `--ddd-key`); its output decides the table, because the field names and shapes are not known. Run it, paste the output, then build.
+      Steam Deck uses Valve's own four categories (Verified, Playable, Unsupported, Unknown); the platinum/gold/silver/bronze/borked scale is ProtonDB's and covers Linux through Proton only, so Mac is just "has a Mac build".
+      **DoesTheDogDie (content warnings: spiders, snakes) has terms we must keep:** its free tier is non-commercial, 30 requests a minute and 5,000 a month, with attribution required. What we store from it must be refreshed at least every 30 days.
+      We may not copy it into a database of our own as a replacement for the API, may not clone it or get around its limits, may not present its data as verified or as a guarantee (it is made of user votes, and a missing warning does not mean the creature is absent),
+      and may not earn money from the project without moving to a paid plan. So the card shows a warning as "reported by users", never "safe", links to their page for the game instead of storing links, credits them, and an unknown game is "no data", not "none".
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:
