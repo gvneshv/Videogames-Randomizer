@@ -27,8 +27,8 @@ from app.routers.common import templates
 # `tests/api/test_security.py` scans the templates for inline `style=`, `<style>`, `<script>` bodies and `on*=` handlers,
 # so a template change that would be blocked in the browser fails the test run instead of silently breaking a page.
 #
-# Two things the metadata slice will have to revisit (they are NOT allowed today, on purpose):
-# - Game covers hotlinked from Valve's CDN need that host in `img-src`.
+# Game covers and screenshots load straight from Valve's two image hosts (the card, static/js/game-card.js), so exactly those two are in `img-src`.
+# One thing the metadata slice will still have to revisit (it is NOT allowed today, on purpose):
 # - Per-user wallpapers must not use an inline `style=` attribute (see the note in app.css); they arrive as the served stylesheet
 #   `/wallpaper.css`. A class, a served stylesheet, or `element.style.setProperty()` from a script all pass this policy, a `style=` attribute does not.
 #
@@ -38,7 +38,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self'",
-        "img-src 'self'",
+        "img-src 'self' https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com",
         "font-src 'self'",
         "connect-src 'self'",
         "object-src 'none'",

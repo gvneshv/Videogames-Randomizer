@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.common import templates
@@ -161,6 +161,8 @@ EXPECTED_FOLDER_COLUMNS = {"id", "steamid", "name", "created_at"}
 EXPECTED_FOLDER_GAME_COLUMNS = {"folder_id", "appid", "steamid", "added_at"}
 EXPECTED_WISHLIST_COLUMNS = {"steamid", "appid", "priority", "date_added", "included_in_pick"}
 EXPECTED_GAME_COLUMNS = {"appid", "name", "price_usd_cents", "price_fetched_at"}  # shared by everyone, holds nothing personal
+EXPECTED_GAME_DETAILS_COLUMNS = {"appid", "short_description", "release_date", "windows", "mac", "linux", "deck_category", "protondb_tier", "screenshots", "tag_ids", "fetched_at"}  # shared, nothing personal
+EXPECTED_STEAM_TAG_COLUMNS = {"tagid", "name"}  # shared, nothing personal
 
 
 def test_the_columns_the_policy_describes_are_the_columns_that_exist():
@@ -171,7 +173,10 @@ def test_the_columns_the_policy_describes_are_the_columns_that_exist():
     assert {c.name for c in FolderGame.__table__.columns} == EXPECTED_FOLDER_GAME_COLUMNS, "folder_games changed: update the 'Your folders' row in templates/privacy.html"
     assert {c.name for c in WishlistGame.__table__.columns} == EXPECTED_WISHLIST_COLUMNS, "wishlist_games changed: update the 'Your wishlist' row in templates/privacy.html"
     assert {c.name for c in Game.__table__.columns} == EXPECTED_GAME_COLUMNS, "games changed: it is described as holding nothing personal; check that is still true"
-    assert {t.name for t in Base.metadata.sorted_tables} == {"users", "games", "user_games", "user_sessions", "folders", "folder_games", "wishlist_games"}, "a new table: add it to templates/privacy.html"
+    assert {c.name for c in GameDetails.__table__.columns} == EXPECTED_GAME_DETAILS_COLUMNS, "game_details changed: update the 'Game details' row in templates/privacy.html (it must stay free of personal data)"
+    assert {c.name for c in SteamTag.__table__.columns} == EXPECTED_STEAM_TAG_COLUMNS, "steam_tags changed: it is shared and must stay free of personal data"
+    expected_tables = {"users", "games", "user_games", "user_sessions", "folders", "folder_games", "wishlist_games", "game_details", "steam_tags"}
+    assert {t.name for t in Base.metadata.sorted_tables} == expected_tables, "a new table: add it to templates/privacy.html"
 
 
 def test_the_policy_names_what_each_stored_thing_is(client):
@@ -304,3 +309,5 @@ def test_the_privacy_policy_names_the_planned_third_party_game_data(client):
 
     assert "DoesTheDogDie.com and ProtonDB (planned, section 12)" in text
     assert "never by your browser" in text
+    assert "cdn.cloudflare.steamstatic.com" in text and "shared.akamai.steamstatic.com" in text  # the two hosts the CSP allows
+    assert "Game details (each game's description" in text

@@ -77,6 +77,16 @@ def test_every_response_carries_the_security_headers(client, path):
     assert response.headers["x-frame-options"] == "DENY"
 
 
+def test_images_may_come_from_our_own_origin_and_exactly_valves_two_image_hosts():
+    """The card loads covers and screenshots from Valve (privacy policy, section 5, names both hosts).
+    No wildcard, no other host, and nothing else gains a host."""
+    directives = {part.split(" ", 1)[0]: part.split(" ", 1)[1:] for part in SECURITY_HEADERS["Content-Security-Policy"].split("; ")}
+
+    assert directives["img-src"] == ["'self' https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com"]
+    for directive in ("default-src", "script-src", "style-src", "font-src", "connect-src"):
+        assert directives[directive] == ["'self'"], f"{directive} must stay same-origin"
+
+
 def test_the_cross_origin_refusal_also_carries_the_headers(client):
     response = client.post("/logout", headers={"origin": FOREIGN_ORIGIN})
 
