@@ -26,6 +26,17 @@ GET_PLAYER_SUMMARIES_URL = "https://api.steampowered.com/ISteamUser/GetPlayerSum
 # GetItems answers the same with and without a key, and names the game (`name`) and prices it (`best_purchase_option.final_price_in_cents`, a STRING of digits).
 GET_WISHLIST_URL = "https://api.steampowered.com/IWishlistService/GetWishlist/v1/"
 GET_STORE_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
+# Tag id -> name.
+# Recorded by scripts/probe_ddd.py (2026-11-26): works without a key, HTTP 200, `response.tags` = [{"tagid", "name"}], 446 entries in about 5 KB.
+GET_TAG_LIST_URL = "https://api.steampowered.com/IStoreService/GetTagList/v1/"
+# ProtonDB has no official API; this summary address is the one its own site uses
+# (recorded 2026-11-26: `tier`, `bestReportedTier`, `trendingTier`, `confidence`, `score`, `total`; an unknown id is a 404 with an HTML body).
+PROTONDB_SUMMARY_URL = "https://www.protondb.com/api/v1/reports/summaries/{appid}.json"
+#: The tier words ProtonDB uses.
+# Anything else in an answer is ignored rather than shown, because a changed vocabulary must not reach the page unreviewed.
+PROTONDB_TIERS = ("platinum", "gold", "silver", "bronze", "borked", "pending")
+#: How many tags are kept per game (Steam sends them most-voted first; the card shows the first few).
+TAGS_PER_GAME = 12
 
 # How many app ids go into one GetItems request.
 # The ids travel in the URL (`input_json`), and nobody has measured where Steam refuses a long one,
@@ -273,3 +284,110 @@ async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
                 price_usd_cents=int(cents) if isinstance(cents, str) and cents.isdigit() else None,
             )
     return list(found.values())
+
+
+class StoreDetails(NamedTuple):
+    """What `GetItems` says about one game for the card (see models.GameDetails for the meaning of each field)."""
+
+    appid: int
+    short_description: str | None
+    release_date: datetime.datetime | None
+    windows: bool
+    mac: bool
+    linux: bool
+    deck_category: int | None
+    screenshots: tuple[str, ...]
+    tag_ids: tuple[int, ...]
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    """`value` if it is an object, else an empty one: a missing or odd part of Steam's answer reads as "nothing"."""
+    return value if isinstance(value, dict) else {}
+
+
+def _int_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
+    """One `store_items` entry as StoreDetails; None when Steam does not know the app (`success` is not 1).
+
+    Every step is checked, because the shape is only known from recordings (scripts/probe_game_details.py, 2026-11-26):
+    `basic_info.short_description`, `release.steam_release_date` (seconds),
+    `platforms` (`windows`, `mac`, `steamos_linux`: present only when true; `steam_deck_compat_category`),
+    `screenshots.all_ages_screenshots[].filename` (a path such as `steam/apps/ID/ss_x.jpg?t=123`) and `tags[]` (`tagid`, `weight`).
+    A missing or odd part becomes "nothing" (None, False, an empty tuple), never an error.
+    """
+    appid = item.get("appid", item.get("id"))
+    if item.get("success") != 1 or isinstance(appid, bool) or not isinstance(appid, int):
+        return None
+    basic, release, platforms = _dict(item.get("basic_info")), _dict(item.get("release")), _dict(item.get("platforms"))
+    shots = _dict(item.get("screenshots")).get("all_ages_screenshots")
+    raw_tags = item.get("tags")
+    tags: list[Any] = raw_tags if isinstance(raw_tags, list) else []
+    description = basic.get("short_description")
+    ranked = sorted((tag for tag in tags if isinstance(tag, dict) and _int_or_none(tag.get("tagid")) is not None), key=lambda tag: -(_int_or_none(tag.get("weight")) or 0))
+    return StoreDetails(
+        appid=appid,
+        short_description=description.strip() or None if isinstance(description, str) else None,
+        release_date=_from_steam_seconds(release.get("steam_release_date")),
+        windows=platforms.get("windows") is True,
+        mac=platforms.get("mac") is True,
+        linux=platforms.get("steamos_linux") is True,
+        deck_category=_int_or_none(platforms.get("steam_deck_compat_category")),
+        screenshots=tuple(shot["filename"] for shot in (shots if isinstance(shots, list) else []) if isinstance(shot, dict) and isinstance(shot.get("filename"), str)),
+        tag_ids=tuple(tag["tagid"] for tag in ranked[:TAGS_PER_GAME]),
+    )
+
+
+async def get_store_details(appid: int) -> StoreDetails | None:
+    """The card's data for one game, from one `GetItems` request (no key needed); None when the store does not know the app.
+
+    Only the flags the card reads are asked for (the request is a subset of the recorded all-flags request, each flag having answered on its own).
+    Raises SteamUnavailableError / SteamRequestError like get_owned_games.
+    """
+    request = {
+        "ids": [{"appid": appid}],
+        "context": {"language": "english", "country_code": STORE_COUNTRY},
+        "data_request": {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_tag_count": TAGS_PER_GAME},
+    }
+    body, _headers = await _get_json(GET_STORE_ITEMS_URL, {"input_json": json.dumps(request)})
+    for item in _inner(body, "store_items"):
+        if isinstance(item, dict):
+            details = parse_store_details(item)
+            if details is not None and details.appid == appid:
+                return details
+    return None
+
+
+async def get_tag_names() -> dict[int, str]:
+    """Every Steam tag id with its English name (one request, about 450 tags); an entry that is not an id with a non-empty name is skipped."""
+    body, _headers = await _get_json(GET_TAG_LIST_URL, {"language": "english"})
+    names: dict[int, str] = {}
+    for tag in _inner_tags(body):
+        tagid, name = _int_or_none(tag.get("tagid")), tag.get("name")
+        if tagid is not None and isinstance(name, str) and name.strip():
+            names[tagid] = name.strip()
+    return names
+
+
+def _inner_tags(body: Any) -> list[dict[str, Any]]:
+    response = body.get("response") if isinstance(body, dict) else None
+    tags = response.get("tags") if isinstance(response, dict) else None
+    return [tag for tag in tags if isinstance(tag, dict)] if isinstance(tags, list) else []
+
+
+async def get_protondb_tier(appid: int) -> str | None:
+    """ProtonDB's current tier for the game, or None: no report (404), an unknown word, or any failure.
+
+    Best effort on purpose: ProtonDB is a community site without an API promise, and a card must open without it.
+    So nothing here raises; the caller cannot tell "no reports" from "could not ask", and the card says only "no ProtonDB data" for both.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=STEAM_TIMEOUT) as client:
+            response = await client.get(PROTONDB_SUMMARY_URL.format(appid=appid))
+            response.raise_for_status()
+        tier = response.json().get("tier")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    return tier if tier in PROTONDB_TIERS else None

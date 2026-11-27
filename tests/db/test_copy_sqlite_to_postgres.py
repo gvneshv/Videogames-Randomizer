@@ -60,6 +60,10 @@ def _fill_source(engine):
         # A wishlist game the person does not own: it points at `games` and `users` only, never at `user_games`.
         conn.execute(Base.metadata.tables["games"].insert(), {"appid": 30, "name": "Wanted", "price_usd_cents": 999, "price_fetched_at": WHEN})
         conn.execute(Base.metadata.tables["wishlist_games"].insert(), {"steamid": "1", "appid": 30, "priority": 2, "date_added": WHEN, "included_in_pick": False})
+        # The card's cache: a JSON list column has to survive the trip between the two databases, not only plain columns.
+        conn.execute(Base.metadata.tables["game_details"].insert(), {"appid": 10, "short_description": "Crowbar.", "release_date": WHEN, "windows": True, "mac": False, "linux": True, "deck_category": 3,
+                                                                     "protondb_tier": "platinum", "screenshots": ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"], "tag_ids": [19, 1685], "fetched_at": WHEN})
+        conn.execute(Base.metadata.tables["steam_tags"].insert(), [{"tagid": 19, "name": "Action"}, {"tagid": 1685, "name": "Co-op"}])
 
 
 def test_every_row_arrives_with_its_values(engines):
@@ -68,7 +72,7 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1}
+    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1, "game_details": 1, "steam_tags": 2}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["persona_name"] == "Me" and user["created_at"] == WHEN
@@ -83,6 +87,9 @@ def test_every_row_arrives_with_its_values(engines):
         assert {(r.id, r.name) for r in conn.execute(select(Folder.__table__))} == {(7, "Co-op"), (9, "Empty")}  # copied with their ids
         member = conn.execute(select(FolderGame.__table__)).one()
         assert (member.folder_id, member.appid, member.steamid) == (7, 10, "1")
+        card = conn.execute(Base.metadata.tables["game_details"].select()).mappings().one()
+        assert card["screenshots"] == ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"] and card["tag_ids"] == [19, 1685]
+        assert (card["linux"], card["mac"], card["deck_category"], card["protondb_tier"]) == (True, False, 3, "platinum")
 
 
 def test_a_target_that_already_has_rows_is_refused_and_left_alone(engines):

@@ -8,7 +8,7 @@ so keying on appid is what actually avoids conflating them.
 
 import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint
 from sqlalchemy.sql import expression
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -89,6 +89,48 @@ class Game(Base):
     price_usd_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # When `price_usd_cents` was written (naive UTC); NULL = never.
     price_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class GameDetails(Base):
+    """What the game card shows about a game, shared by everyone like `games` and holding nothing personal.
+
+    One row per game, written the first time anyone opens that game's card and refreshed when older than `routers/game_details.DETAILS_MAX_AGE_DAYS`.
+    Everything comes from Steam's `GetItems` (steam/client.get_store_details), except `protondb_tier`, which is ProtonDB's own summary and is a best-effort extra:
+    NULL means "ProtonDB has no report or could not be asked", never "does not work".
+    Nothing here is a link: a store or database address is built from the app id when the card opens (docs/ARCHITECTURE.md, section 9),
+    and screenshot entries are paths on Valve's image host, not addresses.
+    """
+
+    __tablename__ = "game_details"
+
+    appid: Mapped[int] = mapped_column(ForeignKey("games.appid"), primary_key=True)
+    # Valve's short blurb, plain text as Steam sends it (it may carry entities such as `&quot;`, which the page shows through textContent, never as HTML).
+    short_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Steam's release date (naive UTC, from the seconds Steam sends); NULL when Steam gives none (unreleased, hidden).
+    release_date: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    # Which platforms have a build. Steam sends a flag only when it is true, so "absent" is stored as False.
+    windows: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
+    mac: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
+    linux: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
+    # Valve's Steam Deck rating: 3 verified, 2 playable, 1 unsupported, 0 unknown (1 is presumed, the recorded answers only held 0, 2 and 3). NULL = Steam did not say.
+    deck_category: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # ProtonDB's current tier word (platinum, gold, silver, bronze, borked, pending); see steam/client.PROTONDB_TIERS.
+    protondb_tier: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Paths of the store screenshots on Valve's image host, in Steam's order (a list of strings).
+    screenshots: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    # Steam tag ids, most-voted first, cut to `steam/client.TAGS_PER_GAME`. Names come from `steam_tags`.
+    tag_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
+    fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class SteamTag(Base):
+    """The name of a Steam tag id, from `IStoreService/GetTagList` (one request returns all of them).
+    Shared and not personal, refreshed when an id is missing."""
+
+    __tablename__ = "steam_tags"
+
+    tagid: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class UserGame(Base):

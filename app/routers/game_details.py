@@ -1,0 +1,100 @@
+"""The game card's data: one JSON answer per game, from our cache or, when it is missing or old, from Steam and ProtonDB.
+
+`GET /games/{appid}/details` is for the signed-in person's own games only (the library, hidden or not, or the wishlist): another appid is a 404, like the wishlist's.
+That is not secrecy (the data is public and shared) but a limit on what an account can make our server fetch.
+Steam is asked at most once per game per `DETAILS_MAX_AGE_DAYS` by anyone;
+if Steam is down and an older copy exists, the old copy is served (a card with week-old tags beats no card), otherwise 503 `steam_unavailable`.
+ProtonDB is a best-effort extra (steam/client.get_protondb_tier) and never makes the request fail.
+No link is stored or sent for the game itself: the page builds those from the appid (static/js/game-card.js).
+Images are sent as full addresses on Valve's hosts, which the Content-Security-Policy allows (app/security.py).
+"""
+
+import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from app.db import crud
+from app.db.models import GameDetails
+from app.db.session import get_db, run_db
+from app.ratelimit import DETAILS_LIMIT, limiter
+from app.routers.common import CurrentSteamId
+from app.steam.client import SteamRequestError, SteamUnavailableError, get_protondb_tier, get_store_details, get_tag_names
+
+#: A stored card is trusted this long.
+# Descriptions and tags change rarely, a week keeps the Steam traffic small.
+DETAILS_MAX_AGE_DAYS = 7
+#: The stored tag names are asked for again, when an id is missing, no more often than this (one request returns all of them, so asking per game would be waste).
+TAG_NAMES_RETRY_HOURS = 24
+
+#: Valve's image hosts.
+# Covers sit on the first (the file names are Steam's own, recorded by the probe), screenshot paths on the second.
+COVER_URL = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg"
+SCREENSHOT_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/"
+
+#: Steam's Deck rating numbers as words for the page.
+DECK_WORDS = {3: "verified", 2: "playable", 1: "unsupported", 0: "unknown"}
+
+router = APIRouter()
+_tags_asked_at: datetime.datetime | None = None  # per process; an outage of the tag list must not turn every card into a retry
+
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def _is_fresh(row: GameDetails | None) -> bool:
+    return row is not None and _now() - row.fetched_at < datetime.timedelta(days=DETAILS_MAX_AGE_DAYS)
+
+
+async def _tag_names(db: Session, tag_ids: list[int]) -> dict[int, str]:
+    """Names for the tag ids, asking Steam for the whole list only if one is missing (and not too often)."""
+    global _tags_asked_at
+    names = await run_db(crud.get_tag_names, db, tag_ids)
+    if len(names) < len(tag_ids) and (_tags_asked_at is None or _now() - _tags_asked_at > datetime.timedelta(hours=TAG_NAMES_RETRY_HOURS)):
+        _tags_asked_at = _now()
+        try:
+            await run_db(crud.replace_tag_names, db, await get_tag_names())
+        except (SteamUnavailableError, SteamRequestError):
+            _tags_asked_at = None  # try again at the next card
+        names = await run_db(crud.get_tag_names, db, tag_ids)
+    return names
+
+
+@router.get("/games/{appid}/details")
+@limiter.limit(DETAILS_LIMIT)
+async def game_details(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """The card's data for one of the person's own games.
+    401 not signed in, 404 `not_found`, 503 `steam_unavailable` (nothing stored to fall back on)."""
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    if not (await run_db(crud.owns_game, db, steamid, appid) or await run_db(crud.is_on_wishlist, db, steamid, appid)):
+        raise HTTPException(status_code=404, detail="not_found")
+    row = await run_db(crud.get_game_details, db, appid)
+    if not _is_fresh(row):
+        try:
+            fetched = await get_store_details(appid)
+        except (SteamUnavailableError, SteamRequestError):
+            if row is None:
+                raise HTTPException(status_code=503, detail="steam_unavailable") from None
+        else:
+            if fetched is None:
+                if row is None:
+                    raise HTTPException(status_code=404, detail="no_details")  # the store does not know this app: nothing to show
+            else:
+                row = await run_db(crud.save_game_details, db, fetched, await get_protondb_tier(appid))
+    assert row is not None
+    names = await _tag_names(db, list(row.tag_ids))
+    return {
+        "appid": appid,
+        "name": await run_db(crud.get_game_name, db, appid),
+        "description": row.short_description,
+        "release_year": row.release_date.year if row.release_date else None,
+        "platforms": {"windows": row.windows, "mac": row.mac, "linux": row.linux},
+        "deck": DECK_WORDS.get(row.deck_category) if row.deck_category is not None else None,
+        "protondb": row.protondb_tier,
+        "cover": COVER_URL.format(appid=appid),
+        "screenshots": [SCREENSHOT_BASE + path for path in row.screenshots],
+        "tags": [names[tagid] for tagid in row.tag_ids if tagid in names],
+        "fetched_at": row.fetched_at.isoformat(),
+    }

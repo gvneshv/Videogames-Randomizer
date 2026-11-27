@@ -1,0 +1,241 @@
+"""`GET /games/{appid}/details` over HTTP: access, cache, refresh, outages and the shape of the answer.
+
+Steam, ProtonDB and the tag list are replaced by stubs on `app.routers.game_details`, so nothing touches the network.
+`calls` counts what each stub was asked, which is how "served from the cache" and "refetched" are told apart.
+"""
+
+import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import crud
+from app.db.models import Game, GameDetails, SteamTag
+from app.db.session import Base, get_db
+from app.main import app
+from app.routers import game_details
+from app.steam.client import Game as SteamGame
+from app.steam.client import SteamUnavailableError, StoreDetails, StoreItem, WishlistEntry
+
+ME = "76561198000000001"
+OTHER = "76561198000000002"
+DETAILS = StoreDetails(10, "Crowbar time.", datetime.datetime(2004, 11, 16), True, False, True, 3, ("steam/apps/10/ss_a.jpg?t=1",), (19, 1685))
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def steam(monkeypatch):
+    state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0}
+
+    async def fake_details(appid):
+        state["details_calls"] += 1
+        if state["error"]:
+            raise state["error"]
+        return state["details"]
+
+    async def fake_tier(appid):
+        state["tier_calls"] += 1
+        return state["tier"]
+
+    async def fake_tags():
+        state["tag_calls"] += 1
+        if state["tags_error"]:
+            raise state["tags_error"]
+        return state["tags"]
+
+    monkeypatch.setattr(game_details, "get_store_details", fake_details)
+    monkeypatch.setattr(game_details, "get_protondb_tier", fake_tier)
+    monkeypatch.setattr(game_details, "get_tag_names", fake_tags)
+    monkeypatch.setattr(game_details, "_tags_asked_at", None)
+    return state
+
+
+@pytest.fixture
+def client(db, steam, login_as):
+    for steamid in (ME, OTHER):
+        crud.get_or_create_user(db, steamid)
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=10, name="Half-Life")])
+    crud.sync_wishlist(db, ME, [WishlistEntry(30, 0, None)], [StoreItem(30, "Wanted", None)], cap=100)
+    db.add(Game(appid=99, name="Somebody else's"))  # a real game that is in nobody's library here
+    db.commit()
+    app.dependency_overrides[get_db] = lambda: db
+    c = TestClient(app, follow_redirects=False)
+    login_as(c, ME)
+    yield c
+    app.dependency_overrides.clear()
+
+
+def test_a_first_open_fetches_and_the_answer_has_the_cards_fields(client, steam):
+    response = client.get("/games/10/details")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Half-Life" and body["description"] == "Crowbar time." and body["release_year"] == 2004
+    assert body["platforms"] == {"windows": True, "mac": False, "linux": True}
+    assert body["deck"] == "verified" and body["protondb"] == "gold"
+    assert body["cover"] == "https://cdn.cloudflare.steamstatic.com/steam/apps/10/library_600x900.jpg"
+    assert body["screenshots"] == ["https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/ss_a.jpg?t=1"]
+    assert body["tags"] == ["Action", "Co-op"]
+    assert steam["details_calls"] == 1 and steam["tier_calls"] == 1 and steam["tag_calls"] == 1
+
+
+def test_a_second_open_comes_from_the_cache_and_asks_nobody(client, steam):
+    client.get("/games/10/details")
+
+    again = client.get("/games/10/details")
+
+    assert again.status_code == 200 and again.json()["description"] == "Crowbar time."
+    assert (steam["details_calls"], steam["tier_calls"], steam["tag_calls"]) == (1, 1, 1)
+
+
+def test_a_copy_older_than_the_limit_is_fetched_again(client, steam, db):
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    assert row is not None
+    row.fetched_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=game_details.DETAILS_MAX_AGE_DAYS, minutes=1)
+    db.commit()
+    steam["details"] = DETAILS._replace(short_description="New text.")
+
+    body = client.get("/games/10/details").json()
+
+    assert body["description"] == "New text." and steam["details_calls"] == 2
+    client.get("/games/10/details")
+    assert steam["details_calls"] == 2  # the refetch re-stamped the row, so the next open is a cache hit again
+
+
+def test_a_copy_just_inside_the_limit_is_still_served(client, steam, db):
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    assert row is not None
+    row.fetched_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=game_details.DETAILS_MAX_AGE_DAYS) + datetime.timedelta(minutes=5)
+    db.commit()
+
+    client.get("/games/10/details")
+
+    assert steam["details_calls"] == 1
+
+
+def test_when_steam_is_down_an_old_copy_is_served_and_no_copy_is_a_503(client, steam, db):
+    steam["error"] = SteamUnavailableError("down")
+    assert client.get("/games/10/details").json() == {"detail": "steam_unavailable"}
+    assert client.get("/games/10/details").status_code == 503
+
+    steam["error"] = None
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    assert row is not None
+    row.fetched_at = datetime.datetime(2020, 1, 1)
+    db.commit()
+    steam["error"] = SteamUnavailableError("down")
+
+    old = client.get("/games/10/details")
+
+    assert old.status_code == 200 and old.json()["description"] == "Crowbar time."
+
+
+def test_an_app_the_store_does_not_know_is_a_404_with_its_own_code(client, steam):
+    steam["details"] = None
+
+    response = client.get("/games/10/details")
+
+    assert response.status_code == 404 and response.json() == {"detail": "no_details"}
+
+
+def test_a_wishlist_game_has_a_card_too(client, steam):
+    steam["details"] = DETAILS._replace(appid=30)
+
+    assert client.get("/games/30/details").status_code == 200
+
+
+@pytest.mark.parametrize("appid", [99, 12345])
+def test_a_game_the_person_does_not_have_is_a_404_and_nothing_is_fetched(client, steam, appid):
+    response = client.get(f"/games/{appid}/details")
+
+    assert response.status_code == 404 and response.json() == {"detail": "not_found"}
+    assert steam["details_calls"] == 0
+
+
+def test_a_hidden_library_game_still_has_a_card(client, steam, db):
+    crud.set_hidden(db, ME, [10], True)
+
+    assert client.get("/games/10/details").status_code == 200
+
+
+def test_someone_not_signed_in_is_a_401(db, steam):
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        assert TestClient(app).get("/games/10/details").status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+    assert steam["details_calls"] == 0
+
+
+def test_a_missing_protondb_answer_is_null_not_an_error(client, steam):
+    steam["tier"] = None
+
+    assert client.get("/games/10/details").json()["protondb"] is None
+
+
+def test_an_unknown_deck_number_and_a_missing_one_are_told_apart(client, steam, db):
+    steam["details"] = DETAILS._replace(deck_category=None)
+    assert client.get("/games/10/details").json()["deck"] is None
+    db.get(GameDetails, 10).fetched_at = datetime.datetime(2020, 1, 1)  # type: ignore[union-attr]
+    db.commit()
+    steam["details"] = DETAILS._replace(deck_category=0)
+
+    assert client.get("/games/10/details").json()["deck"] == "unknown"
+
+
+def test_tag_names_are_asked_once_and_stored_and_a_failed_ask_does_not_break_the_card(client, steam, db):
+    steam["tags_error"] = SteamUnavailableError("tags down")
+
+    body = client.get("/games/10/details").json()
+
+    assert body["tags"] == [] and steam["tag_calls"] == 1  # the card opens, with no tag names yet
+    steam["tags_error"] = None
+    again = client.get("/games/10/details").json()  # a failure is retried at the next card, not after a day
+    assert again["tags"] == ["Action", "Co-op"] and steam["tag_calls"] == 2
+    assert {t.tagid: t.name for t in db.scalars(select(SteamTag))} == {19: "Action", 1685: "Co-op"}
+    client.get("/games/10/details")
+    assert steam["tag_calls"] == 2
+
+
+def test_a_tag_id_nobody_names_does_not_make_every_card_ask_again(client, steam):
+    steam["details"] = DETAILS._replace(tag_ids=(19, 424242))
+
+    first = client.get("/games/10/details").json()
+    client.get("/games/10/details")
+
+    assert first["tags"] == ["Action"] and steam["tag_calls"] == 1
+
+
+def test_tag_names_that_are_all_known_are_never_asked_for_again_even_after_a_day(client, steam, monkeypatch):
+    client.get("/games/10/details")
+    monkeypatch.setattr(game_details, "_tags_asked_at", datetime.datetime(2020, 1, 1))
+
+    client.get("/games/10/details")
+
+    assert steam["tag_calls"] == 1
+
+
+def test_a_missing_name_is_asked_again_once_a_day_has_passed(client, steam, monkeypatch):
+    steam["details"] = DETAILS._replace(tag_ids=(19, 424242))
+    client.get("/games/10/details")
+    monkeypatch.setattr(game_details, "_tags_asked_at", datetime.datetime(2020, 1, 1))
+
+    client.get("/games/10/details")
+
+    assert steam["tag_calls"] == 2

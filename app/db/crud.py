@@ -17,9 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.account import account_id
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
-from app.steam.client import StoreItem, WishlistEntry
+from app.steam.client import StoreDetails, StoreItem, WishlistEntry
 
 
 def get_or_create_user(db: Session, steamid: str) -> User:
@@ -953,3 +953,45 @@ def remove_from_wishlist(db: Session, steamid: str, appid: int) -> bool:
     result = cast(CursorResult, db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid, WishlistGame.appid == appid)))
     db.commit()
     return result.rowcount == 1
+
+
+# ---- game details (the card): shared by everyone, nothing personal ------------------------------------------------------------------------
+
+
+def get_game_name(db: Session, appid: int) -> str | None:
+    return db.scalar(select(Game.name).where(Game.appid == appid))
+
+
+def get_game_details(db: Session, appid: int) -> GameDetails | None:
+    return db.get(GameDetails, appid)
+
+
+def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | None) -> GameDetails:
+    """Insert or replace the card data of one game, stamped now. The game's row in `games` must exist (the router checks the person has the game)."""
+    row = db.get(GameDetails, details.appid) or GameDetails(appid=details.appid)
+    row.short_description = details.short_description
+    row.release_date = details.release_date
+    row.windows, row.mac, row.linux = details.windows, details.mac, details.linux
+    row.deck_category = details.deck_category
+    row.protondb_tier = protondb_tier
+    row.screenshots = list(details.screenshots)
+    row.tag_ids = list(details.tag_ids)
+    row.fetched_at = utcnow()
+    db.add(row)
+    db.commit()
+    db.refresh(row)  # a commit expires the row, and run_db detaches it: reload so the caller can still read it
+    return row
+
+
+def get_tag_names(db: Session, tag_ids: Collection[int]) -> dict[int, str]:
+    """The stored names for the given tag ids; an id with no stored name is simply absent."""
+    if not tag_ids:
+        return {}
+    return dict(db.execute(select(SteamTag.tagid, SteamTag.name).where(SteamTag.tagid.in_(tag_ids))).all())
+
+
+def replace_tag_names(db: Session, names: dict[int, str]) -> None:
+    """Make `steam_tags` equal to `names` (Steam's whole list, so a tag Steam dropped goes too)."""
+    db.execute(delete(SteamTag))
+    db.add_all(SteamTag(tagid=tagid, name=name) for tagid, name in names.items())
+    db.commit()

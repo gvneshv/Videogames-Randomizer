@@ -54,6 +54,9 @@ COMPLETED_LIMIT = "30/minute"
 # Making, renaming and deleting folders, and putting games in and out of them: each press is one or two small statements, so the same ceiling as the other toggles.
 FOLDERS_LIMIT = "30/minute"
 
+# Opening a game's card: a cache hit is one read, a miss makes two small outbound calls (Steam, ProtonDB) for a game the person owns, so a generous ceiling.
+DETAILS_LIMIT = "60/minute"
+
 # The "Bought" button: a press can make a call to Steam (it fetches the library when the game is not in it yet), so the same ceiling as "Fetch my games".
 # The real rule is the per-person cooldown (Settings.sync_cooldown_seconds, shared with "Fetch my games").
 WISHLIST_FETCH_LIMIT = "5/minute"
