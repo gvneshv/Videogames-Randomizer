@@ -2,7 +2,8 @@
    The site's icons, as inline SVG: {{ icon("plus") }}.
 
    They come from Lucide (https://lucide.dev), copied from the lucide-static 1.77.0 package without changes.
-   Lucide is ISC licensed and some of its icons (check, chevron-down, chevron-up, plus, trash-2 here) are derived from Feather, which is MIT licensed.
+   Lucide is ISC licensed and some of its icons (check, chevron-down, chevron-left, chevron-right, chevron-up, plus, trash-2 here) are derived from Feather,
+   which is MIT licensed.
    Both licence texts travel in app/static/icons/LICENSE-lucide.txt and are pointed to from NOTICE (a test keeps the two in step).
 
    Why inline and not <img> or a sprite: the stroke is `currentColor`, so an icon takes the colour of the text around it and follows the theme with no extra rule per theme,
@@ -19,6 +20,10 @@
 <path d="M5 12h14" /><path d="M12 5v14" />
 {%- elif name == "chevron-down" -%}
 <path d="m6 9 6 6 6-6" />
+{%- elif name == "chevron-left" -%}
+<path d="m15 18-6-6 6-6" />
+{%- elif name == "chevron-right" -%}
+<path d="m9 18 6-6-6-6" />
 {%- elif name == "chevron-up" -%}
 <path d="m18 15-6-6-6 6" />
 {%- elif name == "pencil-line" -%}

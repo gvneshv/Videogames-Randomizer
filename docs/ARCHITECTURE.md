@@ -463,18 +463,26 @@ It is derived data: if the volume is lost, users regenerate it.
       It shows only what the page already holds, so it makes no request: the name, one line (library: in the random pool / unticked / completed, from the SAVED tick; wishlist: candidate for "Next I'm buying" or not, and the
       store price when known) and four links built from the appid: Steam store, SteamDB, PCGamingWiki and ProtonDB. The PCGamingWiki address is its find-by-appid redirect and was NOT checked (no network from the sandbox).
       The links open in a new tab with `noopener noreferrer`, nothing is loaded from those sites, and the privacy policy does not mention them yet (an open owner-side item). The name sits inside the row's `<label>`, so the
-      script cancels that click (the name does not tick the game, the rest of the row does). **No cover yet:** it needs Valve's CDN in the CSP `img-src` (`app/security.py`) and a line in the privacy policy, which is the owner's call.
+      script cancels that click (the name does not tick the game, the rest of the row does).
       Not on the card on purpose: playtime, Steam Deck status, folders (each needs data or a request the page does not have).
-    - **The card's data (built, no screen yet):** `GET /games/{appid}/details` (`app/routers/game_details.py`) answers for the person's own library or wishlist games only.
+    - **The card's data and screen (built):** `GET /games/{appid}/details` (`app/routers/game_details.py`) answers for the person's own library or wishlist games only.
       It reads the shared `game_details` table (`models.GameDetails`, keyed by appid, nothing personal) and, when the row is missing or older than `DETAILS_MAX_AGE_DAYS` (7), asks Steam (`steam/client.get_store_details`: one
       `GetItems` with five flags) and ProtonDB (`get_protondb_tier`, best effort: it never fails the card), then stores and answers. If Steam is down an old copy is served; with no copy the answer is 503 `steam_unavailable`.
       Tag ids are stored; their names live in `steam_tags` (`IStoreService/GetTagList`, one request for all 446, asked again only when an id has no name, at most once a day per process).
       Images are full addresses on Valve's two hosts, which `img-src` allows; links are still never stored. **Unverified:** the screenshot host path (`SCREENSHOT_BASE` + the path Steam sends) was not fetched from here, check it on the first run.
-    - **Still planned:** the card's screen, then content warnings, then extra badges. The sources were asked by `scripts/probe_game_details.py` and `scripts/probe_ddd.py`; their recorded answers are the shapes the client parses.
+      `js/game-card.js` asks that endpoint when the card opens (a late answer for another game is dropped, images only from the two Valve hosts, text only through `textContent`) and fills a fixed-size dialog:
+      cover and four badges (native Linux, Mac, Steam Deck, ProtonDB) on the left, name, status, release year, scrollable description, screenshot carousel, tags and the four links on the right; Close stays outside the scrolling part.
+      A rating the script does not know shows as "no data". The "?" legend and the phobia area are not built yet.
+    - **Still planned:** content warnings, then extra badges (awards, Metacritic, trailer, campaign/multiplayer). The sources were asked by `scripts/probe_game_details.py` and `scripts/probe_ddd.py`; their recorded answers are the shapes the client parses.
       Steam Deck uses Valve's own four categories (Verified, Playable, Unsupported, Unknown); the platinum/gold/silver/bronze/borked scale is ProtonDB's and covers Linux through Proton only, so Mac is just "has a Mac build".
       **DoesTheDogDie (content warnings: spiders, snakes) has terms we must keep:** its free tier is non-commercial, 30 requests a minute and 5,000 a month, with attribution required. What we store from it must be refreshed at least every 30 days.
       We may not copy it into a database of our own as a replacement for the API, may not clone it or get around its limits, may not present its data as verified or as a guarantee (it is made of user votes, and a missing warning does not mean the creature is absent),
       and may not earn money from the project without moving to a paid plan. So the card shows a warning as "reported by users", never "safe", links to their page for the game instead of storing links, credits them, and an unknown game is "no data", not "none".
+      **Recorded by the second probe (2026-11-26/28):** video games are item type 17; topic ids are spiders 165, snakes 214, bugs 213, crocodiles 332; an item has no Steam id, so a game is matched by exact name,
+      type 17 and a year within three of Steam's (early-access years differ: Grounded is 2020 there, 2022 on Steam), and an ambiguous or missing match is "no data". Votes are `yesSum`/`noSum` per topic;
+      the badge uses the share of yes votes: under 3 votes is "no data", 75% or more "reported by users", 25% or less "reported absent", between is "disputed", with the counts in the tooltip.
+      **Severity is not usable:** every severity count was 0 even for Skyrim's spiders (131 yes, 0 no), so the card shows no severity and no "big spiders" highlight.
+      Rows older than 30 days are deleted by an operator command (planned), so nothing stale is ever kept.
 
 **Content warnings (spiders, snakes, ...)** - the "what to store" question is a small, general table, not one column
 per creature:

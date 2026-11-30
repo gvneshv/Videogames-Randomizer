@@ -353,8 +353,13 @@ def test_the_game_card_dialog_holds_all_its_text_and_the_script_comes_after_it(c
         "data-price=", "data-no-price", "data-link-store", "data-link-steamdb", "data-link-pcgw", "data-link-protondb",
     ):
         assert attribute in dialog
-    for element_id in ("game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close"):
+    for element_id in (
+        "game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close", "game-card-cover", "game-card-badges", "game-card-released",
+        "game-card-note", "game-card-description", "game-card-shots", "game-card-shot", "game-card-shot-prev", "game-card-shot-next", "game-card-tags",
+    ):
         assert f'id="{element_id}"' in dialog
+    # Close sits outside the scrolling layout, so it is always in view
+    assert dialog.index('id="game-card-close"') > dialog.index('class="gc-layout"') and dialog.split('id="game-card-close"')[0].count("</div>") >= 2
     assert html.index('id="game-card-dialog"') < html.index('/static/js/game-card.js')
 
 
@@ -422,3 +427,49 @@ def test_the_script_builds_no_markup_from_text():
     `textContent` and `createElement` only: a folder called `<img onerror=...>` must stay a name."""
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
         assert forbidden not in FOLDERS_JS
+
+
+def test_the_game_card_asks_the_server_for_the_details_of_that_game_only_and_ignores_late_answers():
+    assert 'fetch("/games/" + appid + "/details"' in GAME_CARD_JS
+    assert 'credentials: "same-origin"' in GAME_CARD_JS
+    # the request is made only for a numeric appid, after the card is open
+    assert GAME_CARD_JS.index("dialog.showModal();") < GAME_CARD_JS.index("loadDetails(appid);")
+    assert "if (/^\\d+$/.test(appid)) {\n      loadDetails(appid);" in GAME_CARD_JS
+    # an answer for a game that is no longer shown (another card opened, or the card closed) is dropped
+    assert "var mine = generation;" in GAME_CARD_JS and GAME_CARD_JS.count("if (mine === generation)") == 2
+    assert 'dialog.addEventListener("close", function () {\n    generation += 1;' in GAME_CARD_JS
+
+
+def test_the_game_card_only_takes_images_from_valves_two_hosts_and_never_puts_text_in_as_markup():
+    """The same two hosts as the Content-Security-Policy (app/security.py); anything else in an answer is dropped, and every text goes through textContent."""
+    assert 'var IMAGE_HOSTS = ["https://cdn.cloudflare.steamstatic.com/", "https://shared.akamai.steamstatic.com/"];' in GAME_CARD_JS
+    assert 'return typeof url === "string" && IMAGE_HOSTS.some(function (host) { return url.indexOf(host) === 0; });' in GAME_CARD_JS  # a prefix match, not "contains"
+    assert "if (allowedImage(data.cover))" in GAME_CARD_JS and "filter(allowedImage)" in GAME_CARD_JS
+    for forbidden in ("innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "eval("):
+        assert forbidden not in GAME_CARD_JS
+    assert 'description.textContent = typeof data.description === "string"' in GAME_CARD_JS
+    assert "innerText" not in GAME_CARD_JS and 'new DOMParser().parseFromString(value, "text/html").documentElement.textContent' in GAME_CARD_JS
+
+
+def test_the_game_card_shows_an_unknown_rating_as_no_data_and_not_as_a_made_up_one():
+    for word in ("verified", "playable", "unsupported", "unknown"):
+        assert f'{word}: {{ label: "deck' in GAME_CARD_JS
+    for word in ("platinum", "gold", "silver", "bronze", "borked", "pending"):
+        assert f'{word}: {{ label: "proton' in GAME_CARD_JS
+    assert "Object.prototype.hasOwnProperty.call(DECKS, data.deck)" in GAME_CARD_JS and "Object.prototype.hasOwnProperty.call(PROTON_TIERS, data.protondb)" in GAME_CARD_JS
+    assert "text.deckNone" in GAME_CARD_JS and "text.protonNone" in GAME_CARD_JS
+
+
+def test_the_game_card_rating_words_match_what_the_server_sends():
+    """The words the script knows are the words `routers/game_details.py` and `steam/client.py` produce, in both directions."""
+    from app.routers.game_details import DECK_WORDS
+    from app.steam.client import PROTONDB_TIERS
+
+    assert set(re.findall(r"(\w+): \{ label: \"deck", GAME_CARD_JS)) == set(DECK_WORDS.values())
+    assert set(re.findall(r"(\w+): \{ label: \"proton", GAME_CARD_JS)) == set(PROTONDB_TIERS)
+
+
+def test_the_game_card_styles_use_theme_tokens_only():
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    card_css = "\n".join(line for line in css.splitlines() if ".gc-" in line or "game-card" in line)
+    assert card_css and not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", card_css)

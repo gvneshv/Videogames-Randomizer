@@ -75,6 +75,37 @@
 .game-name:hover { text-decoration: underline dotted; }
 /* The links in the game card: a wrapping row of plain links, with room to hit each one. */
 .card-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+
+/* The game card: a fixed-size dialog (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
+ * Colours come from theme tokens only; a badge's meaning is in its words, the colour (data-state) is the extra. */
+.dialog.game-card { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; }
+.dialog.game-card[open] { display: flex; flex-direction: column; }
+/* The layout takes the height that is left after the Close row and scrolls inside (each column on a wide screen, the whole layout on a narrow one). */
+.gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1.25rem; }
+.dialog.game-card .dialog-actions { flex: none; margin-top: 0.75rem; }
+.gc-side { min-width: 0; overflow: auto; }
+.gc-main { min-width: 0; overflow: auto; padding-right: 0.25rem; }
+.gc-cover { display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
+.gc-badges { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.gc-badge { padding: 0.25rem 0.6rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.gc-badge[data-state="good"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+.gc-badge[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
+.gc-badge[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
+.gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
+.gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
+.gc-shots { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; margin: 0 0 0.8rem; }
+.gc-shot { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
+.gc-shot-btn { display: inline-flex; align-items: center; padding: 0.4rem; border: 1px solid var(--color-border); border-radius: 8px; background: transparent; color: var(--color-text); cursor: pointer; }
+.gc-shot-btn:hover { border-color: var(--color-accent); }
+.gc-shot-btn[hidden] { display: none; }
+.gc-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.8rem; padding: 0; list-style: none; }
+.gc-tags li { padding: 0.1rem 0.55rem; border: 1px solid var(--color-border); border-radius: 999px; font-size: 0.85rem; }
+@media (max-width: 40rem) {
+  .gc-layout { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .gc-side { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.75rem; align-items: start; overflow: visible; }
+  .gc-badges { margin-top: 0; }
+  .gc-main { overflow: visible; }
+}
 .library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */
 .library-list input:not(:checked) + span { color: var(--color-muted); text-decoration: line-through; }
