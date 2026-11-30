@@ -30,6 +30,22 @@ FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encodi
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 RESIZER_JS = (ROOT / "app" / "static" / "js" / "column-resizer.js").read_text(encoding="utf-8")
 GAME_CARD_JS = (ROOT / "app" / "static" / "js" / "game-card.js").read_text(encoding="utf-8")
+
+
+def squash(source: str) -> str:
+    """Source text without whitespace and without trailing commas, so a check does not care how an editor wraps the code.
+
+    A formatter (Prettier, the IDE's "reformat on save") may spread a statement over several lines, add a trailing comma or wrap an expression in parentheses.
+    None of that changes what the code does, so a test that pins a statement should not break on it.
+    Use it on both sides: `squash(needle) in squash(JS)`. Only for code, never for text where a space matters.
+    """
+    return re.sub(r",(?=[\]\)}])", "", "".join(source.split()))
+
+
+def has(*needles: str) -> bool:
+    """True when every needle is in the card script, ignoring how the code is wrapped (see `squash`)."""
+    haystack = squash(GAME_CARD_JS)
+    return all(squash(needle) in haystack for needle in needles)
 APP_CSS = (ROOT / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
 
 
@@ -430,34 +446,36 @@ def test_the_script_builds_no_markup_from_text():
 
 
 def test_the_game_card_asks_the_server_for_the_details_of_that_game_only_and_ignores_late_answers():
-    assert 'fetch("/games/" + appid + "/details"' in GAME_CARD_JS
-    assert 'credentials: "same-origin"' in GAME_CARD_JS
+    assert has('fetch("/games/" + appid + "/details"')
+    assert has('credentials: "same-origin"')
     # the request is made only for a numeric appid, after the card is open
-    assert GAME_CARD_JS.index("dialog.showModal();") < GAME_CARD_JS.index("loadDetails(appid);")
-    assert "if (/^\\d+$/.test(appid)) {\n      loadDetails(appid);" in GAME_CARD_JS
+    squashed = squash(GAME_CARD_JS)
+    assert squashed.index(squash("dialog.showModal();")) < squashed.index(squash("loadDetails(appid);"))
+    assert has("if (/^\\d+$/.test(appid)) {\n      loadDetails(appid);")
     # an answer for a game that is no longer shown (another card opened, or the card closed) is dropped
-    assert "var mine = generation;" in GAME_CARD_JS and GAME_CARD_JS.count("if (mine === generation)") == 2
-    assert 'dialog.addEventListener("close", function () {\n    generation += 1;' in GAME_CARD_JS
+    assert has("var mine = generation;") and squash(GAME_CARD_JS).count(squash("if (mine === generation)")) == 2
+    assert has('dialog.addEventListener("close", function () {\n    generation += 1;')
 
 
 def test_the_game_card_only_takes_images_from_valves_two_hosts_and_never_puts_text_in_as_markup():
     """The same two hosts as the Content-Security-Policy (app/security.py); anything else in an answer is dropped, and every text goes through textContent."""
-    assert 'var IMAGE_HOSTS = ["https://cdn.cloudflare.steamstatic.com/", "https://shared.akamai.steamstatic.com/"];' in GAME_CARD_JS
-    assert 'return typeof url === "string" && IMAGE_HOSTS.some(function (host) { return url.indexOf(host) === 0; });' in GAME_CARD_JS  # a prefix match, not "contains"
-    assert "if (allowedImage(data.cover))" in GAME_CARD_JS and "filter(allowedImage)" in GAME_CARD_JS
+    assert has('var IMAGE_HOSTS = ["https://cdn.cloudflare.steamstatic.com/", "https://shared.akamai.steamstatic.com/"];')
+    # a prefix match, not "contains"
+    assert has('typeof url === "string" && IMAGE_HOSTS.some(function (host) { return url.indexOf(host) === 0; })')
+    assert has("if (allowedImage(data.cover))", "filter(allowedImage)")
     for forbidden in ("innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "eval("):
         assert forbidden not in GAME_CARD_JS
-    assert 'description.textContent = typeof data.description === "string"' in GAME_CARD_JS
-    assert "innerText" not in GAME_CARD_JS and 'new DOMParser().parseFromString(value, "text/html").documentElement.textContent' in GAME_CARD_JS
+    assert has('description.textContent = typeof data.description === "string"')
+    assert "innerText" not in GAME_CARD_JS and has('new DOMParser().parseFromString(value, "text/html").documentElement.textContent')
 
 
 def test_the_game_card_shows_an_unknown_rating_as_no_data_and_not_as_a_made_up_one():
     for word in ("verified", "playable", "unsupported", "unknown"):
-        assert f'{word}: {{ label: "deck' in GAME_CARD_JS
+        assert has(f'{word}: {{ label: "deck')
     for word in ("platinum", "gold", "silver", "bronze", "borked", "pending"):
-        assert f'{word}: {{ label: "proton' in GAME_CARD_JS
-    assert "Object.prototype.hasOwnProperty.call(DECKS, data.deck)" in GAME_CARD_JS and "Object.prototype.hasOwnProperty.call(PROTON_TIERS, data.protondb)" in GAME_CARD_JS
-    assert "text.deckNone" in GAME_CARD_JS and "text.protonNone" in GAME_CARD_JS
+        assert has(f'{word}: {{ label: "proton')
+    assert has("Object.prototype.hasOwnProperty.call(DECKS, data.deck)", "Object.prototype.hasOwnProperty.call(PROTON_TIERS, data.protondb)")
+    assert has("text.deckNone", "text.protonNone")
 
 
 def test_the_game_card_rating_words_match_what_the_server_sends():
