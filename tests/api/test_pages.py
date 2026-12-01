@@ -57,6 +57,7 @@ def test_every_page_carries_the_site_name_and_the_valve_disclaimer(client):
     assert "<title>Videogames Randomizer</title>" in html
     assert "not affiliated with, endorsed by, or sponsored by Valve Corporation" in html
     assert "trademarks and/or registered trademarks of Valve Corporation" in html
+    assert "not affiliated with Valve, Apple or ProtonDB" in html and "property of their respective owners" in html
 
 
 def test_the_default_background_is_the_plain_theme_color_and_the_header_text_follows_the_theme(client):

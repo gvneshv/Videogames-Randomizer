@@ -41,8 +41,14 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    The small icons (folder, plus, chevrons, pencil, check, trash) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
    app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
+   One icon in the game card, the penguin that stands for Linux, is Phosphor's "linux-logo" (https://phosphoricons.com), copied unchanged into the sprite at the end of
+   app/templates/_icons.html. Phosphor Icons is MIT licensed; its licence text is in app/static/icons/LICENSE-phosphor.txt, which ships with the site.
+   The other two platform icons in the card (a laptop for Mac, a handheld for Steam Deck) are drawn for this project, and are deliberately not the logos of Apple or Valve.
 
 4. TRADEMARKS AND GAME CONTENT
    Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation. This project is not affiliated with, endorsed by or sponsored by Valve.
    Game names, cover images and other game-related material shown by the service belong to their respective owners (publishers, developers, Valve).
    They are shown only to help a person identify the games in their own library and are not licensed by this project.
+   Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc. ProtonDB is an independent community project.
+   This project is not affiliated with, endorsed by or sponsored by Apple or ProtonDB either, and uses none of their logos.
+   The wording of these notices is ours, not the owners'; check it against their current terms before launch.

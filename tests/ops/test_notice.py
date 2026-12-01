@@ -75,3 +75,12 @@ def test_the_icons_are_credited_and_their_licence_text_ships_with_them():
     licence = (ROOT / "app" / "static" / "icons" / "LICENSE-lucide.txt").read_text(encoding="utf-8")
     assert "ISC License" in licence and "MIT License" in licence
 
+
+def test_the_phosphor_penguin_is_credited_and_its_licence_text_ships_with_it():
+    """One card icon is Phosphor's (MIT), which asks for its copyright and permission notice to stay with copies."""
+    notice = _text("NOTICE")
+    assert "Phosphor" in notice and "linux-logo" in notice and "app/static/icons/LICENSE-phosphor.txt" in notice
+    licence = (ROOT / "app" / "static" / "icons" / "LICENSE-phosphor.txt").read_text(encoding="utf-8")
+    assert "MIT License" in licence and "Phosphor Icons" in licence and "The above copyright notice and this permission notice shall be included" in licence
+    assert "linux-logo" in (ROOT / "app" / "templates" / "_icons.html").read_text(encoding="utf-8")
+
