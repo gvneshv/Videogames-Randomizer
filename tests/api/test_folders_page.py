@@ -370,10 +370,18 @@ def test_the_game_card_dialog_holds_all_its_text_and_the_script_comes_after_it(c
     ):
         assert attribute in dialog
     for element_id in (
-        "game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close", "game-card-cover", "game-card-badges", "game-card-released",
-        "game-card-note", "game-card-description", "game-card-shots", "game-card-shot", "game-card-shot-prev", "game-card-shot-next", "game-card-tags",
+        "game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close", "game-card-cover", "game-card-cover-empty", "game-card-badges",
+        "game-card-legend", "game-card-released", "game-card-note", "game-card-description", "game-card-shots", "game-card-strip", "game-card-strip-prev",
+        "game-card-strip-next", "game-card-tags",
     ):
         assert f'id="{element_id}"' in dialog
+    # the larger view is a dialog of its own, after the card
+    lightbox = html.split('<dialog id="game-card-lightbox"', 1)[1].split("</dialog>", 1)[0]
+    for element_id in (
+        "game-card-lightbox-img", "game-card-lightbox-count", "game-card-lightbox-prev", "game-card-lightbox-next", "game-card-lightbox-close",
+    ):
+        assert f'id="{element_id}"' in lightbox
+    assert html.index('id="game-card-dialog"') < html.index('id="game-card-lightbox"') < html.index('/static/js/game-card.js')
     # Close sits outside the scrolling layout, so it is always in view
     assert dialog.index('id="game-card-close"') > dialog.index('class="gc-layout"') and dialog.split('id="game-card-close"')[0].count("</div>") >= 2
     assert html.index('id="game-card-dialog"') < html.index('/static/js/game-card.js')
@@ -491,3 +499,51 @@ def test_the_game_card_styles_use_theme_tokens_only():
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
     card_css = "\n".join(line for line in css.splitlines() if ".gc-" in line or "game-card" in line)
     assert card_css and not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", card_css)
+
+# ---- the card's icons, cover and screenshots -------------------------------------------------------------------------------------
+
+
+def test_every_id_the_card_script_looks_up_is_on_the_page(client):
+    html = page(client)
+    ids = set(re.findall(r'getElementById\("([\w-]+)"\)', GAME_CARD_JS))
+
+    assert ids and sorted(i for i in ids if f'id="{i}"' not in html) == []
+
+
+def test_every_symbol_the_card_script_draws_is_in_the_sprite_and_every_symbol_is_used(client):
+    """`<use href="#x">` of an unknown id draws nothing and raises nothing, so a typo would be an empty badge."""
+    html = page(client)
+    in_sprite = set(re.findall(r'<symbol id="(gc-i-[\w-]+)"', html))
+    in_script = set(re.findall(r'"(gc-i-[\w-]+)"', GAME_CARD_JS))
+
+    assert in_script == in_sprite and in_sprite >= {"gc-i-linux", "gc-i-mac", "gc-i-deck", "gc-i-tick", "gc-i-wave", "gc-i-slash"}
+
+
+def test_a_badge_state_is_never_told_by_colour_alone():
+    """Tick = yes, wave = partly, slash = no, dashed line = no data; the words are the tooltip and hidden text.
+    The stylesheet draws the dashes."""
+    assert has('layers.push("gc-i-tick")', 'layers.push("gc-i-wave")', 'layers.push("gc-i-slash")')
+    assert has("item.title = words;", 'hidden.className = "visually-hidden";')
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon \{[^}]*stroke-dasharray', css)
+
+
+def test_the_cover_starts_from_the_appid_and_falls_back_to_the_header_image():
+    """The script starts loading the cover before the answer arrives, so its two addresses must be the server's."""
+    from app.routers.game_details import COVER_URL, HEADER_URL
+
+    for url in (COVER_URL, HEADER_URL):
+        assert has(f'"{url}"'), url
+    assert has("cover.addEventListener(\"error\"", "coverEmpty.textContent = text.noCover;")
+    # an event from a cover that is no longer the one shown is ignored
+    assert GAME_CARD_JS.count("cover.dataset.generation === String(generation)") == 2
+
+
+def test_the_screenshots_are_a_lazy_strip_with_a_larger_view_on_click():
+    assert has('image.loading = "lazy";', 'image.decoding = "async";')
+    # a thumbnail that fails falls back to the full image, and only the larger view asks for the full image first
+    assert has("if (image.src !== url) {", "image.src = thumbUrl(url);", "lightboxImg.src = shotUrls[shotIndex];")
+    assert has("lightbox.showModal();") and has('event.target === lightbox')
+    assert has('event.key === "ArrowLeft"', 'event.key === "ArrowRight"')
+    # the strip's arrows appear only where there is something to scroll to, and the scrolling stays still for people who ask for less motion
+    assert has("stripPrev.hidden = strip.scrollLeft <= 1;", 'prefers-reduced-motion: reduce')

@@ -76,35 +76,86 @@
 /* The links in the game card: a wrapping row of plain links, with room to hit each one. */
 .card-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 
-/* The game card: a fixed-size dialog (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
- * Colours come from theme tokens only; a badge's meaning is in its words, the colour (data-state) is the extra. */
-.dialog.game-card { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; }
+/* The game card: a wide, fixed-size dialog (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
+ * Colours come from theme tokens only.
+ * A badge never relies on colour alone: its mark (tick, wave, slash, dashed line) and its words say the same. */
+.dialog.game-card { width: min(72rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; }
 .dialog.game-card[open] { display: flex; flex-direction: column; }
 /* The layout takes the height that is left after the Close row and scrolls inside (each column on a wide screen, the whole layout on a narrow one). */
-.gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1.25rem; }
+.gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(11rem, 20rem) minmax(0, 1fr); gap: 1.5rem; }
 .dialog.game-card .dialog-actions { flex: none; margin-top: 0.75rem; }
 .gc-side { min-width: 0; overflow: auto; }
 .gc-main { min-width: 0; overflow: auto; padding-right: 0.25rem; }
-.gc-cover { display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
-.gc-badges { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
-.gc-badge { padding: 0.25rem 0.6rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.gc-badge[data-state="good"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
-.gc-badge[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
-.gc-badge[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
+.gc-sprite { position: absolute; }
+/* The cover's box keeps its tall shape while the image loads, and when there is no image at all, so nothing jumps.
+ * A tall cover fills it; the wide store header (the fallback) is shown whole, centred. */
+.gc-cover-box { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 3; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
+.gc-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gc-cover[data-kind="wide"] { height: auto; object-fit: contain; }
+/* The wide header takes only the height it needs, so the box does not show an empty tall frame around it
+ * (a browser without :has() keeps the tall frame, which is harmless). */
+.gc-cover-box:has(.gc-cover[data-kind="wide"]:not([hidden])) { aspect-ratio: auto; }
+.gc-cover-empty { margin: 0; padding: 1rem; color: var(--color-muted); text-align: center; }
+/* The badges: three icons in a row, then the ProtonDB pill across the full width. */
+.gc-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem 0.4rem; margin: 0.9rem 0 0; padding: 0; list-style: none; }
+.gc-badge { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; color: var(--color-muted); font-size: 0.8rem; text-align: center; }
+.gc-badge[data-state="good"] { color: var(--color-accent); }
+.gc-badge[data-state="ok"] { color: var(--color-text); }
+.gc-badge[data-state="bad"] { color: var(--color-error); }
+.gc-badge[data-state="none"], .gc-badge[data-state="unknown"] { color: var(--color-muted); }
+.gc-badge .gc-cap { color: var(--color-text); overflow-wrap: break-word; }
+/* Drawn on a 256-unit grid: the stroke and caps are set here once, and the shapes in the sprite (templates/_icons.html) inherit them. */
+.gc-icon { width: 2.75rem; height: 2.75rem; fill: none; stroke: currentColor; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
+/* "No data": the same icon with a dashed outline. */
+.gc-badge[data-state="unknown"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
+/* The mark in the corner is a filled disc with the tick or wave cut out of it,
+ * and the slash has a ring of the dialog's own colour so it stays clear of the shapes under it. */
+.gc-disc { fill: currentColor; stroke: var(--color-surface); stroke-width: 10; }
+.gc-ink { fill: none; stroke: var(--color-surface); stroke-width: 14; }
+.gc-knockout { stroke: var(--color-surface); stroke-width: 36; }
+.gc-pill { grid-column: 1 / -1; text-align: center; }
+.gc-pill a { display: inline-block; padding: 0.25rem 0.8rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-muted); font-size: 0.85rem; text-decoration: none; }
+.gc-pill a:hover, .gc-pill a:focus-visible { border-color: var(--color-accent); }
+.gc-pill a[data-state="good"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+.gc-pill a[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
+.gc-pill a[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
+.gc-pill a[data-state="unknown"] { border-style: dashed; }
+.gc-legend { margin: 0.75rem 0 0; color: var(--color-muted); font-size: 0.8rem; text-align: center; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
 .gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
-.gc-shots { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; margin: 0 0 0.8rem; }
-.gc-shot { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
-.gc-shot-btn { display: inline-flex; align-items: center; padding: 0.4rem; border: 1px solid var(--color-border); border-radius: 8px; background: transparent; color: var(--color-text); cursor: pointer; }
-.gc-shot-btn:hover { border-color: var(--color-accent); }
-.gc-shot-btn[hidden] { display: none; }
+/* The screenshot strip: one row of small pictures, scrolled sideways by the arrows (or a swipe, or the scrollbar), each opens the larger view. */
+.gc-shots { position: relative; margin: 0 0 0.8rem; }
+.gc-strip { display: flex; gap: 0.5rem; margin: 0; padding: 0 0 0.4rem; overflow-x: auto; list-style: none; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.gc-strip li { flex: none; scroll-snap-align: start; }
+.gc-thumb { display: block; padding: 0; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); cursor: zoom-in; overflow: hidden; }
+.gc-thumb:hover, .gc-thumb:focus-visible { border-color: var(--color-accent); }
+.gc-thumb img { display: block; height: 8rem; aspect-ratio: 16 / 9; object-fit: cover; }
+.gc-strip-btn { position: absolute; top: calc(50% - 0.2rem); display: inline-flex; align-items: center; padding: 0.6rem 0.3rem; transform: translateY(-50%); border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.gc-strip-btn:hover, .gc-strip-btn:focus-visible { border-color: var(--color-accent); }
+.gc-strip-btn[hidden] { display: none; }
+.gc-strip-prev { left: 0.3rem; }
+.gc-strip-next { right: 0.3rem; }
 .gc-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.8rem; padding: 0; list-style: none; }
 .gc-tags li { padding: 0.1rem 0.55rem; border: 1px solid var(--color-border); border-radius: 999px; font-size: 0.85rem; }
+/* The larger view of a screenshot: as big as the screen allows, the picture never cropped. */
+.dialog.game-lightbox { width: min(96vw, 80rem); max-height: calc(100dvh - 1rem); padding: 0.75rem; overflow: hidden; }
+.dialog.game-lightbox[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+.gc-lb-stage { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; }
+.gc-lb-img { display: block; width: 100%; max-height: calc(100dvh - 8rem); object-fit: contain; }
+.gc-lb-btn { display: inline-flex; align-items: center; padding: 0.6rem 0.3rem; border: 1px solid var(--color-border); border-radius: 8px; background: transparent; color: var(--color-text); cursor: pointer; }
+.gc-lb-btn:hover, .gc-lb-btn:focus-visible { border-color: var(--color-accent); }
+.gc-lb-btn[hidden] { display: none; }
+.gc-lb-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 1rem; }
+.gc-lb-count { margin: 0; color: var(--color-muted); }
 @media (max-width: 40rem) {
   .gc-layout { grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  .gc-side { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.75rem; align-items: start; overflow: visible; }
-  .gc-badges { margin-top: 0; }
+  .gc-side { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: start; overflow: visible; }
+  .gc-badges { margin-top: 0; gap: 0.5rem 0.2rem; align-content: start; }
+  .gc-icon { width: 2rem; height: 2rem; }
+  .gc-badge { font-size: 0.7rem; }
+  .gc-legend { grid-column: 1 / -1; margin-top: 0; }
   .gc-main { overflow: visible; }
+  .gc-thumb img { height: 6rem; }
 }
 .library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */

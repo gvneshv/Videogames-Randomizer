@@ -35,3 +35,28 @@
 {%- endif -%}
 </svg>
 {%- endmacro %}
+
+{#
+   The platform icons of the game card (static/js/game-card.js), as an SVG sprite: the page draws them with <use href="#gc-i-...">.
+   They live apart from the Lucide icons above because they are drawn on a 256-unit grid with a 16-unit stroke (the look of the Phosphor set),
+   and because the script, not a template, places them (one per badge, each in the state the data gives).
+
+   - gc-i-linux: the penguin is Phosphor's "linux-logo" (https://phosphoricons.com, MIT licensed, copied unchanged;
+     the licence text is in app/static/icons/LICENSE-phosphor.txt).
+   - gc-i-mac and gc-i-deck: our own drawings (a laptop and a handheld), generic on purpose.
+     They are not Apple's or Valve's logos, and no brand artwork is used,
+     so the colour and the marks can carry the state without altering anyone's logo.
+   - gc-i-tick, gc-i-wave: the marks for "yes" and "partly", a small disc in the corner; gc-i-slash: "no", a line across the icon.
+     The classes gc-disc, gc-ink and gc-knockout take their colours from the theme in library.css.
+   The stroke, fill and line caps come from the `.gc-icon` rule there, so a symbol holds only shapes; the filled dots opt out with their own attributes.
+#}
+{% macro platform_sprite() -%}
+<svg class="gc-sprite" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
+<symbol id="gc-i-linux" viewBox="0 0 256 256"><path d="M32,208S64,168,64,88a64,64,0,0,1,128,0c0,80,32,120,32,120" /><circle cx="100" cy="100" r="12" fill="currentColor" stroke="none" /><circle cx="156" cy="100" r="12" fill="currentColor" stroke="none" /><polyline points="160 136 128 152 96 136" /><path d="M88,208c8-14.35,22.91-24,40-24s32,9.65,40,24" /></symbol>
+<symbol id="gc-i-mac" viewBox="0 0 256 256"><rect x="48" y="56" width="160" height="112" rx="12" /><line x1="24" y1="200" x2="232" y2="200" /></symbol>
+<symbol id="gc-i-deck" viewBox="0 0 256 256"><rect x="16" y="64" width="224" height="128" rx="48" /><rect x="80" y="92" width="96" height="72" rx="8" /><circle cx="48" cy="140" r="12" fill="currentColor" stroke="none" /><circle cx="208" cy="140" r="12" fill="currentColor" stroke="none" /></symbol>
+<symbol id="gc-i-tick" viewBox="0 0 256 256"><circle class="gc-disc" cx="206" cy="206" r="40" /><polyline class="gc-ink" points="188 206 201 219 226 192" /></symbol>
+<symbol id="gc-i-wave" viewBox="0 0 256 256"><circle class="gc-disc" cx="206" cy="206" r="40" /><polyline class="gc-ink" points="186 208 196 198 206 214 216 198 226 208" /></symbol>
+<symbol id="gc-i-slash" viewBox="0 0 256 256"><line class="gc-knockout" x1="40" y1="216" x2="216" y2="40" /><line x1="40" y1="216" x2="216" y2="40" /></symbol>
+</svg>
+{%- endmacro %}

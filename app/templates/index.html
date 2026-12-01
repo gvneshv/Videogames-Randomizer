@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, platform_sprite %}
 {% block head %}
     <link rel="stylesheet" href="/static/css/library.css">
     <link rel="stylesheet" href="/static/css/folders.css">
@@ -371,7 +371,9 @@
            The name, the status line and the links come from the page itself;
            everything else (cover, platforms, Steam Deck and ProtonDB ratings, description, screenshots, tags)
            is asked of the server (GET /games/{appid}/details) when the card opens.
-           Every string it shows is a data-* attribute here, with {placeholders} the script fills in; the script never builds markup from text. #}
+           Every string it shows is a data-* attribute here, with {placeholders} the script fills in; the script never builds markup from text.
+           The platform badges are icons drawn from the sprite below (templates/_icons.html: platform_sprite), placed by the script.
+           The screenshots are a strip of small pictures; a click on one opens the larger view, the second dialog after this one. #}
         <dialog id="game-card-dialog" class="dialog game-card" aria-labelledby="game-card-title"
                 data-status-pool="In the random pool." data-status-unticked="Not in the random pool, because it is unticked."
                 data-status-completed="Completed, so it is not picked at random."
@@ -379,15 +381,24 @@
                 data-price="Store price: {price}" data-no-price="No store price is known."
                 data-link-store="Steam store" data-link-steamdb="SteamDB" data-link-pcgw="PCGamingWiki" data-link-protondb="ProtonDB"
                 data-loading="Loading details..." data-failed="The details could not be loaded." data-unavailable="Steam did not answer, so the details could not be loaded. Try again in a moment."
-                data-no-description="Steam has no description for this game." data-released="Released {year}"
+                data-no-description="Steam has no description for this game." data-released="Released {year}" data-no-cover="No cover available"
+                data-cap-linux="Linux" data-cap-mac="Mac" data-cap-deck="Steam Deck"
                 data-badge-linux="Native Linux build" data-badge-no-linux="No native Linux build" data-badge-mac="Mac build" data-badge-no-mac="No Mac build"
                 data-badge-deck="Steam Deck: {rating}" data-deck-verified="Verified" data-deck-playable="Playable" data-deck-unsupported="Unsupported" data-deck-unknown="Not tested" data-deck-none="no data"
                 data-badge-proton="ProtonDB: {rating}" data-proton-platinum="Platinum" data-proton-gold="Gold" data-proton-silver="Silver" data-proton-bronze="Bronze" data-proton-borked="Borked" data-proton-pending="Pending" data-proton-none="no data"
-                data-shot-label="Screenshot {n} of {total}" data-shot-prev="Previous screenshot" data-shot-next="Next screenshot">
+                data-legend="Tick: yes. Wave: partly. Slash: no. Dashed: no data."
+                data-shots-label="Screenshots" data-shot-open="Open screenshot {n} of {total} larger" data-shot-label="Screenshot {n} of {total}"
+                data-strip-prev="Show earlier screenshots" data-strip-next="Show more screenshots"
+                data-shot-prev="Previous screenshot" data-shot-next="Next screenshot" data-shot-close="Close the larger view">
+            {{ platform_sprite() }}
             <div class="gc-layout">
                 <aside class="gc-side">
-                    <img id="game-card-cover" class="gc-cover" alt="" hidden>
+                    <div class="gc-cover-box">
+                        <img id="game-card-cover" class="gc-cover" alt="" hidden>
+                        <p id="game-card-cover-empty" class="gc-cover-empty" hidden>{# filled by the script #}</p>
+                    </div>
                     <ul class="gc-badges" id="game-card-badges"></ul>
+                    <p class="gc-legend" id="game-card-legend" hidden></p>
                 </aside>
                 <div class="gc-main">
                     <h2 id="game-card-title"></h2>
@@ -396,10 +407,10 @@
                     <p id="game-card-released" class="gc-released" hidden></p>
                     <p id="game-card-note" class="gc-note" role="status" hidden></p>
                     <p id="game-card-description" class="gc-description" tabindex="0" hidden></p>
-                    <div class="gc-shots" id="game-card-shots" hidden>
-                        <button type="button" class="gc-shot-btn" id="game-card-shot-prev">{{ icon("chevron-left") }}</button>
-                        <img id="game-card-shot" class="gc-shot" alt="">
-                        <button type="button" class="gc-shot-btn" id="game-card-shot-next">{{ icon("chevron-right") }}</button>
+                    <div class="gc-shots" id="game-card-shots" role="group" hidden>
+                        <button type="button" class="gc-strip-btn gc-strip-prev" id="game-card-strip-prev" hidden>{{ icon("chevron-left") }}</button>
+                        <ul class="gc-strip" id="game-card-strip"></ul>
+                        <button type="button" class="gc-strip-btn gc-strip-next" id="game-card-strip-next" hidden>{{ icon("chevron-right") }}</button>
                     </div>
                     <ul class="gc-tags" id="game-card-tags"></ul>
                     <ul class="card-links" id="game-card-links"></ul>
@@ -408,6 +419,19 @@
             {# Outside the scrolling layout, so Close is always in view. #}
             <div class="dialog-actions">
                 <button type="button" class="btn" id="game-card-close">Close</button>
+            </div>
+        </dialog>
+        {# The larger view of one screenshot, opened from the strip.
+           A second modal on top of the card: Escape closes only this one. #}
+        <dialog id="game-card-lightbox" class="dialog game-lightbox">
+            <div class="gc-lb-stage">
+                <button type="button" class="gc-lb-btn" id="game-card-lightbox-prev">{{ icon("chevron-left") }}</button>
+                <img id="game-card-lightbox-img" class="gc-lb-img" alt="">
+                <button type="button" class="gc-lb-btn" id="game-card-lightbox-next">{{ icon("chevron-right") }}</button>
+            </div>
+            <div class="gc-lb-bar">
+                <p id="game-card-lightbox-count" class="gc-lb-count"></p>
+                <button type="button" class="btn" id="game-card-lightbox-close">Close</button>
             </div>
         </dialog>
         <script src="/static/js/game-card.js" defer></script>

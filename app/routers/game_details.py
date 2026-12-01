@@ -7,11 +7,13 @@ if Steam is down and an older copy exists, the old copy is served (a card with w
 ProtonDB is a best-effort extra (steam/client.get_protondb_tier) and never makes the request fail.
 No link is stored or sent for the game itself: the page builds those from the appid (static/js/game-card.js).
 Images are sent as full addresses on Valve's hosts, which the Content-Security-Policy allows (app/security.py).
+The cover comes with a fallback (the wide store header): a few games have no tall library image and Steam answers 404 for it.
+The answer may be kept by the person's own browser for `BROWSER_CACHE_SECONDS` (`private`: a shared cache must not hand it to somebody else, since access is per account).
 """
 
 import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.db import crud
@@ -30,7 +32,14 @@ TAG_NAMES_RETRY_HOURS = 24
 #: Valve's image hosts.
 # Covers sit on the first (the file names are Steam's own, recorded by the probe), screenshot paths on the second.
 COVER_URL = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg"
+#: The wide store header, for the games without a library image (not every game has one, so the page falls back to it when the first fails).
+# Both addresses are also written in static/js/game-card.js so the cover can start loading before this answer arrives; a test keeps the two in step.
+HEADER_URL = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
 SCREENSHOT_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/"
+
+#: How long the person's browser may reuse an answer without asking again.
+# An hour is short against the server's own week (DETAILS_MAX_AGE_DAYS) and long enough that reopening cards in one sitting costs no request.
+BROWSER_CACHE_SECONDS = 3600
 
 #: Steam's Deck rating numbers as words for the page.
 DECK_WORDS = {3: "verified", 2: "playable", 1: "unsupported", 0: "unknown"}
@@ -63,7 +72,7 @@ async def _tag_names(db: Session, tag_ids: list[int]) -> dict[int, str]:
 
 @router.get("/games/{appid}/details")
 @limiter.limit(DETAILS_LIMIT)
-async def game_details(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+async def game_details(request: Request, response: Response, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
     """The card's data for one of the person's own games.
     401 not signed in, 404 `not_found`, 503 `steam_unavailable` (nothing stored to fall back on)."""
     if steamid is None:
@@ -84,6 +93,7 @@ async def game_details(request: Request, appid: int, steamid: CurrentSteamId, db
             else:
                 row = await run_db(crud.save_game_details, db, fetched, await get_protondb_tier(appid))
     assert row is not None
+    response.headers["Cache-Control"] = f"private, max-age={BROWSER_CACHE_SECONDS}"
     names = await _tag_names(db, list(row.tag_ids))
     return {
         "appid": appid,
@@ -94,6 +104,7 @@ async def game_details(request: Request, appid: int, steamid: CurrentSteamId, db
         "deck": DECK_WORDS.get(row.deck_category) if row.deck_category is not None else None,
         "protondb": row.protondb_tier,
         "cover": COVER_URL.format(appid=appid),
+        "cover_fallback": HEADER_URL.format(appid=appid),
         "screenshots": [SCREENSHOT_BASE + path for path in row.screenshots],
         "tags": [names[tagid] for tagid in row.tag_ids if tagid in names],
         "fetched_at": row.fetched_at.isoformat(),

@@ -1,6 +1,7 @@
 /*
  * The game card: a pop-up that opens when a game's NAME is clicked, in the library and in the wishlist.
- * (templates/index.html: the `game-name` spans and the `game-card-dialog`; css: `.game-name` and `.card-links` in library.css.)
+ * (templates/index.html: the `game-name` spans, the `game-card-dialog` and the `game-card-lightbox`;
+ * css: `.game-name`, `.card-links` and the `.gc-*` rules in library.css.)
  *
  * Two kinds of content:
  * - from the page itself, shown at once: the name, one line about where the game stands (library: in the random pool / unticked / completed, from the SAVED tick;
@@ -15,6 +16,16 @@
  *   The description is put in as text (after decoding the HTML entities Steam leaves in it), never as markup.
  * Every string the person reads comes from `data-*` attributes on the dialog (the project keeps all text in the template).
  * A name is always put in with textContent, never as markup.
+ *
+ * Speed.
+ * The cover does not wait for the details: its address follows from the appid (COVER_URL, kept equal to the server's by a test),
+ * so the browser starts fetching it the moment the card opens, one round trip earlier than if it waited for the answer.
+ * The answer itself is kept for the life of the page (`answers`), so opening the same game again is instant.
+ * Screenshots are shown as a strip of small copies (THUMB_SIZE) that load lazily; the full-size image is fetched only for the larger view.
+ *
+ * The three platform badges are icons (drawn in the sprite at the top of the dialog, templates/_icons.html: platform_sprite).
+ * Colour is never the only signal: a tick or a wave marks "yes" and "partly", a slash marks "no", a dashed line marks "no data",
+ * and every badge has its words as a tooltip and as hidden text for screen readers.
  *
  * Clicking the name does not tick the game (the name sits inside the row's <label>, so the click is cancelled here);
  * clicking anywhere else on the row still does.
@@ -35,26 +46,49 @@
   var links = document.getElementById("game-card-links");
   var closeBtn = document.getElementById("game-card-close");
   var cover = document.getElementById("game-card-cover");
+  var coverEmpty = document.getElementById("game-card-cover-empty");
   var badges = document.getElementById("game-card-badges");
+  var legend = document.getElementById("game-card-legend");
   var released = document.getElementById("game-card-released");
   var note = document.getElementById("game-card-note");
   var description = document.getElementById("game-card-description");
   var shots = document.getElementById("game-card-shots");
-  var shot = document.getElementById("game-card-shot");
-  var shotPrev = document.getElementById("game-card-shot-prev");
-  var shotNext = document.getElementById("game-card-shot-next");
+  var strip = document.getElementById("game-card-strip");
+  var stripPrev = document.getElementById("game-card-strip-prev");
+  var stripNext = document.getElementById("game-card-strip-next");
   var tags = document.getElementById("game-card-tags");
+  var lightbox = document.getElementById("game-card-lightbox");
+  var lightboxImg = document.getElementById("game-card-lightbox-img");
+  var lightboxCount = document.getElementById("game-card-lightbox-count");
+  var lightboxPrev = document.getElementById("game-card-lightbox-prev");
+  var lightboxNext = document.getElementById("game-card-lightbox-next");
+  var lightboxClose = document.getElementById("game-card-lightbox-close");
 
   /* Where images may come from: exactly the two hosts the Content-Security-Policy allows. */
   var IMAGE_HOSTS = [
     "https://cdn.cloudflare.steamstatic.com/",
     "https://shared.akamai.steamstatic.com/",
   ];
+  /* The two covers to try, best first: the tall library image, then the wide store header (a few games have no library image: Steam answers 404).
+   * The same addresses the server sends (app/routers/game_details.py: COVER_URL and HEADER_URL); tests/api/test_folders_page.py keeps the two in step. */
+  var COVER_URL =
+    "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg";
+  var HEADER_URL =
+    "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg";
+  /* Steam keeps a small copy of a screenshot beside the full one (`ss_x.jpg` -> `ss_x.600x338.jpg`).
+   * That is how Steam's own store page does it, but it has not been checked for the host we use, so a thumbnail that fails falls back to the full image. */
+  var THUMB_SIZE = ".600x338";
   /* Which request answers the card now.
    * Closing and opening another game bumps it, so a slow answer for the previous game is ignored. */
   var generation = 0;
+  var appidShown = "";
+  /* The answers received so far, by appid: reopening a game does not ask again. */
+  var answers = {};
+  var coverQueue = [];
+  var coverWanted = "";
   var shotUrls = [];
   var shotIndex = 0;
+  var SVG_NS = "http://www.w3.org/2000/svg";
 
   function allowedImage(url) {
     return (
@@ -131,39 +165,113 @@
       });
     }
     resetDetails();
+    appidShown = /^\d+$/.test(appid) ? appid : "";
+    if (appidShown) {
+      startCover(
+        fill(COVER_URL, { appid: appid }),
+        fill(HEADER_URL, { appid: appid }),
+      );
+    }
     dialog.showModal();
     if (/^\d+$/.test(appid)) {
       loadDetails(appid);
     }
   }
 
-  function badge(label, state) {
+  /* ---- the cover ---- */
+
+  /* Tries the next address in the queue; when none is left the card shows its "no cover" box instead of a broken image. */
+  function nextCover() {
+    var url = coverQueue.shift();
+    if (!url) {
+      cover.hidden = true;
+      cover.removeAttribute("src");
+      coverEmpty.textContent = text.noCover;
+      coverEmpty.hidden = false;
+      return;
+    }
+    cover.dataset.kind = url.indexOf("header.jpg") === -1 ? "tall" : "wide";
+    cover.dataset.generation = String(generation);
+    cover.src = url;
+  }
+
+  function startCover(first, second) {
+    coverQueue = [first, second].filter(allowedImage);
+    coverWanted = coverQueue.join(" ");
+    nextCover();
+  }
+
+  /* The image stays hidden until it has loaded, so the person never sees a broken-image icon; the box around it keeps its size meanwhile. */
+  cover.addEventListener("load", function () {
+    if (cover.dataset.generation === String(generation)) {
+      cover.hidden = false;
+      coverEmpty.hidden = true;
+    }
+  });
+  cover.addEventListener("error", function () {
+    if (cover.dataset.generation === String(generation)) {
+      nextCover();
+    }
+  });
+
+  /* ---- the badges ---- */
+
+  /* An icon from the sprite, with the mark for its state: a tick or a wave in a disc (yes, partly), a slash across it (no), nothing but a dashed line (no data). */
+  function iconSvg(symbol, state) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "gc-icon");
+    svg.setAttribute("viewBox", "0 0 256 256");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var layers = [symbol];
+    if (state === "good") {
+      layers.push("gc-i-tick");
+    } else if (state === "ok") {
+      layers.push("gc-i-wave");
+    } else if (state === "bad" || state === "none") {
+      layers.push("gc-i-slash");
+    }
+    layers.forEach(function (id) {
+      var use = document.createElementNS(SVG_NS, "use");
+      use.setAttribute("href", "#" + id);
+      svg.appendChild(use);
+    });
+    return svg;
+  }
+
+  /* One badge: the icon, a short name under it, and the full words as a tooltip and as hidden text.
+   * `state` is good / ok / bad / none / unknown; the colour is the stylesheet's business (data-state). */
+  function badge(symbol, caption, words, state) {
     var item = document.createElement("li");
     item.className = "gc-badge";
-    item.dataset.state =
-      state; /* good / ok / bad / unknown: the colour is the stylesheet's business, the words carry the meaning */
-    item.textContent = label;
+    item.dataset.state = state;
+    item.title = words;
+    item.appendChild(iconSvg(symbol, state));
+    var name = document.createElement("span");
+    name.className = "gc-cap";
+    name.textContent = caption;
+    item.appendChild(name);
+    var hidden = document.createElement("span");
+    hidden.className = "visually-hidden";
+    hidden.textContent = words;
+    item.appendChild(hidden);
     badges.appendChild(item);
   }
 
-  function resetDetails() {
-    generation += 1;
-    cover.hidden = true;
-    cover.removeAttribute("src");
-    badges.replaceChildren();
-    released.hidden = true;
-    description.hidden = true;
-    description.textContent = "";
-    shots.hidden = true;
-    shotUrls = [];
-    shot.removeAttribute("src");
-    tags.replaceChildren();
-    showNote(text.loading);
-  }
-
-  function showNote(message) {
-    note.hidden = !message;
-    note.textContent = message || "";
+  /* The ProtonDB tier is a pill that links to the game's page there, so the rating can be checked at its source. */
+  function pill(words, state, appid) {
+    var item = document.createElement("li");
+    item.className = "gc-pill";
+    var anchor = document.createElement("a");
+    anchor.dataset.state = state;
+    anchor.textContent = words;
+    anchor.href = fill("https://www.protondb.com/app/{appid}", {
+      appid: appid,
+    });
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    item.appendChild(anchor);
+    badges.appendChild(item);
   }
 
   /* The words the server sends, each with the data-* attribute that holds its visible text and the badge state (the colour is the stylesheet's business). */
@@ -185,12 +293,16 @@
   function fillBadges(data) {
     var platforms = data.platforms || {};
     badge(
+      "gc-i-linux",
+      text.capLinux,
       platforms.linux ? text.badgeLinux : text.badgeNoLinux,
-      platforms.linux ? "good" : "unknown",
+      platforms.linux ? "good" : "none",
     );
     badge(
+      "gc-i-mac",
+      text.capMac,
       platforms.mac ? text.badgeMac : text.badgeNoMac,
-      platforms.mac ? "good" : "unknown",
+      platforms.mac ? "good" : "none",
     );
     /* An unexpected word (or none) reads as "no data", never as a rating we invented. */
     var deck =
@@ -199,6 +311,8 @@
         ? DECKS[data.deck]
         : null;
     badge(
+      "gc-i-deck",
+      text.capDeck,
       fill(text.badgeDeck, { rating: deck ? text[deck.label] : text.deckNone }),
       deck ? deck.state : "unknown",
     );
@@ -207,30 +321,136 @@
       Object.prototype.hasOwnProperty.call(PROTON_TIERS, data.protondb)
         ? PROTON_TIERS[data.protondb]
         : null;
-    badge(
+    pill(
       fill(text.badgeProton, {
         rating: tier ? text[tier.label] : text.protonNone,
       }),
       tier ? tier.state : "unknown",
+      appidShown,
     );
+    legend.textContent = text.legend;
+    legend.hidden = false;
   }
 
-  function showShot() {
-    shot.src = shotUrls[shotIndex];
-    shot.alt = fill(text.shotLabel, {
+  /* ---- the screenshots ---- */
+
+  function thumbUrl(url) {
+    return url.replace(/\.jpg(\?|$)/, THUMB_SIZE + ".jpg$1");
+  }
+
+  /* The strip's arrows appear only where there is more to scroll to. */
+  function updateStrip() {
+    stripPrev.hidden = strip.scrollLeft <= 1;
+    stripNext.hidden =
+      strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+  }
+
+  function scrollStrip(direction) {
+    var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    strip.scrollBy({
+      left: direction * strip.clientWidth * 0.8,
+      behavior: calm ? "auto" : "smooth",
+    });
+  }
+
+  function fillStrip() {
+    strip.replaceChildren();
+    shotUrls.forEach(function (url, index) {
+      var item = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "gc-thumb";
+      button.dataset.index = String(index);
+      button.setAttribute(
+        "aria-label",
+        fill(text.shotOpen, {
+          n: String(index + 1),
+          total: String(shotUrls.length),
+        }),
+      );
+      var image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.addEventListener("error", function () {
+        if (image.src !== url) {
+          image.src = url;
+        }
+      });
+      image.src = thumbUrl(url);
+      button.appendChild(image);
+      item.appendChild(button);
+      strip.appendChild(item);
+    });
+    shots.setAttribute("aria-label", text.shotsLabel);
+    shots.hidden = false;
+    strip.scrollLeft = 0;
+    updateStrip();
+  }
+
+  /* ---- the larger view ---- */
+
+  function showLightbox() {
+    var label = fill(text.shotLabel, {
       n: String(shotIndex + 1),
       total: String(shotUrls.length),
     });
+    lightboxImg.src = shotUrls[shotIndex];
+    lightboxImg.alt = label;
+    lightboxCount.textContent = label;
     var several = shotUrls.length > 1;
-    shotPrev.hidden = !several;
-    shotNext.hidden = !several;
+    lightboxPrev.hidden = !several;
+    lightboxNext.hidden = !several;
+    if (several) {
+      /* The neighbours are fetched ahead, so stepping through is quick. */
+      [
+        (shotIndex + 1) % shotUrls.length,
+        (shotIndex + shotUrls.length - 1) % shotUrls.length,
+      ].forEach(function (i) {
+        new Image().src = shotUrls[i];
+      });
+    }
+  }
+
+  function stepLightbox(direction) {
+    shotIndex = (shotIndex + direction + shotUrls.length) % shotUrls.length;
+    showLightbox();
+  }
+
+  /* ---- filling and resetting the card ---- */
+
+  function resetDetails() {
+    generation += 1;
+    coverQueue = [];
+    coverWanted = "";
+    cover.hidden = true;
+    cover.removeAttribute("src");
+    coverEmpty.hidden = true;
+    badges.replaceChildren();
+    legend.hidden = true;
+    released.hidden = true;
+    description.hidden = true;
+    description.textContent = "";
+    shots.hidden = true;
+    shotUrls = [];
+    strip.replaceChildren();
+    tags.replaceChildren();
+    showNote(text.loading);
+  }
+
+  function showNote(message) {
+    note.hidden = !message;
+    note.textContent = message || "";
   }
 
   function fillDetails(data) {
     showNote("");
+    /* The cover normally started from the appid already; only if the server names something else is it started again. */
     if (allowedImage(data.cover)) {
-      cover.src = data.cover;
-      cover.hidden = false;
+      var wanted = [data.cover, data.cover_fallback].filter(allowedImage);
+      if (wanted.join(" ") !== coverWanted) {
+        startCover(wanted[0], wanted[1]);
+      }
     }
     fillBadges(data);
     if (typeof data.release_year === "number") {
@@ -248,9 +468,7 @@
       allowedImage,
     );
     if (shotUrls.length) {
-      shotIndex = 0;
-      shots.hidden = false;
-      showShot();
+      fillStrip();
     }
     (Array.isArray(data.tags) ? data.tags : []).forEach(function (name) {
       if (typeof name === "string") {
@@ -262,6 +480,10 @@
   }
 
   function loadDetails(appid) {
+    if (answers[appid]) {
+      fillDetails(answers[appid]);
+      return;
+    }
     var mine = generation;
     fetch("/games/" + appid + "/details", {
       credentials: "same-origin",
@@ -274,6 +496,7 @@
         return response.json();
       })
       .then(function (data) {
+        answers[appid] = data;
         if (mine === generation) {
           fillDetails(data);
         }
@@ -307,15 +530,59 @@
     }
   });
 
-  shotPrev.setAttribute("aria-label", text.shotPrev);
-  shotNext.setAttribute("aria-label", text.shotNext);
-  shotPrev.addEventListener("click", function () {
-    shotIndex = (shotIndex + shotUrls.length - 1) % shotUrls.length;
-    showShot();
+  stripPrev.setAttribute("aria-label", text.stripPrev);
+  stripNext.setAttribute("aria-label", text.stripNext);
+  stripPrev.addEventListener("click", function () {
+    scrollStrip(-1);
   });
-  shotNext.addEventListener("click", function () {
-    shotIndex = (shotIndex + 1) % shotUrls.length;
-    showShot();
+  stripNext.addEventListener("click", function () {
+    scrollStrip(1);
+  });
+  strip.addEventListener("scroll", updateStrip, { passive: true });
+  window.addEventListener("resize", function () {
+    if (!shots.hidden) {
+      updateStrip();
+    }
+  });
+  strip.addEventListener("click", function (event) {
+    var thumb =
+      event.target instanceof Element
+        ? event.target.closest(".gc-thumb")
+        : null;
+    if (thumb) {
+      shotIndex = Number(thumb.dataset.index);
+      showLightbox();
+      lightbox.showModal();
+    }
+  });
+
+  lightboxPrev.setAttribute("aria-label", text.shotPrev);
+  lightboxNext.setAttribute("aria-label", text.shotNext);
+  lightboxClose.setAttribute("aria-label", text.shotClose);
+  lightboxPrev.addEventListener("click", function () {
+    stepLightbox(-1);
+  });
+  lightboxNext.addEventListener("click", function () {
+    stepLightbox(1);
+  });
+  lightboxClose.addEventListener("click", function () {
+    lightbox.close();
+  });
+  lightbox.addEventListener("keydown", function (event) {
+    if (shotUrls.length > 1 && event.key === "ArrowLeft") {
+      stepLightbox(-1);
+    } else if (shotUrls.length > 1 && event.key === "ArrowRight") {
+      stepLightbox(1);
+    }
+  });
+  /* A click on the dark area around the picture (the dialog itself, not what is inside it) closes the larger view. */
+  lightbox.addEventListener("click", function (event) {
+    if (event.target === lightbox) {
+      lightbox.close();
+    }
+  });
+  lightbox.addEventListener("close", function () {
+    lightboxImg.removeAttribute("src");
   });
 
   closeBtn.addEventListener("click", function () {

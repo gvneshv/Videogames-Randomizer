@@ -87,9 +87,18 @@ def test_a_first_open_fetches_and_the_answer_has_the_cards_fields(client, steam)
     assert body["platforms"] == {"windows": True, "mac": False, "linux": True}
     assert body["deck"] == "verified" and body["protondb"] == "gold"
     assert body["cover"] == "https://cdn.cloudflare.steamstatic.com/steam/apps/10/library_600x900.jpg"
+    assert body["cover_fallback"] == "https://cdn.cloudflare.steamstatic.com/steam/apps/10/header.jpg"
     assert body["screenshots"] == ["https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/ss_a.jpg?t=1"]
     assert body["tags"] == ["Action", "Co-op"]
     assert steam["details_calls"] == 1 and steam["tier_calls"] == 1 and steam["tag_calls"] == 1
+
+
+def test_the_answer_may_be_kept_by_the_persons_own_browser_only(client, steam):
+    """`private`: access is per account, so a shared cache must not store it; an hour spares the requests of reopening cards in one sitting."""
+    response = client.get("/games/10/details")
+
+    assert response.headers["Cache-Control"] == "private, max-age=3600"
+    assert "Cache-Control" not in client.get("/games/999/details").headers  # a 404 is not worth keeping
 
 
 def test_a_second_open_comes_from_the_cache_and_asks_nobody(client, steam):
