@@ -975,6 +975,7 @@ def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | N
     row.deck_category = details.deck_category
     row.protondb_tier = protondb_tier
     row.screenshots = list(details.screenshots)
+    row.cover_paths = list(details.cover_paths)
     row.tag_ids = list(details.tag_ids)
     row.fetched_at = utcnow()
     db.add(row)

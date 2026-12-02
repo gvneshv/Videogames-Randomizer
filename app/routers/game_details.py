@@ -105,6 +105,8 @@ async def game_details(request: Request, response: Response, appid: int, steamid
         "protondb": row.protondb_tier,
         "cover": COVER_URL.format(appid=appid),
         "cover_fallback": HEADER_URL.format(appid=appid),
+        # Where Steam says the images are, for the games whose images are not at the fixed addresses above (the page tries these after them).
+        "cover_more": [SCREENSHOT_BASE + path for path in row.cover_paths],
         "screenshots": [SCREENSHOT_BASE + path for path in row.screenshots],
         "tags": [names[tagid] for tagid in row.tag_ids if tagid in names],
         "fetched_at": row.fetched_at.isoformat(),

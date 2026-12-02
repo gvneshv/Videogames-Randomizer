@@ -161,7 +161,7 @@ EXPECTED_FOLDER_COLUMNS = {"id", "steamid", "name", "created_at"}
 EXPECTED_FOLDER_GAME_COLUMNS = {"folder_id", "appid", "steamid", "added_at"}
 EXPECTED_WISHLIST_COLUMNS = {"steamid", "appid", "priority", "date_added", "included_in_pick"}
 EXPECTED_GAME_COLUMNS = {"appid", "name", "price_usd_cents", "price_fetched_at"}  # shared by everyone, holds nothing personal
-EXPECTED_GAME_DETAILS_COLUMNS = {"appid", "short_description", "release_date", "windows", "mac", "linux", "deck_category", "protondb_tier", "screenshots", "tag_ids", "fetched_at"}  # shared, nothing personal
+EXPECTED_GAME_DETAILS_COLUMNS = {"appid", "short_description", "release_date", "windows", "mac", "linux", "deck_category", "protondb_tier", "screenshots", "cover_paths", "tag_ids", "fetched_at"}  # shared, nothing personal
 EXPECTED_STEAM_TAG_COLUMNS = {"tagid", "name"}  # shared, nothing personal
 
 

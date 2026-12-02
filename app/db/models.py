@@ -118,6 +118,10 @@ class GameDetails(Base):
     protondb_tier: Mapped[str | None] = mapped_column(String, nullable=True)
     # Paths of the store screenshots on Valve's image host, in Steam's order (a list of strings).
     screenshots: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    # Paths of the cover images Steam names for the game, best first (a list of strings, usually empty for games whose images sit at the old fixed address).
+    # Needed because newer games keep them in a hash-named folder that no fixed address reaches.
+    # See steam/client.COVER_ASSET_KEYS.
+    cover_paths: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # Steam tag ids, most-voted first, cut to `steam/client.TAGS_PER_GAME`. Names come from `steam_tags`.
     tag_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

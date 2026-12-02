@@ -88,9 +88,23 @@ def test_a_first_open_fetches_and_the_answer_has_the_cards_fields(client, steam)
     assert body["deck"] == "verified" and body["protondb"] == "gold"
     assert body["cover"] == "https://cdn.cloudflare.steamstatic.com/steam/apps/10/library_600x900.jpg"
     assert body["cover_fallback"] == "https://cdn.cloudflare.steamstatic.com/steam/apps/10/header.jpg"
+    assert body["cover_more"] == []  # Steam named no covers for this game: the page keeps the fixed addresses
     assert body["screenshots"] == ["https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/ss_a.jpg?t=1"]
     assert body["tags"] == ["Action", "Co-op"]
     assert steam["details_calls"] == 1 and steam["tier_calls"] == 1 and steam["tag_calls"] == 1
+
+
+def test_the_covers_steam_names_are_sent_for_the_games_the_fixed_addresses_do_not_reach(client, steam):
+    """A newer game's images sit in a hash-named folder: the page can only find them through the paths Steam gave."""
+    steam["details"] = DETAILS._replace(cover_paths=("steam/apps/10/abc123/library_600x900.jpg?t=5", "steam/apps/10/abc123/header.jpg?t=5"))
+
+    body = client.get("/games/10/details").json()
+
+    assert body["cover_more"] == [
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/abc123/library_600x900.jpg?t=5",
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/abc123/header.jpg?t=5",
+    ]
+    assert body["cover"].endswith("/steam/apps/10/library_600x900.jpg")  # the fixed address is still first: it is the one that is already loading
 
 
 def test_the_answer_may_be_kept_by_the_persons_own_browser_only(client, steam):

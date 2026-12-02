@@ -97,7 +97,7 @@ def test_get_store_details_asks_for_exactly_the_flags_the_card_reads(monkeypatch
     assert url == steam_client.GET_STORE_ITEMS_URL
     request = json.loads(params["input_json"])
     assert request["ids"] == [{"appid": 962130}] and request["context"] == {"language": "english", "country_code": "US"}
-    assert request["data_request"] == {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_tag_count": steam_client.TAGS_PER_GAME}
+    assert request["data_request"] == {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_tag_count": steam_client.TAGS_PER_GAME}
 
 
 def test_an_answer_about_another_app_is_not_taken_for_this_one(monkeypatch):
@@ -130,3 +130,31 @@ def test_protondb_never_raises_when_it_is_down(monkeypatch):
     stub(monkeypatch, error=httpx.ConnectError("down"))
 
     assert asyncio.run(steam_client.get_protondb_tier(620)) is None
+
+ASSETS = {"asset_url_format": "steam/apps/3768760/${FILENAME}?t=1795703859", "library_capsule": "ef374e/library_600x900.jpg", "header": "ef374e/header.jpg", "main_capsule": "ef374e/capsule_616x353.jpg"}
+
+
+def test_the_cover_paths_are_built_from_the_assets_pattern_best_first():
+    """ASSUMED shape (not recorded yet): a path pattern with `${FILENAME}` and one file name per image.
+    Only the two covers are taken, tall one first."""
+    details = parse_store_details({**ITEM, "assets": ASSETS})
+
+    assert details is not None
+    assert details.cover_paths == ("steam/apps/3768760/ef374e/library_600x900.jpg?t=1795703859", "steam/apps/3768760/ef374e/header.jpg?t=1795703859")
+
+
+@pytest.mark.parametrize("assets", [
+    None, "x", {}, {"library_capsule": "a.jpg"},  # no pattern
+    {"asset_url_format": "steam/apps/1/fixed.jpg", "library_capsule": "a.jpg"},  # a pattern without the placeholder
+    {"asset_url_format": 5, "library_capsule": "a.jpg"}, {"asset_url_format": "p/${FILENAME}", "library_capsule": 7, "header": ""},
+])
+def test_an_assets_part_that_is_missing_or_odd_means_no_cover_paths_not_an_error(assets):
+    details = parse_store_details({**ITEM, "assets": assets})
+
+    assert details is not None and details.cover_paths == ()
+
+
+def test_a_missing_header_name_still_gives_the_library_cover():
+    details = parse_store_details({**ITEM, "assets": {"asset_url_format": "p/${FILENAME}", "library_capsule": "a/lib.jpg"}})
+
+    assert details is not None and details.cover_paths == ("p/a/lib.jpg",)

@@ -298,6 +298,18 @@ class StoreDetails(NamedTuple):
     deck_category: int | None
     screenshots: tuple[str, ...]
     tag_ids: tuple[int, ...]
+    # Where Steam says the game's cover images are (paths on Valve's asset host, best first): see `COVER_ASSET_KEYS`. Empty when Steam names none.
+    cover_paths: tuple[str, ...] = ()
+
+
+#: The `assets` entries of a `GetItems` item that are covers, best first: the tall library image, then the wide store header.
+#: Newer games keep their images in a folder named by a hash (`steam/apps/ID/<hash>/library_600x900.jpg`),
+#: so the old fixed address `steam/apps/ID/library_600x900.jpg` answers 404 for them (seen with app 3768760); only this answer says where their images really are.
+#: UNVERIFIED shape (not recorded yet; run scripts/probe_game_details.py for one such game):
+#: `assets.asset_url_format` is a path with the placeholder `${FILENAME}` and each key holds the file name to put there.
+#: A shape that differs reads as "no cover paths", and the card then keeps the fixed addresses.
+COVER_ASSET_KEYS = ("library_capsule", "header")
+FILENAME_PLACEHOLDER = "${FILENAME}"
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -316,6 +328,7 @@ def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
     `basic_info.short_description`, `release.steam_release_date` (seconds),
     `platforms` (`windows`, `mac`, `steamos_linux`: present only when true; `steam_deck_compat_category`),
     `screenshots.all_ages_screenshots[].filename` (a path such as `steam/apps/ID/ss_x.jpg?t=123`) and `tags[]` (`tagid`, `weight`).
+    The cover paths come from `assets` (see COVER_ASSET_KEYS; that part's shape is assumed, not recorded).
     A missing or odd part becomes "nothing" (None, False, an empty tuple), never an error.
     """
     appid = item.get("appid", item.get("id"))
@@ -326,6 +339,13 @@ def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
     raw_tags = item.get("tags")
     tags: list[Any] = raw_tags if isinstance(raw_tags, list) else []
     description = basic.get("short_description")
+    assets = _dict(item.get("assets"))
+    pattern = assets.get("asset_url_format")
+    cover_paths = tuple(
+        pattern.replace(FILENAME_PLACEHOLDER, assets[key])
+        for key in COVER_ASSET_KEYS
+        if isinstance(pattern, str) and FILENAME_PLACEHOLDER in pattern and isinstance(assets.get(key), str) and assets[key]
+    )
     ranked = sorted((tag for tag in tags if isinstance(tag, dict) and _int_or_none(tag.get("tagid")) is not None), key=lambda tag: -(_int_or_none(tag.get("weight")) or 0))
     return StoreDetails(
         appid=appid,
@@ -337,6 +357,7 @@ def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
         deck_category=_int_or_none(platforms.get("steam_deck_compat_category")),
         screenshots=tuple(shot["filename"] for shot in (shots if isinstance(shots, list) else []) if isinstance(shot, dict) and isinstance(shot.get("filename"), str)),
         tag_ids=tuple(tag["tagid"] for tag in ranked[:TAGS_PER_GAME]),
+        cover_paths=cover_paths,
     )
 
 
@@ -349,7 +370,7 @@ async def get_store_details(appid: int) -> StoreDetails | None:
     request = {
         "ids": [{"appid": appid}],
         "context": {"language": "english", "country_code": STORE_COUNTRY},
-        "data_request": {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_tag_count": TAGS_PER_GAME},
+        "data_request": {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_tag_count": TAGS_PER_GAME},
     }
     body, _headers = await _get_json(GET_STORE_ITEMS_URL, {"input_json": json.dumps(request)})
     for item in _inner(body, "store_items"):
