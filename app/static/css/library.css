@@ -103,11 +103,17 @@
 .gc-badge[data-state="ok"] { color: var(--color-text); }
 .gc-badge[data-state="bad"] { color: var(--color-error); }
 .gc-badge[data-state="none"], .gc-badge[data-state="unknown"] { color: var(--color-muted); }
+/* Content warnings.
+ * "Reported" is the one that matters, so it takes the error colour; the others stay quiet.
+ * The marks, not the colours, carry the meaning. */
+.gc-badge[data-state="reported"] { color: var(--color-error); }
+.gc-badge[data-state="disputed"] { color: var(--color-text); }
+.gc-badge[data-state="absent"], .gc-badge[data-state="nodata"] { color: var(--color-muted); }
 .gc-badge .gc-cap { color: var(--color-text); overflow-wrap: break-word; }
 /* Drawn on a 256-unit grid: the stroke and caps are set here once, and the shapes in the sprite (templates/_icons.html) inherit them. */
 .gc-icon { width: 2.75rem; height: 2.75rem; fill: none; stroke: currentColor; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
 /* "No data": the same icon with a dashed outline. */
-.gc-badge[data-state="unknown"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
+.gc-badge[data-state="unknown"] .gc-icon, .gc-badge[data-state="nodata"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
 /* The mark in the corner is a filled disc with the tick or wave cut out of it,
  * and the slash has a ring of the dialog's own colour so it stays clear of the shapes under it. */
 .gc-disc { fill: currentColor; stroke: var(--color-surface); stroke-width: 10; }
@@ -120,6 +126,25 @@
 .gc-pill a[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
 .gc-pill a[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
 .gc-pill a[data-state="unknown"] { border-style: dashed; }
+/* The content-warnings field under the platform badges: heading, then the button, or the loader while asking, or the three badges once answered. */
+.gc-phobia { margin: 0 0 1rem; padding: 0.75rem 0 0; border-top: 1px solid var(--color-border); }
+.gc-phobia[hidden] { display: none; }
+.gc-phobia-title { margin: 0 0 0.5rem; font-size: 0.9rem; font-weight: 600; color: var(--color-muted); }
+.gc-phobia-btn { max-width: 100%; font-size: 0.85rem; white-space: normal; }
+.gc-phobia-badges { grid-template-columns: repeat(3, minmax(0, 7.5rem)); justify-content: start; margin-top: 0.25rem; }
+.gc-phobia .gc-legend { text-align: left; }
+.gc-phobia-note { margin: 0.5rem 0 0; font-size: 0.8rem; }
+.gc-credit { margin: 0.6rem 0 0; color: var(--color-muted); font-size: 0.75rem; }
+.gc-credit a { color: inherit; }
+/* The loader: a dot running along a figure eight (a lemniscate), drawn by the script from plain maths.
+   The track is the whole curve, the run is a short bright part of it that slides round.
+   Without motion (prefers-reduced-motion) the run is a still, partly drawn curve and the words beside it say it is working. */
+.gc-loader { display: block; width: 7rem; height: 3.5rem; margin: 0; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.gc-loader-box[hidden] { display: none; }
+.gc-loader-track { stroke: var(--color-border); stroke-width: 4; }
+.gc-loader-run { stroke: var(--color-accent); stroke-width: 6; stroke-dasharray: 0.12 0.88; animation: gc-trace 1.6s linear infinite; }
+@keyframes gc-trace { to { stroke-dashoffset: -1; } }
+@media (prefers-reduced-motion: reduce) { .gc-loader-run { animation: none; stroke-dashoffset: -0.2; } }
 .gc-legend { margin: 0.75rem 0 0; color: var(--color-muted); font-size: 0.8rem; text-align: center; }
 .gc-pick { margin: 0 0 0.25rem; color: var(--color-accent); font-size: 1.1rem; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
@@ -155,6 +180,7 @@
   .gc-icon { width: 2rem; height: 2rem; }
   .gc-badge { font-size: 0.7rem; }
   .gc-legend { grid-column: 1 / -1; margin-top: 0; }
+  .gc-phobia-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gc-main { overflow: visible; }
   .gc-thumb img { height: 6rem; }
 }

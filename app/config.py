@@ -14,6 +14,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     steam_api_key: str
+    # Optional key for the DoesTheDogDie.com API (the card's spider and snake warnings, see app/doesthedogdie/).
+    # Empty means "feature off": the card hides the section and no request is ever made.
+    # Their free tier is for non-commercial use only (docs/ARCHITECTURE.md, section 9).
+    doesthedogdie_api_key: str = ""
     app_base_url: str = "http://localhost:8000"
     session_secret_key: str
     # Fernet key that encrypts every user's account ID in the database (see app/account/account_id.py for what that ID is for).

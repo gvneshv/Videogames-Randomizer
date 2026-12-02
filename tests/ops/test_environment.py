@@ -17,6 +17,7 @@ def test_settings_use_the_forced_test_environment():
     """Every forced value must be what the app actually loaded (nothing from the shell or .env leaked in)."""
     assert settings.steam_api_key == "test-key"
     assert settings.session_secret_key == "test-secret"
+    assert settings.doesthedogdie_api_key == ""
     assert settings.user_id_encryption_key == "dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk="
     assert settings.database_url == "sqlite:///:memory:"
     assert settings.app_base_url == "http://localhost:8000"

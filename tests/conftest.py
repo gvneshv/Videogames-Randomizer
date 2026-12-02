@@ -22,6 +22,8 @@ from itsdangerous import TimestampSigner
 # Anything a test depends on must be listed; tests/ops/test_environment.py fails if this block and the settings drift apart.
 TEST_ENVIRONMENT = {
     "STEAM_API_KEY": "test-key",
+    # Empty: the tests never reach DoesTheDogDie; the ones that need the feature on set the key themselves.
+    "DOESTHEDOGDIE_API_KEY": "",
     "SESSION_SECRET_KEY": "test-secret",
     # A valid Fernet key (32 bytes, URL-safe base64) that protects nothing: it only exists so the tests can encrypt and decrypt account IDs.
     "USER_ID_ENCRYPTION_KEY": "dGVzdC1rZXktZm9yLXRoZS10ZXN0LXN1aXRlLW9ubHk=",

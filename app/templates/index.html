@@ -388,6 +388,12 @@
                 data-badge-deck="Steam Deck: {rating}" data-deck-verified="Verified" data-deck-playable="Playable" data-deck-unsupported="Unsupported" data-deck-unknown="Not tested" data-deck-none="no data"
                 data-badge-proton="ProtonDB: {rating}" data-proton-platinum="Platinum" data-proton-gold="Gold" data-proton-silver="Silver" data-proton-bronze="Bronze" data-proton-borked="Borked" data-proton-pending="Pending" data-proton-none="no data"
                 data-legend="Tick: yes. Wave: partly. Slash: no. Dashed: no data."
+                data-phobia-legend="Tick: reported by users. Wave: disputed. Slash: reported absent. Dashed: no data."
+                data-cap-spiders="Spiders" data-cap-snakes="Snakes" data-cap-other="Bugs, crocodiles"
+                data-warn-reported="{topic}: reported by users ({yes} yes, {no} no)" data-warn-absent="{topic}: reported absent by users ({yes} yes, {no} no)"
+                data-warn-disputed="{topic}: users disagree ({yes} yes, {no} no)" data-warn-nodata="{topic}: no data, so nothing is known"
+                data-warn-checking="Checking DoesTheDogDie.com..." data-warn-failed="DoesTheDogDie.com could not be checked. Try again in a moment."
+                data-warn-checked="Reports by DoesTheDogDie.com visitors. A missing report does not mean the game is free of it."
                 data-pick-play="You&rsquo;re playing&hellip;" data-pick-buy="Next I&rsquo;m buying"
                 data-shots-label="Screenshots" data-shot-open="Open screenshot {n} of {total} larger" data-shot-label="Screenshot {n} of {total}"
                 data-strip-prev="Show earlier screenshots" data-strip-next="Show more screenshots"
@@ -415,6 +421,23 @@
                         <ul class="gc-strip" id="game-card-strip"></ul>
                         <button type="button" class="gc-strip-btn gc-strip-next" id="game-card-strip-next" hidden>{{ icon("chevron-right") }}</button>
                     </div>
+                    {# Content warnings from DoesTheDogDie.com.
+                        Shown only when the server has a key for it (the details answer says so); the button asks, nothing is fetched on its own. #}
+                    <section class="gc-phobia" id="game-card-phobia" aria-labelledby="game-card-phobia-title" hidden>
+                        <h3 class="gc-phobia-title" id="game-card-phobia-title">Content warnings</h3>
+                        <button type="button" class="btn gc-phobia-btn" id="game-card-phobia-check">Check for spiders and snakes</button>
+                        {# A <div> around the drawing: `hidden` does nothing on an <svg> element, so the box is what the script shows and hides. #}
+                        <div class="gc-loader-box" id="game-card-phobia-loader" hidden>
+                            <svg class="gc-loader" viewBox="0 0 120 60" aria-hidden="true" focusable="false">
+                                <path class="gc-loader-track" id="game-card-phobia-track" pathLength="1" />
+                                <path class="gc-loader-run" id="game-card-phobia-run" pathLength="1" />
+                            </svg>
+                        </div>
+                        <ul class="gc-badges gc-phobia-badges" id="game-card-phobia-badges" hidden></ul>
+                        <p class="gc-legend" id="game-card-phobia-legend" hidden></p>
+                        <p class="gc-note gc-phobia-note" id="game-card-phobia-note" role="status" hidden></p>
+                        <p class="gc-credit">Powered by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a></p>
+                    </section>
                     <ul class="gc-tags" id="game-card-tags"></ul>
                     <ul class="card-links" id="game-card-links"></ul>
                 </div>

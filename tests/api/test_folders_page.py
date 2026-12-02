@@ -30,6 +30,7 @@ FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encodi
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 RESIZER_JS = (ROOT / "app" / "static" / "js" / "column-resizer.js").read_text(encoding="utf-8")
 GAME_CARD_JS = (ROOT / "app" / "static" / "js" / "game-card.js").read_text(encoding="utf-8")
+ICONS = (ROOT / "app" / "templates" / "_icons.html").read_text(encoding="utf-8")
 
 
 def squash(source: str) -> str:
@@ -461,7 +462,7 @@ def test_the_game_card_asks_the_server_for_the_details_of_that_game_only_and_ign
     assert squashed.index(squash("dialog.showModal();")) < squashed.index(squash("loadDetails(appid);"))
     assert has("if (/^\\d+$/.test(appid)) {\n      loadDetails(appid);")
     # an answer for a game that is no longer shown (another card opened, or the card closed) is dropped
-    assert has("var mine = generation;") and squash(GAME_CARD_JS).count(squash("if (mine === generation)")) == 2
+    assert has("var mine = generation;") and squash(GAME_CARD_JS).count(squash("if (mine === generation)")) == 4  # details: answer and failure; warnings: answer and failure
     assert has('dialog.addEventListener("close", function () {\n    generation += 1;')
 
 
@@ -524,7 +525,40 @@ def test_a_badge_state_is_never_told_by_colour_alone():
     assert has('layers.push("gc-i-tick")', 'layers.push("gc-i-wave")', 'layers.push("gc-i-slash")')
     assert has("item.title = words;", 'hidden.className = "visually-hidden";')
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon \{[^}]*stroke-dasharray', css)
+    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon, \.gc-badge\[data-state="nodata"\] \.gc-icon \{[^}]*stroke-dasharray', css)
+
+
+def test_the_content_warnings_have_their_own_field_with_a_button_a_loader_and_the_credit():
+    """The field is hidden until the details answer says the feature is on; the button asks the server, never DoesTheDogDie itself; the credit is a real link."""
+    for element in ("game-card-phobia", "game-card-phobia-check", "game-card-phobia-loader", "game-card-phobia-badges", "game-card-phobia-legend", "game-card-phobia-note"):
+        assert f'id="{element}"' in INDEX, element
+        assert f'getElementById("{element}")' in GAME_CARD_JS, element
+    assert re.search(r'<section class="gc-phobia" id="game-card-phobia"[^>]*hidden>', INDEX)
+    assert 'Powered by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a>' in INDEX
+    assert has('fetch("/games/" + appid + "/content-flags", {', 'method: "POST",')
+    assert not re.search(r"https?://[^\"' ]*doesthedogdie", GAME_CARD_JS, re.I)  # the browser never contacts them: no address of theirs in the script
+    assert has("if (!flags || flags.enabled !== true) {")  # without a key on the server the field stays hidden
+    assert has("answers[appid].content_flags = data;")  # a late answer is kept for when the person comes back to the game
+
+
+def test_the_content_warning_badges_use_marks_and_never_say_safe():
+    """Reported = tick, disputed = wave, absent = slash, no data = dashed icon (the stylesheet), and the words are a tooltip and hidden text like the platform badges."""
+    assert has('reported: { mark: "gc-i-tick", label: "warnReported" }', 'disputed: { mark: "gc-i-wave", label: "warnDisputed" }')
+    assert has('absent: { mark: "gc-i-slash", label: "warnAbsent" }', 'nodata: { mark: "", label: "warnNodata" }')
+    for symbol in ("gc-i-spider", "gc-i-snake", "gc-i-bug"):
+        assert f'<symbol id="{symbol}"' in ICONS and f'"{symbol}"' in GAME_CARD_JS, symbol
+    attributes = re.findall(r'data-(?:warn|cap|phobia)-[a-z-]+="([^"]*)"', INDEX)
+    assert attributes and not any(re.search(r"\b(safe|confirmed|verified|guarantee)", words, re.I) for words in attributes)
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    for state in ("reported", "disputed", "absent", "nodata"):
+        assert f'.gc-badge[data-state="{state}"]' in css, state
+
+
+def test_the_loader_is_a_figure_eight_that_stands_still_for_reduced_motion():
+    assert has("(a * Math.cos(t)) / k", "(a * Math.sin(t) * Math.cos(t)) / k")
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    assert re.search(r"@media \(prefers-reduced-motion: reduce\) \{ \.gc-loader-run \{ animation: none;", css)
+    assert "@keyframes gc-trace" in css
 
 
 def test_the_cover_starts_from_the_appid_and_falls_back_to_the_header_image():

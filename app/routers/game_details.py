@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.db import crud
 from app.db.models import GameDetails
 from app.db.session import get_db, run_db
+from app.doesthedogdie.service import flags_for_details
 from app.ratelimit import DETAILS_LIMIT, limiter
 from app.routers.common import CurrentSteamId
 from app.steam.client import SteamRequestError, SteamUnavailableError, get_protondb_tier, get_store_details, get_tag_names
@@ -108,6 +109,9 @@ async def game_details(request: Request, response: Response, appid: int, steamid
         # Where Steam says the images are, for the games whose images are not at the fixed addresses above (the page tries these after them).
         "cover_more": [SCREENSHOT_BASE + path for path in row.cover_paths],
         "screenshots": [SCREENSHOT_BASE + path for path in row.screenshots],
+        # Whether the spider and snake check exists and, if somebody pressed it in the last 30 days, its three badges (null: the card shows the button).
+        # Never asks DoesTheDogDie.
+        "content_flags": await flags_for_details(db, appid),
         "tags": [names[tagid] for tagid in row.tag_ids if tagid in names],
         "fetched_at": row.fetched_at.isoformat(),
     }

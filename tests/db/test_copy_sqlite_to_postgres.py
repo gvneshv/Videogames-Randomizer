@@ -63,6 +63,7 @@ def _fill_source(engine):
         # The card's cache: a JSON list column has to survive the trip between the two databases, not only plain columns.
         conn.execute(Base.metadata.tables["game_details"].insert(), {"appid": 10, "short_description": "Crowbar.", "release_date": WHEN, "windows": True, "mac": False, "linux": True, "deck_category": 3,
                                                                      "protondb_tier": "platinum", "screenshots": ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"], "tag_ids": [19, 1685], "fetched_at": WHEN})
+        conn.execute(Base.metadata.tables["game_content_flags"].insert(), [{"appid": 10, "topic_id": 165, "yes": 5, "no": 1, "ddd_item_id": 77, "fetched_at": WHEN}, {"appid": 10, "topic_id": 214, "yes": 0, "no": 0, "ddd_item_id": 77, "fetched_at": WHEN}])
         conn.execute(Base.metadata.tables["steam_tags"].insert(), [{"tagid": 19, "name": "Action"}, {"tagid": 1685, "name": "Co-op"}])
 
 
@@ -72,7 +73,7 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1, "game_details": 1, "steam_tags": 2}
+    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1, "game_details": 1, "game_content_flags": 2, "steam_tags": 2}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["persona_name"] == "Me" and user["created_at"] == WHEN
@@ -89,6 +90,8 @@ def test_every_row_arrives_with_its_values(engines):
         assert (member.folder_id, member.appid, member.steamid) == (7, 10, "1")
         card = conn.execute(Base.metadata.tables["game_details"].select()).mappings().one()
         assert card["screenshots"] == ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"] and card["tag_ids"] == [19, 1685]
+        flags_copied = {(r.topic_id, r.yes, r.no, r.ddd_item_id) for r in conn.execute(Base.metadata.tables["game_content_flags"].select())}
+        assert flags_copied == {(165, 5, 1, 77), (214, 0, 0, 77)}
         assert (card["linux"], card["mac"], card["deck_category"], card["protondb_tier"]) == (True, False, 3, "platinum")
 
 

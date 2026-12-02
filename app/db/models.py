@@ -119,11 +119,33 @@ class GameDetails(Base):
     # Paths of the store screenshots on Valve's image host, in Steam's order (a list of strings).
     screenshots: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # Paths of the cover images Steam names for the game, best first (a list of strings, usually empty for games whose images sit at the old fixed address).
-    # Needed because newer games keep them in a hash-named folder that no fixed address reaches.
-    # See steam/client.COVER_ASSET_KEYS.
+    # Needed because newer games keep them in a hash-named folder that no fixed address reaches. See steam/client.COVER_ASSET_KEYS.
     cover_paths: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # Steam tag ids, most-voted first, cut to `steam/client.TAGS_PER_GAME`. Names come from `steam_tags`.
     tag_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
+    fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class GameContentFlag(Base):
+    """What DoesTheDogDie.com's users reported about one topic (spiders, snakes, ...) in one game: the vote counts, shared by everyone, nothing personal.
+
+    Written only when a person presses the card's "check" button, and kept at most `doesthedogdie.logic.FLAGS_MAX_AGE_DAYS`
+    (their terms ask for a refresh at least every 30 days; `python -m app.doesthedogdie.purge_stale` deletes older rows).
+    Four rows per checked game, one per `logic.TOPICS` key; a game that could not be matched to an item there is stored as four rows of 0 and 0 with a NULL `ddd_item_id`,
+    so "we looked and found nothing" is not asked again at every press.
+    It holds counts and an item id, not their text or a link: the page builds the link to their site from the game's name, and the credit sits on the card.
+    """
+
+    __tablename__ = "game_content_flags"
+
+    appid: Mapped[int] = mapped_column(ForeignKey("games.appid"), primary_key=True)
+    # DoesTheDogDie's topic id (165 spiders, 214 snakes, 213 bugs, 332 crocodiles at the time of writing; the list is `doesthedogdie.logic.TOPICS`).
+    topic_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Votes for "yes, it is in the game" and "no, it is not" (their `yesSum` / `noSum`). Never read as certainty: see logic.badge_state.
+    yes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    no: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Their id of the matched item, NULL when no item was matched.
+    ddd_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
 

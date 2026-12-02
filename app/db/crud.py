@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.account import account_id
-from app.db.models import Folder, FolderGame, Game, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreDetails, StoreItem, WishlistEntry
 
@@ -964,6 +964,36 @@ def get_game_name(db: Session, appid: int) -> str | None:
 
 def get_game_details(db: Session, appid: int) -> GameDetails | None:
     return db.get(GameDetails, appid)
+
+
+def get_content_flags(db: Session, appid: int, newer_than: datetime.datetime) -> dict[int, tuple[int, int]] | None:
+    """The stored DoesTheDogDie counts of a game as topic id -> (yes, no),
+    or None when nothing is stored or the copy is older than `newer_than` (it must then be asked for again)."""
+    rows = list(db.scalars(select(GameContentFlag).where(GameContentFlag.appid == appid)))
+    if not rows or min(row.fetched_at for row in rows) < newer_than:
+        return None
+    return {row.topic_id: (row.yes, row.no) for row in rows}
+
+
+def save_content_flags(db: Session, appid: int, votes: dict[int, tuple[int, int]], item_id: int | None) -> None:
+    """Replace a game's stored counts with a fresh copy, one row per topic, stamped now.
+    The game's row in `games` must exist (the router checks the person has the game)."""
+    now = utcnow()
+    db.execute(delete(GameContentFlag).where(GameContentFlag.appid == appid))
+    db.add_all(GameContentFlag(appid=appid, topic_id=topic_id, yes=yes, no=no, ddd_item_id=item_id, fetched_at=now) for topic_id, (yes, no) in votes.items())
+    db.commit()
+
+
+def count_stale_content_flags(db: Session, cutoff: datetime.datetime) -> int:
+    """How many games have stored counts older than `cutoff` (rows are written together, so one old row means an old game)."""
+    return db.scalar(select(func.count(func.distinct(GameContentFlag.appid))).where(GameContentFlag.fetched_at < cutoff)) or 0
+
+
+def delete_stale_content_flags(db: Session, cutoff: datetime.datetime) -> int:
+    """Delete every stored count older than `cutoff`; returns how many rows went."""
+    result = cast(CursorResult, db.execute(delete(GameContentFlag).where(GameContentFlag.fetched_at < cutoff)))
+    db.commit()
+    return result.rowcount
 
 
 def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | None) -> GameDetails:

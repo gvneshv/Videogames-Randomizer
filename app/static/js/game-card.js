@@ -27,8 +27,17 @@
  * Colour is never the only signal: a tick or a wave marks "yes" and "partly", a slash marks "no", a dashed line marks "no data",
  * and every badge has its words as a tooltip and as hidden text for screen readers.
  *
- * The card also opens by itself on a random pick ("Pick a game for me", "Next I'm buying", wishlist.js):
- * the script announces the pick with a cancelable `gamecard:pick` event (appid, name, mode "play" or "buy", and `again`, the function that picks once more).
+ * Content warnings (spiders, snakes, bugs and crocodiles) come from DoesTheDogDie.com through OUR server (app/routers/content_flags.py), never from the browser,
+ * and only when the person presses the button inside the field: opening a card asks them nothing.
+ * The details answer says whether the feature exists at all (`content_flags.enabled`, false without a key on the server: the field stays hidden)
+ * and carries a stored answer if somebody pressed the button in the last 30 days.
+ * While the server asks, the button is replaced by a loader
+ * (a dot running along a figure eight, drawn from plain maths; still, not animated, for people who asked for less motion).
+ * The badges use the same marks as the platform ones: a tick for "reported by users", a wave for "disputed", a slash for "reported absent", a dashed icon for "no data".
+ * It is user-made data: the words never say "safe" or "confirmed", and the credit line under the field (templates/index.html) names the source.
+ *
+ * The card also opens by itself on a random pick ("Pick a game for me", "Next I'm buying", wishlist.js): the script announces the pick with a cancelable
+ * `gamecard:pick` event (appid, name, mode "play" or "buy", and `again`, the function that picks once more).
  * This script cancels the event to say "I have shown it", and then wishlist.js does not open its plain dialog;
  * with no card on the page (or no <dialog> support) nobody cancels it and the plain dialog is used as before.
  * A card opened by a pick says why at the top ("You're playing..." / "Next I'm buying") and has a "Pick again" button.
@@ -65,6 +74,14 @@
   var stripPrev = document.getElementById("game-card-strip-prev");
   var stripNext = document.getElementById("game-card-strip-next");
   var tags = document.getElementById("game-card-tags");
+  var phobia = document.getElementById("game-card-phobia");
+  var phobiaCheck = document.getElementById("game-card-phobia-check");
+  var phobiaLoader = document.getElementById("game-card-phobia-loader");
+  var phobiaTrack = document.getElementById("game-card-phobia-track");
+  var phobiaRun = document.getElementById("game-card-phobia-run");
+  var phobiaBadges = document.getElementById("game-card-phobia-badges");
+  var phobiaLegend = document.getElementById("game-card-phobia-legend");
+  var phobiaNote = document.getElementById("game-card-phobia-note");
   var lightbox = document.getElementById("game-card-lightbox");
   var lightboxImg = document.getElementById("game-card-lightbox-img");
   var lightboxCount = document.getElementById("game-card-lightbox-count");
@@ -262,14 +279,19 @@
   /* ---- the badges ---- */
 
   /* An icon from the sprite, with the mark for its state: a tick or a wave in a disc (yes, partly), a slash across it (no), nothing but a dashed line (no data). */
-  function iconSvg(symbol, state) {
+  function iconSvg(symbol, state, markId) {
     var svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "gc-icon");
     svg.setAttribute("viewBox", "0 0 256 256");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
     var layers = [symbol];
-    if (state === "good") {
+    if (markId !== undefined) {
+      /* The caller names the mark (content warnings: "" means none, and the stylesheet draws the icon dashed). */
+      if (markId) {
+        layers.push(markId);
+      }
+    } else if (state === "good") {
       layers.push("gc-i-tick");
     } else if (state === "ok") {
       layers.push("gc-i-wave");
@@ -286,12 +308,12 @@
 
   /* One badge: the icon, a short name under it, and the full words as a tooltip and as hidden text.
    * `state` is good / ok / bad / none / unknown; the colour is the stylesheet's business (data-state). */
-  function badge(symbol, caption, words, state) {
+  function badge(symbol, caption, words, state, markId, into) {
     var item = document.createElement("li");
     item.className = "gc-badge";
     item.dataset.state = state;
     item.title = words;
-    item.appendChild(iconSvg(symbol, state));
+    item.appendChild(iconSvg(symbol, state, markId));
     var name = document.createElement("span");
     name.className = "gc-cap";
     name.textContent = caption;
@@ -300,7 +322,7 @@
     hidden.className = "visually-hidden";
     hidden.textContent = words;
     item.appendChild(hidden);
-    badges.appendChild(item);
+    (into || badges).appendChild(item);
   }
 
   /* The ProtonDB tier is a pill that links to the game's page there, so the rating can be checked at its source. */
@@ -464,8 +486,137 @@
 
   /* ---- filling and resetting the card ---- */
 
+  /* ---- the content warnings ---- */
+
+  /* The three badges, in order: which key the server sends, its icon, and the data-* attribute with its caption. */
+  var WARNINGS = [
+    { key: "spiders", symbol: "gc-i-spider", label: "capSpiders" },
+    { key: "snakes", symbol: "gc-i-snake", label: "capSnakes" },
+    { key: "other", symbol: "gc-i-bug", label: "capOther" },
+  ];
+  /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words. */
+  var WARN_STATES = {
+    reported: { mark: "gc-i-tick", label: "warnReported" },
+    disputed: { mark: "gc-i-wave", label: "warnDisputed" },
+    absent: { mark: "gc-i-slash", label: "warnAbsent" },
+    nodata: { mark: "", label: "warnNodata" },
+  };
+
+  /* A figure eight (the lemniscate of Bernoulli) as a closed path in the loader's 120 x 60 box: x = a cos t / (1 + sin^2 t), y = a sin t cos t / (1 + sin^2 t). */
+  function lemniscatePath() {
+    var steps = 72;
+    var a = 52;
+    var d = "";
+    for (var i = 0; i < steps; i += 1) {
+      var t = (2 * Math.PI * i) / steps;
+      var k = 1 + Math.sin(t) * Math.sin(t);
+      var x = 60 + (a * Math.cos(t)) / k;
+      var y = 30 + (a * Math.sin(t) * Math.cos(t)) / k;
+      d += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2);
+    }
+    return d + "Z";
+  }
+  var loopPath = lemniscatePath();
+  phobiaTrack.setAttribute("d", loopPath);
+  phobiaRun.setAttribute("d", loopPath);
+
+  function hidePhobia() {
+    phobia.hidden = true;
+    phobiaCheck.hidden = true;
+    phobiaLoader.hidden = true;
+    phobiaBadges.hidden = true;
+    phobiaBadges.replaceChildren();
+    phobiaLegend.hidden = true;
+    phobiaNote.hidden = true;
+    phobiaNote.textContent = "";
+  }
+
+  function phobiaMessage(message) {
+    phobiaNote.hidden = !message;
+    phobiaNote.textContent = message || "";
+  }
+
+  /* `flags` is the `content_flags` part of an answer: {enabled, topics: null | {spiders: {state, yes, no}, ...}}. */
+  function showPhobia(flags) {
+    hidePhobia();
+    if (!flags || flags.enabled !== true) {
+      return;
+    }
+    phobia.hidden = false;
+    var topics = flags.topics;
+    if (!topics || typeof topics !== "object") {
+      phobiaCheck.hidden = false;
+      return;
+    }
+    WARNINGS.forEach(function (warning) {
+      var entry = topics[warning.key] || {};
+      var known = WARN_STATES[entry.state] || WARN_STATES.nodata;
+      var state = WARN_STATES[entry.state] ? entry.state : "nodata";
+      var yes = Number.isInteger(entry.yes) ? entry.yes : 0;
+      var no = Number.isInteger(entry.no) ? entry.no : 0;
+      var caption = text[warning.label];
+      badge(
+        warning.symbol,
+        caption,
+        fill(text[known.label], {
+          topic: caption,
+          yes: String(yes),
+          no: String(no),
+        }),
+        state,
+        known.mark,
+        phobiaBadges,
+      );
+    });
+    phobiaBadges.hidden = false;
+    phobiaLegend.textContent = text.phobiaLegend;
+    phobiaLegend.hidden = false;
+    phobiaMessage(text.warnChecked);
+  }
+
+  /* The button: ask our server (which asks DoesTheDogDie.com), with the loader in the button's place meanwhile.
+   * The answer is kept in `answers` even if the person has moved to another game, so coming back shows it at once. */
+  function checkWarnings() {
+    var appid = appidShown;
+    var mine = generation;
+    if (!/^\d+$/.test(appid)) {
+      return;
+    }
+    phobiaCheck.hidden = true;
+    phobiaLoader.hidden = false;
+    phobiaMessage(text.warnChecking);
+    fetch("/games/" + appid + "/content-flags", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (response) {
+        if (!response.ok) {
+          throw response.status;
+        }
+        return response.json();
+      })
+      .then(function (data) {
+        if (answers[appid]) {
+          answers[appid].content_flags = data;
+        }
+        if (mine === generation) {
+          showPhobia(data);
+        }
+      })
+      .catch(function () {
+        if (mine === generation) {
+          phobiaLoader.hidden = true;
+          phobiaCheck.hidden = false;
+          phobiaMessage(text.warnFailed);
+        }
+      });
+  }
+  phobiaCheck.addEventListener("click", checkWarnings);
+
   function resetDetails() {
     generation += 1;
+    hidePhobia();
     coverQueue = [];
     coverSeen = [];
     cover.hidden = true;
@@ -502,6 +653,7 @@
       nextCover();
     }
     fillBadges(data);
+    showPhobia(data.content_flags);
     if (typeof data.release_year === "number") {
       released.textContent = fill(text.released, {
         year: String(data.release_year),
