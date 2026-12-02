@@ -371,7 +371,7 @@ def test_the_game_card_dialog_holds_all_its_text_and_the_script_comes_after_it(c
         assert attribute in dialog
     for element_id in (
         "game-card-title", "game-card-status", "game-card-price", "game-card-links", "game-card-close", "game-card-cover", "game-card-cover-empty", "game-card-badges",
-        "game-card-legend", "game-card-released", "game-card-note", "game-card-description", "game-card-shots", "game-card-strip", "game-card-strip-prev",
+        "game-card-legend", "game-card-pick", "game-card-again", "game-card-released", "game-card-note", "game-card-description", "game-card-shots", "game-card-strip", "game-card-strip-prev",
         "game-card-strip-next", "game-card-tags",
     ):
         assert f'id="{element_id}"' in dialog
@@ -470,7 +470,7 @@ def test_the_game_card_only_takes_images_from_valves_two_hosts_and_never_puts_te
     assert has('var IMAGE_HOSTS = ["https://cdn.cloudflare.steamstatic.com/", "https://shared.akamai.steamstatic.com/"];')
     # a prefix match, not "contains"
     assert has('typeof url === "string" && IMAGE_HOSTS.some(function (host) { return url.indexOf(host) === 0; })')
-    assert has("if (allowedImage(data.cover))", "filter(allowedImage)")
+    assert has("return allowedImage(url) && coverSeen.indexOf(url) === -1;", "filter(allowedImage)")
     for forbidden in ("innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "eval("):
         assert forbidden not in GAME_CARD_JS
     assert has('description.textContent = typeof data.description === "string"')
@@ -520,8 +520,7 @@ def test_every_symbol_the_card_script_draws_is_in_the_sprite_and_every_symbol_is
 
 
 def test_a_badge_state_is_never_told_by_colour_alone():
-    """Tick = yes, wave = partly, slash = no, dashed line = no data; the words are the tooltip and hidden text.
-    The stylesheet draws the dashes."""
+    """Tick = yes, wave = partly, slash = no, dashed line = no data; the words are the tooltip and hidden text. The stylesheet draws the dashes."""
     assert has('layers.push("gc-i-tick")', 'layers.push("gc-i-wave")', 'layers.push("gc-i-slash")')
     assert has("item.title = words;", 'hidden.className = "visually-hidden";')
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
@@ -535,6 +534,12 @@ def test_the_cover_starts_from_the_appid_and_falls_back_to_the_header_image():
     for url in (COVER_URL, HEADER_URL):
         assert has(f'"{url}"'), url
     assert has("cover.addEventListener(\"error\"", "coverEmpty.textContent = text.noCover;")
+    # the addresses Steam names (newer games keep their images in a hash-named folder, where the fixed addresses answer 404) go to the front of the line,
+    # and a cover that is loading or loaded is never interrupted: they are only queued, and the card is started again only when it had already given up
+    assert has("queueCovers(Array.isArray(data.cover_more) ? data.cover_more : [], true);", "if (exhausted && coverQueue.length) {")
+    assert has('cover.dataset.kind = cover.naturalWidth > cover.naturalHeight ? "wide" : "tall";')
+    # the address that worked is remembered and tried first the next time the same game is opened
+    assert has("coverWorked[appidShown] = cover.src;", "coverWorked[appid],")
     # an event from a cover that is no longer the one shown is ignored
     assert GAME_CARD_JS.count("cover.dataset.generation === String(generation)") == 2
 
@@ -547,3 +552,30 @@ def test_the_screenshots_are_a_lazy_strip_with_a_larger_view_on_click():
     assert has('event.key === "ArrowLeft"', 'event.key === "ArrowRight"')
     # the strip's arrows appear only where there is something to scroll to, and the scrolling stays still for people who ask for less motion
     assert has("stripPrev.hidden = strip.scrollLeft <= 1;", 'prefers-reduced-motion: reduce')
+
+
+# ---- the card on a random pick ---------------------------------------------------------------------------------------------------
+
+
+WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
+
+
+def test_both_pick_buttons_offer_the_pick_to_the_card_and_fall_back_to_the_plain_dialog():
+    """The card cancels the event to say it has shown the pick; if nobody does (no card on the page), the old dialog still answers."""
+    assert re.sub(r"\s+", "", 'new CustomEvent("gamecard:pick", { cancelable: true') in re.sub(r"\s+", "", WISHLIST_JS)
+    assert WISHLIST_JS.count("showInCard(") == 3  # the definition and the two picks
+    for mode, again in (("buy", "pickNext"), ("play", "pickLibrary")):
+        assert re.sub(r"\s+", "", f'if (!showInCard("{mode}", result.body.appid, result.body.name, {again})') in re.sub(r"\s+", "", WISHLIST_JS)
+    assert "say(text.titlePlaying" in WISHLIST_JS and "text.titlePick," in WISHLIST_JS  # the fallback is still there
+    # cancelling the event is what tells wishlist.js "I have shown it": the other preventDefault() in the file belongs to a click, so match this one with what follows it
+    assert has('document.addEventListener("gamecard:pick"', "event.preventDefault(); var box = document.querySelector(", "pickNote.hidden = !pick;", "againBtn.hidden = !pickAgain;")
+    assert has('typeof dialog.showModal !== "function"')  # a browser without <dialog> keeps the plain alert
+
+
+def test_a_card_opened_by_a_pick_starts_hidden_and_a_pick_looks_the_game_up_in_the_right_list(client):
+    html = page(client)
+
+    assert re.search(r'<p id="game-card-pick" class="gc-pick" hidden>', html) and re.search(r'<button[^>]*id="game-card-again" hidden>Pick again</button>', html)
+    # a library pick finds its row in the library, a wishlist pick in the wishlist: the same appid can be in both
+    assert has('(pick.mode === "buy" ? "#wishlist-panel" : "#library-panel")')
+    assert has("/^\\d+$/.test(appid)")  # only digits go into the selector

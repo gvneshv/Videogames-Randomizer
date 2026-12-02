@@ -121,6 +121,7 @@
 .gc-pill a[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
 .gc-pill a[data-state="unknown"] { border-style: dashed; }
 .gc-legend { margin: 0.75rem 0 0; color: var(--color-muted); font-size: 0.8rem; text-align: center; }
+.gc-pick { margin: 0 0 0.25rem; color: var(--color-accent); font-size: 1.1rem; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
 .gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
 /* The screenshot strip: one row of small pictures, scrolled sideways by the arrows (or a swipe, or the scrollbar), each opens the larger view. */

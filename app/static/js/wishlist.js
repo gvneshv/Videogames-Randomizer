@@ -190,6 +190,17 @@
     });
   }
 
+  /* Offers a pick to the game card (static/js/game-card.js), which shows the picked game with its cover, ratings and screenshots.
+   * True when the card took it (it cancels the event), false when there is no card and the plain dialog must say it. */
+  function showInCard(mode, appid, name, pickAgain) {
+    return !document.dispatchEvent(
+      new CustomEvent("gamecard:pick", {
+        cancelable: true,
+        detail: { mode: mode, appid: appid, name: name, again: pickAgain },
+      }),
+    );
+  }
+
   async function pickNext() {
     if (busy) {
       return;
@@ -200,14 +211,16 @@
     if (result.status === 200 && result.body) {
       var priced =
         result.body.price !== null && result.body.price !== undefined;
-      say(
-        text.titlePick,
-        fill(priced ? text.pickResultPriced : text.pickResult, {
-          name: result.body.name,
-          price: result.body.price,
-        }),
-        { again: pickNext },
-      );
+      if (!showInCard("buy", result.body.appid, result.body.name, pickNext)) {
+        say(
+          text.titlePick,
+          fill(priced ? text.pickResultPriced : text.pickResult, {
+            name: result.body.name,
+            price: result.body.price,
+          }),
+          { again: pickNext },
+        );
+      }
     } else if (result.body && result.body.detail === "none_ticked") {
       say(text.titlePickNone, text.noneTicked);
     } else if (result.body && result.body.detail === "wishlist_empty") {
@@ -257,7 +270,11 @@
       folderIds.length ? { folder_ids: folderIds } : undefined,
     );
     if (result.status === 200 && result.body && result.body.name) {
-      say(text.titlePlaying, result.body.name, { again: pickLibrary });
+      if (
+        !showInCard("play", result.body.appid, result.body.name, pickLibrary)
+      ) {
+        say(text.titlePlaying, result.body.name, { again: pickLibrary });
+      }
     } else if (result.body && result.body.detail === "none_included") {
       say(text.titleNoneIncluded, text.noneIncluded);
     } else if (result.body && result.body.detail === "folder_none_included") {

@@ -27,6 +27,12 @@
  * Colour is never the only signal: a tick or a wave marks "yes" and "partly", a slash marks "no", a dashed line marks "no data",
  * and every badge has its words as a tooltip and as hidden text for screen readers.
  *
+ * The card also opens by itself on a random pick ("Pick a game for me", "Next I'm buying", wishlist.js):
+ * the script announces the pick with a cancelable `gamecard:pick` event (appid, name, mode "play" or "buy", and `again`, the function that picks once more).
+ * This script cancels the event to say "I have shown it", and then wishlist.js does not open its plain dialog;
+ * with no card on the page (or no <dialog> support) nobody cancels it and the plain dialog is used as before.
+ * A card opened by a pick says why at the top ("You're playing..." / "Next I'm buying") and has a "Pick again" button.
+ *
  * Clicking the name does not tick the game (the name sits inside the row's <label>, so the click is cancelled here);
  * clicking anywhere else on the row still does.
  * The name is a button for the keyboard (role, tabindex, Enter and Space).
@@ -45,6 +51,8 @@
   var price = document.getElementById("game-card-price");
   var links = document.getElementById("game-card-links");
   var closeBtn = document.getElementById("game-card-close");
+  var pickNote = document.getElementById("game-card-pick");
+  var againBtn = document.getElementById("game-card-again");
   var cover = document.getElementById("game-card-cover");
   var coverEmpty = document.getElementById("game-card-cover-empty");
   var badges = document.getElementById("game-card-badges");
@@ -82,10 +90,14 @@
    * Closing and opening another game bumps it, so a slow answer for the previous game is ignored. */
   var generation = 0;
   var appidShown = "";
+  /* What "Pick again" does while a card that a pick opened is on screen (null for a card opened by a click on a name). */
+  var pickAgain = null;
   /* The answers received so far, by appid: reopening a game does not ask again. */
   var answers = {};
+  /* The cover address that worked for each game so far, tried first next time (games with a hash-named folder would otherwise fail the fixed address again). */
+  var coverWorked = {};
   var coverQueue = [];
-  var coverWanted = "";
+  var coverSeen = [];
   var shotUrls = [];
   var shotIndex = 0;
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -143,14 +155,32 @@
       return;
     }
     var box = li.querySelector("input[type=checkbox]");
-    var appid = li.dataset.appid || (box ? box.value : "");
-    title.textContent = nameEl.textContent.trim();
-    status.textContent = describe(li);
-    var priceEl = li.querySelector(".wishlist-price");
-    price.hidden = !li.closest("#wishlist-panel");
+    show(
+      li,
+      li.dataset.appid || (box ? box.value : ""),
+      nameEl.textContent.trim(),
+      null,
+    );
+  }
+
+  /* Fills the card for one game and opens it.
+   * `li` is the game's row (null if the page has none), `pick` is null for a click on a name or {mode, again} for a random pick. */
+  function show(li, appid, name, pick) {
+    title.textContent = name;
+    status.textContent = li ? describe(li) : "";
+    var priceEl = li ? li.querySelector(".wishlist-price") : null;
+    price.hidden = !li || !li.closest("#wishlist-panel");
     price.textContent = priceEl
       ? fill(text.price, { price: priceEl.textContent.trim() })
       : text.noPrice;
+    pickAgain = pick ? pick.again : null;
+    pickNote.hidden = !pick;
+    pickNote.textContent = pick
+      ? pick.mode === "buy"
+        ? text.pickBuy
+        : text.pickPlay
+      : "";
+    againBtn.hidden = !pickAgain;
     links.replaceChildren();
     if (/^\d+$/.test(appid)) {
       STORE_PAGES.forEach(function (page) {
@@ -167,10 +197,11 @@
     resetDetails();
     appidShown = /^\d+$/.test(appid) ? appid : "";
     if (appidShown) {
-      startCover(
+      startCover([
+        coverWorked[appid],
         fill(COVER_URL, { appid: appid }),
         fill(HEADER_URL, { appid: appid }),
-      );
+      ]);
     }
     dialog.showModal();
     if (/^\d+$/.test(appid)) {
@@ -190,22 +221,36 @@
       coverEmpty.hidden = false;
       return;
     }
-    cover.dataset.kind = url.indexOf("header.jpg") === -1 ? "tall" : "wide";
     cover.dataset.generation = String(generation);
     cover.src = url;
   }
 
-  function startCover(first, second) {
-    coverQueue = [first, second].filter(allowedImage);
-    coverWanted = coverQueue.join(" ");
+  function startCover(urls) {
+    coverQueue = [];
+    coverSeen = [];
+    queueCovers(urls, false);
     nextCover();
+  }
+
+  /* Adds addresses to try, skipping any already given for this card.
+   * `first` puts them ahead of the ones still waiting. */
+  function queueCovers(urls, first) {
+    var fresh = urls.filter(function (url) {
+      return allowedImage(url) && coverSeen.indexOf(url) === -1;
+    });
+    coverSeen = coverSeen.concat(fresh);
+    coverQueue = first ? fresh.concat(coverQueue) : coverQueue.concat(fresh);
   }
 
   /* The image stays hidden until it has loaded, so the person never sees a broken-image icon; the box around it keeps its size meanwhile. */
   cover.addEventListener("load", function () {
     if (cover.dataset.generation === String(generation)) {
+      /* Judged by the picture itself, not by its address: a wide header is shown whole, a tall cover fills its box. */
+      cover.dataset.kind =
+        cover.naturalWidth > cover.naturalHeight ? "wide" : "tall";
       cover.hidden = false;
       coverEmpty.hidden = true;
+      coverWorked[appidShown] = cover.src;
     }
   });
   cover.addEventListener("error", function () {
@@ -422,7 +467,7 @@
   function resetDetails() {
     generation += 1;
     coverQueue = [];
-    coverWanted = "";
+    coverSeen = [];
     cover.hidden = true;
     cover.removeAttribute("src");
     coverEmpty.hidden = true;
@@ -445,12 +490,16 @@
 
   function fillDetails(data) {
     showNote("");
-    /* The cover normally started from the appid already; only if the server names something else is it started again. */
-    if (allowedImage(data.cover)) {
-      var wanted = [data.cover, data.cover_fallback].filter(allowedImage);
-      if (wanted.join(" ") !== coverWanted) {
-        startCover(wanted[0], wanted[1]);
-      }
+    /* The cover normally started from the appid already.
+     * Newer games keep their images in a folder named by a hash, so the fixed addresses answer 404 for them;
+     * the addresses Steam itself names (`cover_more`) go to the front of the line, and if every fixed address has already failed the card tries them now.
+     * A cover that is loading or loaded is never interrupted. */
+    var exhausted = !coverEmpty.hidden;
+    queueCovers(Array.isArray(data.cover_more) ? data.cover_more : [], true);
+    queueCovers([data.cover, data.cover_fallback], false);
+    if (exhausted && coverQueue.length) {
+      coverEmpty.hidden = true;
+      nextCover();
     }
     fillBadges(data);
     if (typeof data.release_year === "number") {
@@ -583,6 +632,39 @@
   });
   lightbox.addEventListener("close", function () {
     lightboxImg.removeAttribute("src");
+  });
+
+  /* A random pick: find the game's row (its tick box holds the appid) and show the card for it. */
+  document.addEventListener("gamecard:pick", function (event) {
+    var pick = event.detail || {};
+    var appid = String(pick.appid);
+    if (
+      !/^\d+$/.test(appid) ||
+      typeof pick.name !== "string" ||
+      typeof dialog.showModal !== "function"
+    ) {
+      return;
+    }
+    event.preventDefault();
+    var box = document.querySelector(
+      (pick.mode === "buy" ? "#wishlist-panel" : "#library-panel") +
+        ' input[type="checkbox"][value="' +
+        appid +
+        '"]',
+    );
+    show(box ? box.closest("li") : null, appid, pick.name, {
+      mode: pick.mode,
+      again: typeof pick.again === "function" ? pick.again : null,
+    });
+  });
+
+  /* The card is closed first, so the next pick opens it fresh. */
+  againBtn.addEventListener("click", function () {
+    var next = pickAgain;
+    dialog.close();
+    if (next) {
+      next();
+    }
   });
 
   closeBtn.addEventListener("click", function () {

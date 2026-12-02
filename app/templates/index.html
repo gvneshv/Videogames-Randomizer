@@ -373,7 +373,8 @@
            is asked of the server (GET /games/{appid}/details) when the card opens.
            Every string it shows is a data-* attribute here, with {placeholders} the script fills in; the script never builds markup from text.
            The platform badges are icons drawn from the sprite below (templates/_icons.html: platform_sprite), placed by the script.
-           The screenshots are a strip of small pictures; a click on one opens the larger view, the second dialog after this one. #}
+           The screenshots are a strip of small pictures; a click on one opens the larger view, the second dialog after this one.
+           The card also opens by itself on a random pick (the pick buttons), with a line on top that says why and a "Pick again" button: both start hidden. #}
         <dialog id="game-card-dialog" class="dialog game-card" aria-labelledby="game-card-title"
                 data-status-pool="In the random pool." data-status-unticked="Not in the random pool, because it is unticked."
                 data-status-completed="Completed, so it is not picked at random."
@@ -387,6 +388,7 @@
                 data-badge-deck="Steam Deck: {rating}" data-deck-verified="Verified" data-deck-playable="Playable" data-deck-unsupported="Unsupported" data-deck-unknown="Not tested" data-deck-none="no data"
                 data-badge-proton="ProtonDB: {rating}" data-proton-platinum="Platinum" data-proton-gold="Gold" data-proton-silver="Silver" data-proton-bronze="Bronze" data-proton-borked="Borked" data-proton-pending="Pending" data-proton-none="no data"
                 data-legend="Tick: yes. Wave: partly. Slash: no. Dashed: no data."
+                data-pick-play="You&rsquo;re playing&hellip;" data-pick-buy="Next I&rsquo;m buying"
                 data-shots-label="Screenshots" data-shot-open="Open screenshot {n} of {total} larger" data-shot-label="Screenshot {n} of {total}"
                 data-strip-prev="Show earlier screenshots" data-strip-next="Show more screenshots"
                 data-shot-prev="Previous screenshot" data-shot-next="Next screenshot" data-shot-close="Close the larger view">
@@ -401,6 +403,7 @@
                     <p class="gc-legend" id="game-card-legend" hidden></p>
                 </aside>
                 <div class="gc-main">
+                    <p id="game-card-pick" class="gc-pick" hidden></p>
                     <h2 id="game-card-title"></h2>
                     <p id="game-card-status"></p>
                     <p id="game-card-price" hidden></p>
@@ -418,11 +421,11 @@
             </div>
             {# Outside the scrolling layout, so Close is always in view. #}
             <div class="dialog-actions">
+                <button type="button" class="btn btn-primary" id="game-card-again" hidden>Pick again</button>
                 <button type="button" class="btn" id="game-card-close">Close</button>
             </div>
         </dialog>
-        {# The larger view of one screenshot, opened from the strip.
-           A second modal on top of the card: Escape closes only this one. #}
+        {# The larger view of one screenshot, opened from the strip. A second modal on top of the card: Escape closes only this one. #}
         <dialog id="game-card-lightbox" class="dialog game-lightbox">
             <div class="gc-lb-stage">
                 <button type="button" class="gc-lb-btn" id="game-card-lightbox-prev">{{ icon("chevron-left") }}</button>
