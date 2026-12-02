@@ -35,6 +35,8 @@ x-logging: &default-logging
 
 x-app-environment: &app-environment
   STEAM_API_KEY: ${STEAM_API_KEY:?set STEAM_API_KEY in .env.production}
+  # Optional: without it the card has no spider and snake check (app/doesthedogdie/client.py).
+  DOESTHEDOGDIE_API_KEY: ${DOESTHEDOGDIE_API_KEY:-}
   SESSION_SECRET_KEY: ${SESSION_SECRET_KEY:?set SESSION_SECRET_KEY in .env.production}
   USER_ID_ENCRYPTION_KEY: ${USER_ID_ENCRYPTION_KEY:?set USER_ID_ENCRYPTION_KEY in .env.production}
   APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL (https://...) in .env.production}
