@@ -80,6 +80,14 @@
  * Colours come from theme tokens only.
  * A badge never relies on colour alone: its mark (tick, wave, slash, dashed line) and its words say the same. */
 .dialog.game-card { width: min(72rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; }
+/* A light that slides round the card's border, as in docs/theme-preview.html:
+ * the border is a conic gradient whose start angle is animated (an @property so the browser can animate the angle), seen only through the 3px border;
+ * the padding box is the dialog's own surface.
+ * It stands still for people who asked for less motion. */
+@property --gc-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.dialog.game-card { border: 3px solid transparent; background: linear-gradient(var(--color-surface), var(--color-surface)) padding-box, conic-gradient(from var(--gc-angle), var(--color-accent), transparent 35%, var(--color-accent) 70%, transparent) border-box; animation: gc-spin 5s linear infinite; }
+@keyframes gc-spin { to { --gc-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .dialog.game-card { animation: none; } }
 .dialog.game-card[open] { display: flex; flex-direction: column; }
 /* The layout takes the height that is left after the Close row and scrolls inside (each column on a wide screen, the whole layout on a narrow one). */
 .gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(11rem, 20rem) minmax(0, 1fr); gap: 1.5rem; }
@@ -89,6 +97,7 @@
 .gc-sprite { position: absolute; }
 /* The cover's box keeps its tall shape while the image loads, and when there is no image at all, so nothing jumps.
  * A tall cover fills it; the wide store header (the fallback) is shown whole, centred. */
+.gc-side .gc-cover-box { width: min(100%, 14rem); margin-inline: auto; }
 .gc-cover-box { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 3; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
 .gc-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gc-cover[data-kind="wide"] { height: auto; object-fit: contain; }
@@ -126,26 +135,30 @@
 .gc-pill a[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
 .gc-pill a[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
 .gc-pill a[data-state="unknown"] { border-style: dashed; }
-/* The content-warnings field under the platform badges: heading, then the button, or the loader while asking, or the three badges once answered. */
-.gc-phobia { margin: 0 0 1rem; padding: 0.75rem 0 0; border-top: 1px solid var(--color-border); }
+/* The content-warnings field under the platform badges:
+ * heading, then the button (centred), or the running characters while asking, or the three badges once answered. */
+.gc-phobia { margin: 1rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--color-border); text-align: center; }
 .gc-phobia[hidden] { display: none; }
 .gc-phobia-title { margin: 0 0 0.5rem; font-size: 0.9rem; font-weight: 600; color: var(--color-muted); }
 .gc-phobia-btn { max-width: 100%; font-size: 0.85rem; white-space: normal; }
-.gc-phobia-badges { grid-template-columns: repeat(3, minmax(0, 7.5rem)); justify-content: start; margin-top: 0.25rem; }
-.gc-phobia .gc-legend { text-align: left; }
+.gc-phobia-badges { margin-top: 0.25rem; }
 .gc-phobia-note { margin: 0.5rem 0 0; font-size: 0.8rem; }
 .gc-credit { margin: 0.6rem 0 0; color: var(--color-muted); font-size: 0.75rem; }
 .gc-credit a { color: inherit; }
-/* The loader: a dot running along a figure eight (a lemniscate), drawn by the script from plain maths.
-   The track is the whole curve, the run is a short bright part of it that slides round.
-   Without motion (prefers-reduced-motion) the run is a still, partly drawn curve and the words beside it say it is working. */
-.gc-loader { display: block; width: 7rem; height: 3.5rem; margin: 0; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.gc-loader-box[hidden] { display: none; }
-.gc-loader-track { stroke: var(--color-border); stroke-width: 4; }
-.gc-loader-run { stroke: var(--color-accent); stroke-width: 6; stroke-dasharray: 0.12 0.88; animation: gc-trace 1.6s linear infinite; }
-@keyframes gc-trace { to { stroke-dashoffset: -1; } }
-@media (prefers-reduced-motion: reduce) { .gc-loader-run { animation: none; stroke-dashoffset: -0.2; } }
-.gc-legend { margin: 0.75rem 0 0; color: var(--color-muted); font-size: 0.8rem; text-align: center; }
+/* The loader: a short row of random characters that runs from left to right
+ * (game-card.js moves them one place every ~90 ms; the newest enters on the left and the row gets brighter towards the right).
+ * No background of its own: the dialog's is already there.
+ * For people who asked for less motion the script draws the row once and it stands still. */
+.gc-matrix { display: flex; justify-content: center; gap: 0; margin: 0.25rem 0; font: 500 1.1rem/1.4 "M PLUS 1 Code", ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--color-accent); user-select: none; }
+.gc-matrix[hidden] { display: none; }
+/* Each glyph is mirrored, as in the film.
+ * A fixed cell keeps the row steady although katakana are wider than digits. */
+.gc-matrix span { display: inline-block; width: 1.2em; text-align: center; transform: scaleX(-1); }
+.gc-matrix span:last-child { color: var(--color-text); }
+/* The keys under the badges:
+ * smaller and muted, with room above them so they read as a key to the icons and not as part of the ProtonDB button (no line: it looked like part of that button). */
+.gc-legend { margin: 1rem 0 0; color: var(--color-muted); font-size: 0.75rem; text-align: center; }
+.gc-phobia .gc-legend { margin-top: 0.9rem; }
 .gc-pick { margin: 0 0 0.25rem; color: var(--color-accent); font-size: 1.1rem; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
 .gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
@@ -179,8 +192,11 @@
   .gc-badges { margin-top: 0; gap: 0.5rem 0.2rem; align-content: start; }
   .gc-icon { width: 2rem; height: 2rem; }
   .gc-badge { font-size: 0.7rem; }
-  .gc-legend { grid-column: 1 / -1; margin-top: 0; }
-  .gc-phobia-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gc-side .gc-cover-box { width: auto; margin-inline: 0; }
+  /* The key belongs to the badges, so it sits in the badges' column right under them, beside the cover; the content warnings below take the whole width. */
+  .gc-side .gc-cover-box { grid-row: 1 / span 2; }
+  .gc-legend { grid-column: 2; margin-top: 0; }
+  .gc-phobia { grid-column: 1 / -1; margin-top: 0.25rem; }
   .gc-main { overflow: visible; }
   .gc-thumb img { height: 6rem; }
 }

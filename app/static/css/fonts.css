@@ -1,10 +1,13 @@
 /*
  * Self-hosted web fonts.
- * All three families are licensed under the SIL Open Font License 1.1;
+ * All four families are licensed under the SIL Open Font License 1.1;
  * the license texts sit next to the font files (OFL-*.txt) and must ship with them.
  *
  * Files come from the Fontsource npm packages (@fontsource-variable/exo-2, @fontsource-variable/inter, @fontsource/press-start-2p, all v5.3.0).
  * Only the `latin` and `cyrillic` subsets are included - enough for English and Ukrainian (the cyrillic subset covers Є І Ї Ґ).
+ * M PLUS 1 Code (the loader's falling characters, v5.3.1 of @fontsource/m-plus-1-code) is not a full font:
+ * it is cut down with fontTools to the katakana block (U+30A2-30F3), 10 digits and 7 signs the loader draws (6 KB), so it must not be used for text.
+ * If the loader's character list in game-card.js changes, cut the file again with the same list.
  * Characters outside those ranges fall back to the next family in the stack, so if a language is added later, drop in its subset here.
  *
  * `unicode-range` makes the browser download the cyrillic file only when the page actually contains Cyrillic text.
@@ -64,4 +67,13 @@
     font-display: swap;
     src: url("../fonts/press-start-2p-latin-400-normal.woff2") format("woff2");
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* M PLUS 1 Code, 500 - only the glyphs of the content-warnings loader (see the note at the top). */
+@font-face {
+    font-family: "M PLUS 1 Code";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("../fonts/m-plus-1-code-matrix.woff2") format("woff2");
+    unicode-range: U+002B, U+002D, U+003A-003E, U+002A, U+0030-0039, U+30A2-30F3;
 }

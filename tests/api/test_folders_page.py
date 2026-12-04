@@ -554,12 +554,44 @@ def test_the_content_warning_badges_use_marks_and_never_say_safe():
         assert f'.gc-badge[data-state="{state}"]' in css, state
 
 
-def test_the_loader_is_a_figure_eight_that_stands_still_for_reduced_motion():
-    assert has("(a * Math.cos(t)) / k", "(a * Math.sin(t) * Math.cos(t)) / k")
-    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    assert re.search(r"@media \(prefers-reduced-motion: reduce\) \{ \.gc-loader-run \{ animation: none;", css)
-    assert "@keyframes gc-trace" in css
+def has_in(source, *pieces):
+    return all(squash(piece) in squash(source) for piece in pieces)
 
+
+def test_the_loader_is_a_row_of_random_characters_that_stands_still_for_reduced_motion():
+    assert 'class="gc-matrix" id="game-card-phobia-loader" aria-hidden="true" hidden' in INDEX
+    assert has("matrixTimer = window.setInterval(matrixStep, MATRIX_TICK_MS);")
+    assert has('if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && matrixTimer === null) {')  # no timer, so no motion, when less motion was asked for
+    assert has("matrixCells[i].textContent = matrixCells[i - 1].textContent;", "matrixCells[0].textContent = randomChar();")  # runs left to right
+    assert squash(GAME_CARD_JS).count(squash("stopMatrix();")) >= 2  # in hidePhobia (reset and every answer) and on failure: the timer never outlives the loader
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.gc-matrix \{[^}]*\}", css)
+    assert rule is not None and "background" not in rule.group(0)  # no background of its own
+
+
+def test_the_card_border_has_a_sliding_light_that_stops_for_reduced_motion():
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    assert '@property --gc-angle { syntax: "<angle>";' in css and "@keyframes gc-spin { to { --gc-angle: 360deg; } }" in css
+    assert re.search(r"\.dialog\.game-card \{ border: 3px solid transparent;[^}]*conic-gradient\(from var\(--gc-angle\)[^}]*animation: gc-spin 5s linear infinite;", css)
+    assert "@media (prefers-reduced-motion: reduce) { .dialog.game-card { animation: none; } }" in css
+
+
+def test_the_key_lines_are_set_apart_and_the_content_warnings_sit_under_the_availability_badges():
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    legend = re.search(r"\.gc-legend \{[^}]*\}", css)
+    assert legend is not None and "border" not in legend.group(0)  # a line above it read as part of the ProtonDB button
+    assert "  .gc-legend { grid-column: 2; margin-top: 0; }" in css and "  .gc-side .gc-cover-box { grid-row: 1 / span 2; }" in css  # phones: the key sits right under the badges, beside the cover
+    assert "Dashed" not in INDEX and INDEX.count("Greyed out: no data.") == 2
+    side = INDEX[INDEX.index('<aside class="gc-side"'):INDEX.index('<div class="gc-main"')]
+    assert side.index('id="game-card-legend"') < side.index('id="game-card-phobia"')  # same column, below the platform badges and their key
+    assert "Check for creatures" in INDEX
+
+
+def test_the_wishlist_has_a_search_that_only_hides_rows():
+    assert re.search(r'<input type="search" id="wishlist-search" class="search"[^>]*aria-label="Search your wishlist"', INDEX)
+    assert 'id="wishlist-no-matches" class="wishlist-note" hidden' in INDEX
+    wishlist_js = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
+    assert has_in(wishlist_js, "li.hidden = !match;", 'search.addEventListener("input", applySearch);', "applySearch();\n    if (fetched !== undefined) {")
 
 def test_the_cover_starts_from_the_appid_and_falls_back_to_the_header_image():
     """The script starts loading the cover before the answer arrives, so its two addresses must be the server's."""
@@ -613,3 +645,20 @@ def test_a_card_opened_by_a_pick_starts_hidden_and_a_pick_looks_the_game_up_in_t
     # a library pick finds its row in the library, a wishlist pick in the wishlist: the same appid can be in both
     assert has('(pick.mode === "buy" ? "#wishlist-panel" : "#library-panel")')
     assert has("/^\\d+$/.test(appid)")  # only digits go into the selector
+
+
+def test_the_wishlist_search_sits_under_the_heading_like_the_librarys():
+    panel = INDEX[INDEX.index('<h2 id="wishlist-title">'):INDEX.index('<ul id="wishlist"')]
+    assert panel.index('id="wishlist-search"') < panel.index('class="library-meta"') < panel.index('id="wishlist-limit"')
+
+
+def test_the_loader_draws_with_the_shipped_subset_font_and_every_character_is_in_it():
+    fonts = ROOT / "app" / "static" / "fonts"
+    assert (fonts / "m-plus-1-code-matrix.woff2").is_file() and (fonts / "OFL-m-plus-1-code.txt").is_file()
+    css = (ROOT / "app" / "static" / "css" / "fonts.css").read_text(encoding="utf-8")
+    assert 'font-family: "M PLUS 1 Code";' in css and 'url("../fonts/m-plus-1-code-matrix.woff2")' in css
+    match = re.search(r'var MATRIX_CHARS = "([^"]+)";', GAME_CARD_JS)
+    assert match is not None
+    for char in match.group(1):
+        assert ord(char) in (0x2B, 0x2D, 0x2A) or 0x30 <= ord(char) <= 0x39 or 0x3A <= ord(char) <= 0x3E or 0x30A2 <= ord(char) <= 0x30F3, char  # the unicode-range of the @font-face
+    assert "https://" not in css.split("M PLUS 1 Code")[-1]  # self-hosted: no Google Fonts request

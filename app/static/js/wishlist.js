@@ -38,6 +38,8 @@
   var statusEl = document.getElementById("wishlist-status");
   var never = document.getElementById("wishlist-never");
   var none = document.getElementById("wishlist-none");
+  var search = document.getElementById("wishlist-search");
+  var noMatches = document.getElementById("wishlist-no-matches");
   if (!panel || !actions || !list || !dialog || !libraryPickBtn || !pickBtn) {
     return;
   }
@@ -114,6 +116,29 @@
     return span ? span.textContent : "";
   }
 
+  /* The search box only HIDES rows whose name does not contain what was typed (case-insensitive);
+   * the count, the ticks and "Next I'm buying" keep working on the whole wishlist, exactly like the library's search.
+   * It runs again after every change of the list, so a row removed by "Bought" cannot leave a stale "no matches". */
+  function applySearch() {
+    if (!search || !noMatches) {
+      return;
+    }
+    var query = search.value.trim().toLocaleLowerCase();
+    var rows = list.querySelectorAll("li[data-appid]");
+    var shown = 0;
+    rows.forEach(function (li) {
+      var match =
+        !query || nameOf(li).toLocaleLowerCase().indexOf(query) !== -1;
+      li.hidden = !match;
+      shown += match ? 1 : 0;
+    });
+    search.hidden = rows.length === 0;
+    noMatches.hidden = rows.length === 0 || shown > 0;
+  }
+  if (search) {
+    search.addEventListener("input", applySearch);
+  }
+
   /* "N on your wishlist, M ticked", and the right empty state. */
   function refreshSummary(fetched) {
     var rows = list.querySelectorAll("li[data-appid]");
@@ -122,6 +147,7 @@
       ? fill(text.countFormat, { total: rows.length, ticked: ticked })
       : "";
     list.hidden = rows.length === 0;
+    applySearch();
     if (fetched !== undefined) {
       never.hidden = fetched || rows.length > 0;
       none.hidden = !fetched || rows.length > 0;

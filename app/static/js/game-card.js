@@ -32,7 +32,7 @@
  * The details answer says whether the feature exists at all (`content_flags.enabled`, false without a key on the server: the field stays hidden)
  * and carries a stored answer if somebody pressed the button in the last 30 days.
  * While the server asks, the button is replaced by a loader
- * (a dot running along a figure eight, drawn from plain maths; still, not animated, for people who asked for less motion).
+ * (a row of random characters running left to right; still, not animated, for people who asked for less motion).
  * The badges use the same marks as the platform ones: a tick for "reported by users", a wave for "disputed", a slash for "reported absent", a dashed icon for "no data".
  * It is user-made data: the words never say "safe" or "confirmed", and the credit line under the field (templates/index.html) names the source.
  *
@@ -77,8 +77,6 @@
   var phobia = document.getElementById("game-card-phobia");
   var phobiaCheck = document.getElementById("game-card-phobia-check");
   var phobiaLoader = document.getElementById("game-card-phobia-loader");
-  var phobiaTrack = document.getElementById("game-card-phobia-track");
-  var phobiaRun = document.getElementById("game-card-phobia-run");
   var phobiaBadges = document.getElementById("game-card-phobia-badges");
   var phobiaLegend = document.getElementById("game-card-phobia-legend");
   var phobiaNote = document.getElementById("game-card-phobia-note");
@@ -502,28 +500,62 @@
     nodata: { mark: "", label: "warnNodata" },
   };
 
-  /* A figure eight (the lemniscate of Bernoulli) as a closed path in the loader's 120 x 60 box: x = a cos t / (1 + sin^2 t), y = a sin t cos t / (1 + sin^2 t). */
-  function lemniscatePath() {
-    var steps = 72;
-    var a = 52;
-    var d = "";
-    for (var i = 0; i < steps; i += 1) {
-      var t = (2 * Math.PI * i) / steps;
-      var k = 1 + Math.sin(t) * Math.sin(t);
-      var x = 60 + (a * Math.cos(t)) / k;
-      var y = 30 + (a * Math.sin(t) * Math.cos(t)) / k;
-      d += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2);
-    }
-    return d + "Z";
+  /* The loader: a row of random characters that runs from left to right while the server asks.
+   * Every tick the row shifts one place right and a new random character enters on the left; the stylesheet makes the newest-on-the-right the brightest.
+   * It is decoration (aria-hidden); the status line says what is happening.
+   * With prefers-reduced-motion the row is filled once and never moves. */
+  /* Katakana, digits and a few signs, the mix of the film.
+   * All of it is in static/fonts/m-plus-1-code-matrix.woff2 (a subset of M PLUS 1 Code, OFL), and no letter or sign outside it is ever drawn. */
+  var MATRIX_CHARS =
+    "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789+-=*<>:;";
+  var MATRIX_CELLS = 14;
+  var MATRIX_TICK_MS = 90;
+  var matrixTimer = null;
+  var matrixCells = [];
+  for (var cell = 0; cell < MATRIX_CELLS; cell += 1) {
+    var span = document.createElement("span");
+    /* Fades in towards the right, from almost nothing to full. */
+    span.style.opacity = String(0.15 + (0.85 * cell) / (MATRIX_CELLS - 1));
+    phobiaLoader.appendChild(span);
+    matrixCells.push(span);
   }
-  var loopPath = lemniscatePath();
-  phobiaTrack.setAttribute("d", loopPath);
-  phobiaRun.setAttribute("d", loopPath);
+
+  function randomChar() {
+    return MATRIX_CHARS.charAt(Math.floor(Math.random() * MATRIX_CHARS.length));
+  }
+
+  function matrixStep() {
+    for (var i = matrixCells.length - 1; i > 0; i -= 1) {
+      matrixCells[i].textContent = matrixCells[i - 1].textContent;
+    }
+    matrixCells[0].textContent = randomChar();
+  }
+
+  function startMatrix() {
+    phobiaLoader.hidden = false;
+    for (var i = 0; i < matrixCells.length; i += 1) {
+      matrixStep();
+    }
+    if (
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+      matrixTimer === null
+    ) {
+      matrixTimer = window.setInterval(matrixStep, MATRIX_TICK_MS);
+    }
+  }
+
+  function stopMatrix() {
+    if (matrixTimer !== null) {
+      window.clearInterval(matrixTimer);
+      matrixTimer = null;
+    }
+    phobiaLoader.hidden = true;
+  }
 
   function hidePhobia() {
     phobia.hidden = true;
     phobiaCheck.hidden = true;
-    phobiaLoader.hidden = true;
+    stopMatrix();
     phobiaBadges.hidden = true;
     phobiaBadges.replaceChildren();
     phobiaLegend.hidden = true;
@@ -583,7 +615,7 @@
       return;
     }
     phobiaCheck.hidden = true;
-    phobiaLoader.hidden = false;
+    startMatrix();
     phobiaMessage(text.warnChecking);
     fetch("/games/" + appid + "/content-flags", {
       method: "POST",
@@ -606,7 +638,7 @@
       })
       .catch(function () {
         if (mine === generation) {
-          phobiaLoader.hidden = true;
+          stopMatrix();
           phobiaCheck.hidden = false;
           phobiaMessage(text.warnFailed);
         }

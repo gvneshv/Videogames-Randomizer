@@ -271,6 +271,10 @@
                data-title-bought-cooldown="Too soon to check again" data-bought-cooldown="Your library was fetched a moment ago and {name} was not in it. Try again in about {minutes} min."
                data-not-found="That game is not on your wishlist any more. It was taken off this list, and the next fetch will bring it up to date.">
             <h2 id="wishlist-title">Your wishlist</h2>
+            {# Under the heading, like the library's (so the two panels read the same way).
+            Narrows the list below as you type (wishlist.js).
+            It only hides rows: the ticks, the counts and "Next I'm buying" still work on the whole wishlist. #}
+            <input type="search" id="wishlist-search" class="search" placeholder="Search your wishlist&hellip;" aria-label="Search your wishlist" autocomplete="off"{% if not wishlist %} hidden{% endif %}>
             <p class="library-meta">
                 {# Live count, filled in by wishlist.js from data-count-format; the last line is the progress/status line (same pattern as the library's). #}
                 <span id="wishlist-count" class="selected-count">{% if wishlist %}{{ wishlist|length }} on your wishlist, {{ wishlist_ticked_count }} ticked{% endif %}</span>
@@ -278,6 +282,7 @@
                 <span id="wishlist-limit" class="wishlist-limit">{{ wishlist_max }} games max</span>
                 <span id="wishlist-status" class="status" role="status" aria-live="polite"></span>
             </p>
+            <p id="wishlist-no-matches" class="wishlist-note" hidden>No games match your search.</p>
             <ul id="wishlist" class="library-list wishlist-list" data-bought-label="Bought" data-bought-title="I bought this game"{% if not wishlist %} hidden{% endif %}>
                 {% for game in wishlist %}{{ wishlist_row(game) }}{% endfor %}
             </ul>
@@ -387,8 +392,8 @@
                 data-badge-linux="Native Linux build" data-badge-no-linux="No native Linux build" data-badge-mac="Mac build" data-badge-no-mac="No Mac build"
                 data-badge-deck="Steam Deck: {rating}" data-deck-verified="Verified" data-deck-playable="Playable" data-deck-unsupported="Unsupported" data-deck-unknown="Not tested" data-deck-none="no data"
                 data-badge-proton="ProtonDB: {rating}" data-proton-platinum="Platinum" data-proton-gold="Gold" data-proton-silver="Silver" data-proton-bronze="Bronze" data-proton-borked="Borked" data-proton-pending="Pending" data-proton-none="no data"
-                data-legend="Tick: yes. Wave: partly. Slash: no. Dashed: no data."
-                data-phobia-legend="Tick: reported by users. Wave: disputed. Slash: reported absent. Dashed: no data."
+                data-legend="Tick: yes. Wave: partly. Slash: no. Greyed out: no data."
+                data-phobia-legend="Tick: reported by users. Wave: disputed. Slash: reported absent. Greyed out: no data."
                 data-cap-spiders="Spiders" data-cap-snakes="Snakes" data-cap-other="Bugs, crocodiles"
                 data-warn-reported="{topic}: reported by users ({yes} yes, {no} no)" data-warn-absent="{topic}: reported absent by users ({yes} yes, {no} no)"
                 data-warn-disputed="{topic}: users disagree ({yes} yes, {no} no)" data-warn-nodata="{topic}: no data, so nothing is known"
@@ -407,6 +412,18 @@
                     </div>
                     <ul class="gc-badges" id="game-card-badges"></ul>
                     <p class="gc-legend" id="game-card-legend" hidden></p>
+                    {# Content warnings from DoesTheDogDie.com.
+                        Shown only when the server has a key for it (the details answer says so); the button asks, nothing is fetched on its own. #}
+                    <section class="gc-phobia" id="game-card-phobia" aria-labelledby="game-card-phobia-title" hidden>
+                        <h3 class="gc-phobia-title" id="game-card-phobia-title">Content warnings</h3>
+                        <button type="button" class="btn gc-phobia-btn" id="game-card-phobia-check">Check for creatures</button>
+                        {# The loader: a row of random characters that runs from left to right until the answer is here (game-card.js). Decoration only. #}
+                        <div class="gc-matrix" id="game-card-phobia-loader" aria-hidden="true" hidden></div>
+                        <ul class="gc-badges gc-phobia-badges" id="game-card-phobia-badges" hidden></ul>
+                        <p class="gc-legend" id="game-card-phobia-legend" hidden></p>
+                        <p class="gc-note gc-phobia-note" id="game-card-phobia-note" role="status" hidden></p>
+                        <p class="gc-credit">Powered by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a></p>
+                    </section>
                 </aside>
                 <div class="gc-main">
                     <p id="game-card-pick" class="gc-pick" hidden></p>
@@ -421,23 +438,6 @@
                         <ul class="gc-strip" id="game-card-strip"></ul>
                         <button type="button" class="gc-strip-btn gc-strip-next" id="game-card-strip-next" hidden>{{ icon("chevron-right") }}</button>
                     </div>
-                    {# Content warnings from DoesTheDogDie.com.
-                        Shown only when the server has a key for it (the details answer says so); the button asks, nothing is fetched on its own. #}
-                    <section class="gc-phobia" id="game-card-phobia" aria-labelledby="game-card-phobia-title" hidden>
-                        <h3 class="gc-phobia-title" id="game-card-phobia-title">Content warnings</h3>
-                        <button type="button" class="btn gc-phobia-btn" id="game-card-phobia-check">Check for spiders and snakes</button>
-                        {# A <div> around the drawing: `hidden` does nothing on an <svg> element, so the box is what the script shows and hides. #}
-                        <div class="gc-loader-box" id="game-card-phobia-loader" hidden>
-                            <svg class="gc-loader" viewBox="0 0 120 60" aria-hidden="true" focusable="false">
-                                <path class="gc-loader-track" id="game-card-phobia-track" pathLength="1" />
-                                <path class="gc-loader-run" id="game-card-phobia-run" pathLength="1" />
-                            </svg>
-                        </div>
-                        <ul class="gc-badges gc-phobia-badges" id="game-card-phobia-badges" hidden></ul>
-                        <p class="gc-legend" id="game-card-phobia-legend" hidden></p>
-                        <p class="gc-note gc-phobia-note" id="game-card-phobia-note" role="status" hidden></p>
-                        <p class="gc-credit">Powered by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a></p>
-                    </section>
                     <ul class="gc-tags" id="game-card-tags"></ul>
                     <ul class="card-links" id="game-card-links"></ul>
                 </div>
