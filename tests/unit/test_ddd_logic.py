@@ -30,47 +30,72 @@ def test_different_names_stay_different():
 def test_the_exact_game_is_picked_and_the_film_of_the_same_name_is_not():
     hits = [hit(1, "Grounded", 2020, kind=1), hit(2, "Grounded", 2020)]
 
-    assert logic.pick_item(hits, "Grounded", 2022) == 2  # the film is type 1, and 2020 is within three years of 2022
+    assert logic.pick_items(hits, "Grounded", 2022) == [2]  # the film is type 1, and 2020 is within three years of 2022
+
+
+def test_roman_numerals_and_apostrophes_do_not_hide_a_game():
+    """Baldur's Gate 3 is "Baldur's Gate III" on one of DoesTheDogDie's duplicate pages and has a typographic apostrophe on another."""
+    hits = [hit(787613, "Baldur’s Gate 3", 2023), hit(951931, "Baldur's Gate III", 2020)]
+
+    assert logic.pick_items(hits, "Baldur's Gate 3", 2023) == [787613, 951931]  # nearest year first
+    assert logic.normalise("Final Fantasy VII") == "final fantasy 7" and logic.normalise("Mortal Kombat X") == "mortal kombat x"  # a lone X stays a letter
 
 
 def test_a_year_more_than_three_apart_is_no_match():
-    assert logic.pick_item([hit(2, "Grounded", 2018)], "Grounded", 2022) is None
-    assert logic.pick_item([hit(2, "Grounded", 2019)], "Grounded", 2022) == 2  # exactly three: still the same game
+    assert logic.pick_items([hit(2, "Grounded", 2018)], "Grounded", 2022) == []
+    assert logic.pick_items([hit(2, "Grounded", 2019)], "Grounded", 2022) == [2]  # exactly three: still the same game
+
+
+def test_the_other_alone_in_the_dark_games_are_not_taken():
+    hits = [hit(1, "Alone in the Dark", 1992), hit(2, "Alone in the Dark", 2008), hit(3, "Alone in the Dark", 2024), hit(4, "Alone in the Dark", 2024, kind=1)]
+
+    assert logic.pick_items(hits, "Alone in the Dark", 2024) == [3]
 
 
 def test_a_name_that_only_contains_ours_is_no_match():
-    assert logic.pick_item([hit(5, "Portal 2: Sixense Perceptual Pack", 2011)], "Portal 2", 2011) is None
-    assert logic.pick_item([hit(5, "Portal", 2007)], "Portal 2", 2011) is None
+    assert logic.pick_items([hit(5, "Portal 2: Sixense Perceptual Pack", 2011)], "Portal 2", 2011) == []
+    assert logic.pick_items([hit(5, "Portal", 2007)], "Portal 2", 2011) == []
 
 
-def test_a_clearly_nearer_year_wins_but_a_tie_is_no_match():
-    assert logic.pick_item([hit(1, "Doom", 1993), hit(2, "Doom", 2016)], "Doom", 2016) == 2
-    assert logic.pick_item([hit(1, "Doom", 2015), hit(2, "Doom", 2017)], "Doom", 2016) is None
+def test_duplicates_are_all_returned_nearest_year_first_and_capped():
+    assert logic.pick_items([hit(1, "Doom", 2013), hit(2, "Doom", 2016), hit(3, "Doom", 2015)], "Doom", 2016) == [2, 3, 1]
+    many = [hit(n, "Doom", 2016) for n in range(1, 9)]
+    assert logic.pick_items(many, "Doom", 2016) == [1, 2, 3, 4]  # MAX_ITEMS: each one is a request
 
 
-def test_without_a_year_on_either_side_one_candidate_is_used_but_two_are_not_guessed():
-    assert logic.pick_item([hit(1, "Doom", None)], "Doom", 2016) == 1
-    assert logic.pick_item([hit(1, "Doom", 2016)], "Doom", None) == 1
-    assert logic.pick_item([hit(1, "Doom", None), hit(2, "Doom", None)], "Doom", None) is None
+def test_without_a_year_on_either_side_the_hits_are_used_after_those_that_match_by_year():
+    assert logic.pick_items([hit(1, "Doom", None)], "Doom", 2016) == [1]
+    assert logic.pick_items([hit(1, "Doom", 2016)], "Doom", None) == [1]
+    assert logic.pick_items([hit(1, "Doom", None), hit(2, "Doom", 2016)], "Doom", 2016) == [2, 1]
 
 
 def test_the_same_item_listed_twice_is_still_one_candidate():
-    assert logic.pick_item([hit(3, "Doom", 2016), hit(3, "Doom", 2016)], "Doom", 2016) == 3
+    assert logic.pick_items([hit(3, "Doom", 2016), hit(3, "Doom", 2016)], "Doom", 2016) == [3]
 
 
-def test_a_year_given_as_text_is_understood_and_junk_hits_are_skipped():
-    hits = ["nonsense", None, {"id": "x", "name": "Doom"}, {**hit(4, "Doom"), "releaseYear": "2016"}, {**hit(6, "Doom"), "name": 7}]
+def test_ids_and_types_given_as_text_are_understood_and_junk_hits_are_skipped():
+    hits = ["nonsense", None, {"id": "x", "name": "Doom", "itemTypeId": 17}, {**hit(4, "Doom"), "releaseYear": "2016", "id": "4", "itemTypeId": "17"}, {**hit(6, "Doom"), "name": 7}]
 
-    assert logic.pick_item(hits, "Doom", 2016) == 4
-    assert logic.pick_item([], "Doom", 2016) is None
-    assert logic.pick_item([hit(1, "Doom")], "", 2016) is None
+    assert logic.pick_items(hits, "Doom", 2016) == [4]
+    assert logic.pick_items([], "Doom", 2016) == []
+    assert logic.pick_items([hit(1, "Doom")], "", 2016) == []
+
+
+def test_the_votes_of_duplicate_items_are_added_up():
+    a = {topic: logic.TopicVotes(0, 0) for topic in logic.ALL_TOPIC_IDS} | {165: logic.TopicVotes(21, 0), 214: logic.TopicVotes(17, 0)}
+    b = {topic: logic.TopicVotes(0, 0) for topic in logic.ALL_TOPIC_IDS} | {165: logic.TopicVotes(37, 1), 214: logic.TopicVotes(31, 0)}
+
+    merged = logic.merge_votes([a, b])
+
+    assert merged[165] == logic.TopicVotes(58, 1) and merged[214] == logic.TopicVotes(48, 0) and merged[213] == logic.TopicVotes(0, 0)
+    assert set(logic.merge_votes([])) == set(logic.ALL_TOPIC_IDS)
 
 
 @pytest.mark.parametrize("yes, no, state", [
-    (0, 0, NO_DATA), (2, 0, NO_DATA), (1, 1, NO_DATA),  # under three votes says nothing, even when they all agree
-    (3, 0, REPORTED), (3, 1, REPORTED),  # 75% exactly is reported
-    (2, 1, DISPUTED), (5, 4, DISPUTED), (2, 2, DISPUTED),
-    (1, 3, ABSENT), (0, 3, ABSENT),  # 25% exactly is absent
+    (0, 0, NO_DATA),  # no vote at all is the only "no data"
+    (1, 0, REPORTED), (2, 0, REPORTED), (3, 1, REPORTED),  # one report is a report (the counts are on the card); 75% exactly is reported
+    (1, 1, DISPUTED), (2, 1, DISPUTED), (5, 4, DISPUTED), (2, 2, DISPUTED),  # Alone in the Dark (2024): spiders 1 yes and 1 no
+    (0, 1, ABSENT), (1, 3, ABSENT), (0, 3, ABSENT),  # snakes 0 yes and 1 no; 25% exactly is absent
     (2, 5, DISPUTED),  # 28.6%: above the absent line
 ])
 def test_vote_counts_become_the_four_states(yes, no, state):

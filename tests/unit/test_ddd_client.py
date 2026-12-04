@@ -47,7 +47,8 @@ def test_a_game_is_found_by_name_and_year_then_read_by_id(monkeypatch):
     result = run()
 
     assert result.item_id == 2 and result.votes[165].yes == 9 and result.votes[214].yes == 0
-    assert [(path, params) for path, params, _ in calls] == [("/items", {"name": "Grounded", "releaseYear": "2022"}), ("/items/2", None)]
+    # one hit is not enough to stop: a plain query may list its duplicates, so there are two searches before the details
+    assert [(path, params) for path, params, _ in calls] == [("/items", {"name": "Grounded", "releaseYear": "2022"}), ("/items", {"q": "Grounded"}), ("/items/2", None)]
 
 
 def test_the_key_goes_in_the_header_and_nothing_about_a_person_is_sent(monkeypatch):
@@ -87,6 +88,28 @@ def test_no_match_after_both_searches_is_an_answer_with_zero_votes_not_an_error(
     assert result.item_id is None
     assert {(vote.yes, vote.no) for vote in result.votes.values()} == {(0, 0)}
     assert len(calls) == 2  # two searches, no details request for a game that was not found
+
+
+def test_duplicate_items_of_one_game_are_all_read_and_their_votes_added(monkeypatch):
+    """Baldur's Gate 3 on their site: one item named "Baldur's Gate 3" and one "Baldur's Gate III", each with its own votes; the other game of that name is left alone."""
+    calls = []
+    hits = [{"id": 1, "name": "Baldur’s Gate 3", "releaseYear": 2023, "itemTypeId": 17}, {"id": 2, "name": "Baldur's Gate III", "releaseYear": 2020, "itemTypeId": 17},
+            {"id": 3, "name": "Baldur's Gate 3", "releaseYear": 1998, "itemTypeId": 17}]
+    item = lambda spiders: {"item": {"topicItemStats": [{"topicId": 165, "yesSum": spiders, "noSum": 0}]}}  # noqa: E731
+    stub(monkeypatch, {"/items": (200, hits), "/items/1": (200, item(21)), "/items/2": (200, item(37)), "/items/3": (200, item(500))}, calls)
+
+    result = run("Baldur's Gate 3", 2023)
+
+    assert result.item_id == 1 and result.votes[165].yes == 58
+    assert sorted(path for path, _, _ in calls if path != "/items") == ["/items/1", "/items/2"]  # the 1998 item is a different game
+
+
+def test_a_failing_details_request_makes_the_whole_lookup_unavailable(monkeypatch):
+    hits = [{"id": 1, "name": "Doom", "releaseYear": 2016, "itemTypeId": 17}, {"id": 2, "name": "Doom", "releaseYear": 2016, "itemTypeId": 17}]
+    stub(monkeypatch, {"/items": (200, hits), "/items/1": (200, ITEM), "/items/2": (500, {})}, [])
+
+    with pytest.raises(client.ContentFlagsUnavailable, match="500"):
+        run("Doom", 2016)
 
 
 def test_an_item_wrapped_in_item_and_a_search_wrapped_in_items_are_read(monkeypatch):
@@ -150,14 +173,14 @@ def test_the_local_cap_stops_requests_before_their_limit_is_reached(monkeypatch)
     calls = []
     stub(monkeypatch, {"/items": (200, [GAME]), "/items/2": (200, ITEM)}, calls)
 
-    for _ in range(client.MAX_REQUESTS_PER_MINUTE // 2):  # two requests per lookup
+    for _ in range(client.MAX_REQUESTS_PER_MINUTE // 3):  # three requests per lookup here
         run()
     made = len(calls)
     with pytest.raises(client.ContentFlagsUnavailable, match="cap"):
         run()
         run()
 
-    assert made == client.MAX_REQUESTS_PER_MINUTE // 2 * 2
+    assert made == client.MAX_REQUESTS_PER_MINUTE // 3 * 3
     assert len(calls) <= client.MAX_REQUESTS_PER_MINUTE
     assert client.MAX_REQUESTS_PER_MINUTE < 30  # their free tier
 
