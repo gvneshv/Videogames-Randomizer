@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.doesthedogdie import client
-from app.doesthedogdie.service import answer, cutoff
+from app.doesthedogdie.service import answer, cutoff, stored_copy
 from app.ratelimit import CONTENT_FLAGS_LIMIT, limiter
 from app.routers.common import CurrentSteamId
 
@@ -36,7 +36,7 @@ async def check_content_flags(request: Request, appid: int, steamid: CurrentStea
         raise HTTPException(status_code=404, detail="disabled")
     if not (await run_db(crud.owns_game, db, steamid, appid) or await run_db(crud.is_on_wishlist, db, steamid, appid)):
         raise HTTPException(status_code=404, detail="not_found")
-    stored = await run_db(crud.get_content_flags, db, appid, cutoff())
+    stored = await run_db(stored_copy, db, appid)
     if stored is not None:
         return answer(stored)
     name = await run_db(crud.get_game_name, db, appid)

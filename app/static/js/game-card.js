@@ -27,13 +27,14 @@
  * Colour is never the only signal: a tick or a wave marks "yes" and "partly", a slash marks "no", a dashed line marks "no data",
  * and every badge has its words as a tooltip and as hidden text for screen readers.
  *
- * Content warnings (spiders, snakes, bugs and crocodiles) come from DoesTheDogDie.com through OUR server (app/routers/content_flags.py), never from the browser,
+ * Content warnings (spiders, snakes, and other creatures) come from DoesTheDogDie.com through OUR server (app/routers/content_flags.py), never from the browser,
  * and only when the person presses the button inside the field: opening a card asks them nothing.
  * The details answer says whether the feature exists at all (`content_flags.enabled`, false without a key on the server: the field stays hidden)
  * and carries a stored answer if somebody pressed the button in the last 30 days.
  * While the server asks, the button is replaced by a loader
  * (a row of random characters running left to right; still, not animated, for people who asked for less motion).
  * The badges use the same marks as the platform ones: a tick for "reported by users", a wave for "disputed", a slash for "reported absent", a dashed icon for "no data".
+ * The third badge, "other", is a button: it opens a pop-up with a badge for each of the other creatures.
  * It is user-made data: the words never say "safe" or "confirmed", and the credit line under the field (templates/index.html) names the source.
  *
  * The card also opens by itself on a random pick ("Pick a game for me", "Next I'm buying", wishlist.js): the script announces the pick with a cancelable
@@ -80,6 +81,10 @@
   var phobiaBadges = document.getElementById("game-card-phobia-badges");
   var phobiaLegend = document.getElementById("game-card-phobia-legend");
   var phobiaNote = document.getElementById("game-card-phobia-note");
+  var creatureDialog = document.getElementById("game-card-creatures");
+  var creatureList = document.getElementById("game-card-creatures-list");
+  var creatureClose = document.getElementById("game-card-creatures-close");
+  var creatureLegend = document.getElementById("game-card-creatures-legend");
   var lightbox = document.getElementById("game-card-lightbox");
   var lightboxImg = document.getElementById("game-card-lightbox-img");
   var lightboxCount = document.getElementById("game-card-lightbox-count");
@@ -321,6 +326,7 @@
     hidden.textContent = words;
     item.appendChild(hidden);
     (into || badges).appendChild(item);
+    return item;
   }
 
   /* The ProtonDB tier is a pill that links to the game's page there, so the rating can be checked at its source. */
@@ -490,7 +496,18 @@
   var WARNINGS = [
     { key: "spiders", symbol: "gc-i-spider", label: "capSpiders" },
     { key: "snakes", symbol: "gc-i-snake", label: "capSnakes" },
-    { key: "other", symbol: "gc-i-bug", label: "capOther" },
+    { key: "other", symbol: "gc-i-paws", label: "capOther" },
+  ];
+  /* The lines of the "other" pop-up: which key the server sends under `other.creatures`, and the data-* attribute with its name. */
+  var CREATURES = [
+    { key: "bugs", symbol: "gc-i-bug", label: "capBugs" },
+    { key: "dogs", symbol: "gc-i-dog", label: "capDogs" },
+    { key: "cats", symbol: "gc-i-cat", label: "capCats" },
+    { key: "horses", symbol: "gc-i-horse", label: "capHorses" },
+    { key: "rats", symbol: "gc-i-rat", label: "capRats" },
+    { key: "sharks", symbol: "gc-i-shark", label: "capSharks" },
+    /* No icon of its own yet: it borrows the footprints. */
+    { key: "crocodiles", symbol: "gc-i-paws", label: "capCrocodiles" },
   ];
   /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words.
    The words never carry vote counts: a game can have several items on DoesTheDogDie.com whose votes we add up,
@@ -501,6 +518,14 @@
     absent: { mark: "gc-i-slash", label: "warnAbsent" },
     nodata: { mark: "", label: "warnNodata" },
     unlisted: { mark: "", label: "warnUnlisted" },
+  };
+  /* The "other" badge speaks for several creatures, so it has words of its own. */
+  var OTHER_WORDS = {
+    reported: { label: "warnOtherReported" },
+    disputed: { label: "warnOtherDisputed" },
+    absent: { label: "warnOtherAbsent" },
+    nodata: { label: "warnOtherNodata" },
+    unlisted: { label: "warnOtherUnlisted" },
   };
 
   /* The loader: a row of random characters that runs from left to right while the server asks.
@@ -555,7 +580,52 @@
     phobiaLoader.hidden = true;
   }
 
+  function stateOf(entry) {
+    return entry && WARN_STATES[entry.state] ? entry.state : "nodata";
+  }
+
+  /* One warning badge: spiders, snakes, or one creature of the pop-up. */
+  function warningBadge(warning, entry, into) {
+    var state = stateOf(entry);
+    var caption = text[warning.label];
+    badge(
+      warning.symbol,
+      caption,
+      fill(text[WARN_STATES[state].label], { topic: caption }),
+      state,
+      WARN_STATES[state].mark,
+      into,
+    );
+  }
+
+  function fillCreatures(creatures) {
+    creatureList.replaceChildren();
+    CREATURES.forEach(function (creature) {
+      warningBadge(creature, creatures[creature.key], creatureList);
+    });
+    creatureLegend.textContent = text.phobiaLegend;
+  }
+
+  /* The badge's content moves into a button, so the pop-up opens by mouse, touch and keyboard alike. */
+  function opensCreatures(item) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "gc-badge-btn";
+    button.setAttribute("aria-haspopup", "dialog");
+    while (item.firstChild) {
+      button.appendChild(item.firstChild);
+    }
+    item.appendChild(button);
+    button.addEventListener("click", function () {
+      creatureDialog.showModal();
+    });
+  }
+
   function hidePhobia() {
+    if (creatureDialog.open) {
+      creatureDialog.close();
+    }
+    creatureList.replaceChildren();
     phobia.hidden = true;
     phobiaCheck.hidden = true;
     stopMatrix();
@@ -585,17 +655,22 @@
     }
     WARNINGS.forEach(function (warning) {
       var entry = topics[warning.key] || {};
-      var known = WARN_STATES[entry.state] || WARN_STATES.nodata;
-      var state = WARN_STATES[entry.state] ? entry.state : "nodata";
-      var caption = text[warning.label];
-      badge(
+      if (warning.key !== "other") {
+        warningBadge(warning, entry, phobiaBadges);
+        return;
+      }
+      var state = stateOf(entry);
+      var item = badge(
         warning.symbol,
-        caption,
-        fill(text[known.label], { topic: caption }),
+        text[warning.label],
+        text[OTHER_WORDS[state].label],
         state,
-        known.mark,
+        WARN_STATES[state].mark,
         phobiaBadges,
       );
+      /* An answer the browser kept from before the pop-up existed has no creatures: each then reads as "nothing is known". */
+      fillCreatures(entry.creatures || {});
+      opensCreatures(item);
     });
     phobiaBadges.hidden = false;
     phobiaLegend.textContent = text.phobiaLegend;
@@ -813,6 +888,16 @@
   });
   lightbox.addEventListener("close", function () {
     lightboxImg.removeAttribute("src");
+  });
+
+  creatureClose.addEventListener("click", function () {
+    creatureDialog.close();
+  });
+  /* As with the larger view: a click on the dark area around the pop-up closes it. */
+  creatureDialog.addEventListener("click", function (event) {
+    if (event.target === creatureDialog) {
+      creatureDialog.close();
+    }
   });
 
   /* A random pick: find the game's row (its tick box holds the appid) and show the card for it. */

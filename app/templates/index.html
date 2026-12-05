@@ -394,9 +394,13 @@
                 data-badge-proton="ProtonDB: {rating}" data-proton-platinum="Platinum" data-proton-gold="Gold" data-proton-silver="Silver" data-proton-bronze="Bronze" data-proton-borked="Borked" data-proton-pending="Pending" data-proton-none="no data"
                 data-legend="Tick: yes. Wave: partly. Slash: no. Greyed out: no data."
                 data-phobia-legend="Tick: reported by users. Wave: disputed. Slash: reported absent. Greyed out: no data."
-                data-cap-spiders="Spiders" data-cap-snakes="Snakes" data-cap-other="Bugs, crocodiles"
+                data-cap-spiders="Spiders" data-cap-snakes="Snakes" data-cap-other="Other"
+                data-cap-bugs="Bugs" data-cap-dogs="Dogs" data-cap-cats="Cats" data-cap-horses="Horses" data-cap-rats="Rats and mice" data-cap-sharks="Sharks" data-cap-crocodiles="Crocodiles"
+                data-warn-other-reported="Other creatures: at least one is reported. Press for the list." data-warn-other-disputed="Other creatures: users disagree about at least one. Press for the list."
+                data-warn-other-absent="Other creatures: most users say none of those listed appears. Press for the list." data-warn-other-nodata="Other creatures: not everything has been voted on. Press for the list."
+                data-warn-other-unlisted="Other creatures: the game was not found on DoesTheDogDie.com, so nothing is known"
                 data-warn-reported="{topic}: most users say it appears" data-warn-absent="{topic}: most users say it does not appear"
-                data-warn-disputed="{topic}: users disagree" data-warn-nodata="{topic}: nobody has voted yet, so nothing is known"
+                data-warn-disputed="{topic}: users disagree" data-warn-nodata="{topic}: the votes do not say, so nothing is known"
                 data-warn-unlisted="{topic}: the game was not found on DoesTheDogDie.com, so nothing is known"
                 data-warn-checking="Checking DoesTheDogDie.com..." data-warn-failed="DoesTheDogDie.com could not be checked. Try again in a moment."
                 data-warn-checked="Reports by DoesTheDogDie.com visitors. A missing report does not mean the game is free of it."
@@ -447,6 +451,17 @@
             <div class="dialog-actions">
                 <button type="button" class="btn btn-primary" id="game-card-again" hidden>Pick again</button>
                 <button type="button" class="btn" id="game-card-close">Close</button>
+            </div>
+        </dialog>
+        {# The "other" badge's pop-up: one badge per creature, filled by the script.
+        A second modal on top of the card, like the larger view below. #}
+        <dialog id="game-card-creatures" class="dialog" aria-labelledby="game-card-creatures-title">
+            <h2 id="game-card-creatures-title">Other creatures</h2>
+            <ul class="gc-badges gc-creatures" id="game-card-creatures-list"></ul>
+            <p class="gc-legend" id="game-card-creatures-legend"></p>
+            <p class="gc-credit">Reports by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a> visitors. A missing report does not mean the game is free of it.</p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-primary" id="game-card-creatures-close">Close</button>
             </div>
         </dialog>
         {# The larger view of one screenshot, opened from the strip. A second modal on top of the card: Escape closes only this one. #}

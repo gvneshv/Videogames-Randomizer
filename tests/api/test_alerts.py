@@ -164,13 +164,15 @@ def test_the_save_error_dialog_is_ready_but_closed_on_the_library_page(member_wi
 
 
 # The folder pop-ups are not messages: they ask the person something (which folders, which games, delete or not), so their way out says that instead of "Got it".
-# The game card is not a message either: it is a small page about one game, and it closes with "Close" (so does its larger view of a screenshot).
+# The game card is not a message either:
+# it is a small page about one game, and it closes with "Close" (so do its larger view of a screenshot and its list of other creatures).
 FOLDER_DIALOG_BUTTONS = {
     "folder-picker-dialog": ">Done</button>",
     "folder-games-dialog": 'id="folder-games-cancel"',
     "folder-delete-dialog": 'id="folder-delete-cancel"',
     "game-card-dialog": 'id="game-card-close"',
     "game-card-lightbox": 'id="game-card-lightbox-close"',
+    "game-card-creatures": 'id="game-card-creatures-close"',
 }
 
 

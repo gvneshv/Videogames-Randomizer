@@ -17,6 +17,15 @@ def cutoff() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=logic.FLAGS_MAX_AGE_DAYS)
 
 
+def stored_copy(db: Session, appid: int) -> crud.StoredFlags | None:
+    """The stored counts of a game if they are fresh AND cover every topic we show now, else None (ask again).
+    A copy made before a topic was added has no row for it, which would otherwise read as "nobody voted"."""
+    stored = crud.get_content_flags(db, appid, cutoff())
+    if stored is None or not set(logic.ALL_TOPIC_IDS) <= stored.votes.keys():
+        return None
+    return stored
+
+
 def answer(stored: crud.StoredFlags | None) -> dict:
     """What the page gets: `{"enabled": bool, "topics": {...} or null}`; null means "never checked" (the button is shown)."""
     return {"enabled": client.enabled(), "topics": logic.summarise(stored.votes, stored.listed) if stored is not None else None}
@@ -26,4 +35,4 @@ async def flags_for_details(db: Session, appid: int) -> dict:
     """The part of the details answer: whether the feature is on and, if a fresh copy is stored, the three badges. Never calls DoesTheDogDie."""
     if not client.enabled():
         return {"enabled": False, "topics": None}
-    return answer(await run_db(crud.get_content_flags, db, appid, cutoff()))
+    return answer(await run_db(stored_copy, db, appid))

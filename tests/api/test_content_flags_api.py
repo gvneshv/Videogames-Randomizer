@@ -8,7 +8,7 @@ import datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -41,7 +41,7 @@ def db():
 @pytest.fixture
 def ddd_stub(monkeypatch):
     monkeypatch.setattr(settings, "doesthedogdie_api_key", "test-ddd-key")
-    state = {"calls": [], "error": None, "item_id": 77, "votes": {165: (9, 1), 214: (0, 5), 213: (0, 0), 332: (0, 0)}}
+    state = {"calls": [], "error": None, "item_id": 77, "votes": {topic: (0, 0) for topic in logic.ALL_TOPIC_IDS} | {165: (9, 1), 214: (0, 5)}}
 
     async def fake_look_up(name, year):
         state["calls"].append((name, year))
@@ -88,10 +88,10 @@ def test_pressing_the_button_asks_by_name_and_the_games_year_and_stores_the_answ
     assert response.status_code == 200
     body = response.json()
     assert body["enabled"] is True
-    assert body["topics"] == {"spiders": {"state": "reported", "yes": 9, "no": 1}, "snakes": {"state": "absent", "yes": 0, "no": 5}, "other": {"state": "nodata", "yes": 0, "no": 0}}
+    assert body["topics"] == {"spiders": {"state": "reported", "yes": 9, "no": 1}, "snakes": {"state": "absent", "yes": 0, "no": 5}, "other": {"state": "nodata", "creatures": {key: {"state": "nodata"} for key in logic.OTHER_CREATURES}}}
     assert ddd_stub["calls"] == [("Half-Life", 2004)]
     rows = {r.topic_id: (r.yes, r.no, r.ddd_item_id) for r in db.scalars(select(GameContentFlag))}
-    assert rows == {165: (9, 1, 77), 214: (0, 5, 77), 213: (0, 0, 77), 332: (0, 0, 77)}
+    assert rows == {topic: (0, 0, 77) for topic in logic.ALL_TOPIC_IDS} | {165: (9, 1, 77), 214: (0, 5, 77)}
 
 
 def test_a_second_press_is_served_from_the_stored_copy(client, ddd_stub):
@@ -100,6 +100,17 @@ def test_a_second_press_is_served_from_the_stored_copy(client, ddd_stub):
 
     assert again.status_code == 200 and again.json()["topics"]["spiders"]["state"] == "reported"
     assert len(ddd_stub["calls"]) == 1
+
+
+def test_a_copy_without_a_topic_added_since_is_asked_for_again(client, ddd_stub, db):
+    client.post("/games/10/content-flags")
+    db.execute(delete(GameContentFlag).where(GameContentFlag.topic_id == 409))  # as stored before rats had a line
+    db.commit()
+
+    assert client.get("/games/10/details").json()["content_flags"]["topics"] is None  # the button again, not "nobody voted"
+    client.post("/games/10/content-flags")
+
+    assert len(ddd_stub["calls"]) == 2
 
 
 def test_a_copy_older_than_the_limit_is_asked_for_again(client, ddd_stub, db):
@@ -149,7 +160,7 @@ def test_no_match_is_stored_as_zero_votes_so_it_is_not_asked_again(client, ddd_s
     assert {t["state"] for t in second.json()["topics"].values()} == {"unlisted"}  # and the stored copy says it too
     assert len(ddd_stub["calls"]) == 1
     assert {r.ddd_item_id for r in db.scalars(select(GameContentFlag))} == {None}
-    assert len(db.scalars(select(GameContentFlag)).all()) == 4
+    assert len(db.scalars(select(GameContentFlag)).all()) == len(logic.ALL_TOPIC_IDS)
 
 
 def test_a_wishlist_game_can_be_checked_too(client, ddd_stub, db):

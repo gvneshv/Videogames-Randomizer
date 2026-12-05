@@ -17,6 +17,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db import crud
 from app.db.session import Base, get_db
+from app.doesthedogdie import logic
 from app.main import app
 from app.steam.client import Game as SteamGame
 
@@ -549,7 +550,7 @@ def test_the_content_warning_badges_use_marks_and_never_say_safe():
         words = re.search(rf'data-warn-{attribute}="([^"]*)"', INDEX)
         assert words is not None and "{topic}" in words.group(1), attribute
         assert "{yes}" not in words.group(1) and "{no}" not in words.group(1), attribute  # no vote counts in the words: duplicate items on their site are added up
-    for symbol in ("gc-i-spider", "gc-i-snake", "gc-i-bug"):
+    for symbol in ("gc-i-spider", "gc-i-snake", "gc-i-paws"):
         assert f'<symbol id="{symbol}"' in ICONS and f'"{symbol}"' in GAME_CARD_JS, symbol
     attributes = re.findall(r'data-(?:warn|cap|phobia)-[a-z-]+="([^"]*)"', INDEX)
     assert attributes and not any(re.search(r"\b(safe|confirmed|verified|guarantee)", words, re.I) for words in attributes)
@@ -560,6 +561,21 @@ def test_the_content_warning_badges_use_marks_and_never_say_safe():
 
 def has_in(source, *pieces):
     return all(squash(piece) in squash(source) for piece in pieces)
+
+
+def test_the_other_badge_is_a_button_that_opens_a_badge_per_creature():
+    for element in ("game-card-creatures", "game-card-creatures-list", "game-card-creatures-legend", "game-card-creatures-close"):
+        assert f'id="{element}"' in INDEX, element
+        assert f'getElementById("{element}")' in GAME_CARD_JS, element
+    for key in logic.OTHER_CREATURES:  # a creature the server sends and the page does not list would be silently lost
+        entry = re.search(rf'\{{\s*key:\s*"{key}",\s*symbol:\s*"(gc-i-[a-z]+)",\s*label:\s*"cap{key.title()}",?\s*\}}', GAME_CARD_JS)
+        assert entry is not None, key
+        assert f'<symbol id="{entry.group(1)}"' in ICONS, key
+        assert f'data-cap-{key}="' in INDEX, key
+    for state in ("reported", "disputed", "absent", "nodata", "unlisted"):
+        assert f'data-warn-other-{state}="' in INDEX, state
+    assert has('button.setAttribute("aria-haspopup", "dialog");', "creatureDialog.showModal();")
+    assert has("if (creatureDialog.open) {\n creatureDialog.close();")  # another game's card never keeps this one's list open
 
 
 def test_the_loader_is_a_row_of_random_characters_that_stands_still_for_reduced_motion():

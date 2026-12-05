@@ -142,6 +142,13 @@
 .gc-phobia-btn { max-width: 100%; font-size: 0.85rem; white-space: normal; }
 .gc-phobia-badges { margin-top: 0.25rem; }
 .gc-phobia-note { margin: 0.5rem 0 0; font-size: 0.8rem; }
+/* The "other" badge is a button that opens the list of the other creatures; the dotted line under its name says it can be pressed, without hover. */
+.gc-badge-btn { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.gc-badge-btn:hover, .gc-badge-btn:focus-visible { border-color: var(--color-accent); }
+.gc-badge-btn .gc-cap { text-decoration: underline dotted; text-underline-offset: 0.2em; }
+/* The pop-up's badges are the card's own; four to a row keeps its seven creatures to two rows. */
+.gc-creatures { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.dialog .gc-credit { margin-bottom: 1rem; }
 .gc-credit { margin: 0.6rem 0 0; color: var(--color-muted); font-size: 0.75rem; }
 .gc-credit a { color: inherit; }
 /* The loader: a short row of random characters that runs from left to right

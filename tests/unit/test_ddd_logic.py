@@ -118,16 +118,51 @@ def test_votes_are_read_per_topic_and_missing_topics_are_zero():
     assert set(logic.votes_by_topic(None)) == set(logic.ALL_TOPIC_IDS)
 
 
-def test_other_adds_bugs_and_crocodiles_before_judging():
-    rows = {165: (10, 0), 214: (0, 9), 213: (2, 0), 332: (1, 1)}
+def test_the_other_creatures_are_judged_one_by_one():
+    rows = {165: (10, 0), 214: (0, 9), 213: (9, 1), 332: (0, 5)}
 
     summary = logic.summarise(rows)
 
     assert summary["spiders"] == {"state": REPORTED, "yes": 10, "no": 0}
     assert summary["snakes"] == {"state": ABSENT, "yes": 0, "no": 9}
-    assert summary["other"] == {"state": REPORTED, "yes": 3, "no": 1}  # 3 of 4 votes, summed over both topics
+    creatures = summary["other"]["creatures"]
+    assert list(creatures) == ["bugs", "dogs", "cats", "horses", "rats", "sharks", "crocodiles"]
+    assert creatures["bugs"] == {"state": REPORTED} and creatures["crocodiles"] == {"state": ABSENT}  # not added together
+    assert creatures["sharks"]["state"] == NO_DATA and summary["other"]["state"] == REPORTED
     assert logic.summarise({})["spiders"]["state"] == NO_DATA
     unlisted = logic.summarise({165: (0, 0)}, listed=False)
     assert {entry["state"] for entry in unlisted.values()} == {"unlisted"}  # no item found: not "no votes"
-    assert logic.summarise({165: (0, 0)}, listed=True)["spiders"]["state"] == NO_DATA
+    assert {entry["state"] for entry in unlisted["other"]["creatures"].values()} == {"unlisted"}
     assert list(summary) == ["spiders", "snakes", "other"]
+
+
+@pytest.mark.parametrize(
+    ("creature", "rows", "expected"),
+    [
+        ("dogs", {153: (9, 1)}, "reported"),  # a dog dies, so there is a dog
+        ("dogs", {153: (1, 1)}, "disputed"),
+        ("dogs", {153: (0, 9)}, "nodata"),  # no dog dies: says nothing about a dog being there
+        ("bugs", {213: (0, 9), 400: (3, 0)}, "reported"),
+        ("bugs", {213: (0, 9), 400: (0, 9)}, "absent"),
+        ("bugs", {432: (0, 9)}, "nodata"),  # no cockroaches is not no bugs
+        ("bugs", {213: (1, 1), 400: (0, 9)}, "disputed"),
+        ("rats", {409: (0, 2)}, "absent"),
+    ],
+)
+def test_harm_to_a_creature_counts_only_as_evidence_that_it_is_there(creature, rows, expected):
+    assert logic.creature_state(rows, logic.OTHER_CREATURES[creature]) == expected
+
+
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        (["absent", "disputed", "reported"], "reported"),
+        (["absent", "disputed", "nodata"], "disputed"),
+        (["absent", "absent"], "absent"),
+        (["absent", "nodata"], "nodata"),  # one nobody voted on must not read as "none of them"
+        (["unlisted", "unlisted"], "unlisted"),
+        ([], "nodata"),
+    ],
+)
+def test_the_other_badge_takes_the_most_worrying_state(states, expected):
+    assert logic.overall_state(states) == expected

@@ -2,7 +2,7 @@
 
 Three things are decided here and nowhere else:
 
-1. Which topics the card shows (`TOPICS`) and which of their topic ids make up each.
+1. Which topics the card shows (`TOPICS`, `OTHER_CREATURES`) and which of their topic ids make up each.
 2. Which search hits are "the same game" (`pick_items`).
    DoesTheDogDie keeps no Steam id for an item (recorded by scripts/probe_ddd.py), so the only evidence is the name,
    the item type (17 is "Video Game") and the release year.
@@ -23,16 +23,42 @@ from typing import Any, TypeGuard
 #: Their item type id for video games (recorded by scripts/probe_ddd.py; a film or a book of the same name has another id).
 VIDEO_GAME_TYPE_ID = 17
 
-#: What the card shows: our key -> the topic ids behind it.
-#: Ids as recorded by the second probe (2026-11-26/28); "other" adds up bugs and crocodiles,
-#: the two neighbours of spiders and snakes that people ask for, so the card has three badges and the table four rows per game.
+#: The card's own badges: our key -> the topic ids behind it (several ids of one key would have their votes added up).
 TOPICS: dict[str, tuple[int, ...]] = {
     "spiders": (165,),
     "snakes": (214,),
-    "other": (213, 332),
+}
+@dataclass(frozen=True)
+class Creature:
+    """The topics that say something about one creature being in a game.
+
+    `presence` topics ask whether it is there ("there are rats or mice"), so both their "yes" and their "no" votes count.
+    `implies` topics ask what happens to it ("a dog dies"): a "yes" means the creature is there, which is all a phobia cares about,
+    but a "no" only says it does not die, so it must never read as "absent".
+    """
+
+    presence: tuple[int, ...] = ()
+    implies: tuple[int, ...] = ()
+
+
+#: The creatures behind the third badge, "other", listed one by one in its pop-up and never added up with each other.
+#: Ids recorded by `scripts/probe_ddd.py --creature-topics`, 2026-12-05.
+#: Topics that do not name the creature ("a pet dies", "an animal attacks someone") cannot be used: they do not say which one.
+OTHER_CREATURES: dict[str, Creature] = {
+    "bugs": Creature(presence=(213,), implies=(400, 432)),  # "a bug is killed", "there are cockroaches" (a cockroach is a bug; no cockroaches is not no bugs)
+    "dogs": Creature(implies=(153,)),
+    "cats": Creature(implies=(186,)),
+    "horses": Creature(implies=(183,)),
+    "rats": Creature(presence=(409,)),
+    "sharks": Creature(presence=(337,)),
+    "crocodiles": Creature(presence=(332,)),
 }
 #: Every topic id we store, flat.
-ALL_TOPIC_IDS: tuple[int, ...] = tuple(topic_id for ids in TOPICS.values() for topic_id in ids)
+#: A stored copy that lacks one of them was made before that topic was added and is asked for again (`service.stored_copy`).
+ALL_TOPIC_IDS: tuple[int, ...] = (
+    *(topic_id for ids in TOPICS.values() for topic_id in ids),
+    *(topic_id for creature in OTHER_CREATURES.values() for topic_id in (*creature.presence, *creature.implies)),
+)
 
 #: A stored answer is shown, and trusted, for this long; their terms ask for a refresh at least every 30 days, and the purge command deletes older rows.
 FLAGS_MAX_AGE_DAYS = 30
@@ -161,13 +187,39 @@ def badge_state(yes: int, no: int) -> str:
     return DISPUTED
 
 
-def summarise(rows: dict[int, tuple[int, int]], listed: bool = True) -> dict[str, dict[str, int | str]]:
-    """The page's three badges from stored counts (topic id -> (yes, no)): `{"spiders": {"state", "yes", "no"}, ...}`.
-    A key that adds up several topics sums their votes first, so one bug report and one crocodile report are two votes for "other", not two badges.
-    `listed` is False when no item of DoesTheDogDie.com matched the game: every badge is then `unlisted`, whatever the (zero) counts say."""
-    summary: dict[str, dict[str, int | str]] = {}
-    for key, topic_ids in TOPICS.items():
-        yes = sum(rows.get(topic_id, (0, 0))[0] for topic_id in topic_ids)
-        no = sum(rows.get(topic_id, (0, 0))[1] for topic_id in topic_ids)
-        summary[key] = {"state": badge_state(yes, no) if listed else UNLISTED, "yes": yes, "no": no}
+def _entry(rows: dict[int, tuple[int, int]], topic_ids: tuple[int, ...], listed: bool) -> dict[str, int | str]:
+    yes = sum(rows.get(topic_id, (0, 0))[0] for topic_id in topic_ids)
+    no = sum(rows.get(topic_id, (0, 0))[1] for topic_id in topic_ids)
+    return {"state": badge_state(yes, no) if listed else UNLISTED, "yes": yes, "no": no}
+
+
+def overall_state(states: list[str]) -> str:
+    """The "other" badge's state from its creatures' states: the most worrying one wins.
+    "absent" only when EVERY creature is reported absent: one nobody voted on must not hide behind the others.
+    (With creatures that have only `implies` topics that cannot happen: nothing there says a dog is absent.)"""
+    for state in (UNLISTED, REPORTED, DISPUTED):
+        if state in states:
+            return state
+    return ABSENT if states and all(state == ABSENT for state in states) else NO_DATA
+
+
+def creature_state(rows: dict[int, tuple[int, int]], creature: Creature) -> str:
+    """One creature's state (see `Creature`).
+    Each topic is judged on its own: votes on different questions are not added up.
+    An `implies` topic counts only when it says something happens ("reported" or "disputed")."""
+    present = str(_entry(rows, creature.presence, True)["state"]) if creature.presence else NO_DATA
+    implied = [badge_state(*rows.get(topic_id, (0, 0))) for topic_id in creature.implies]
+    for state in (REPORTED, DISPUTED):
+        if state == present or state in implied:
+            return state
+    return present
+
+
+def summarise(rows: dict[int, tuple[int, int]], listed: bool = True) -> dict[str, dict[str, Any]]:
+    """The page's three badges from stored counts (topic id -> (yes, no)):
+    `{"spiders": {"state", "yes", "no"}, "snakes": ..., "other": {"state", "creatures": {"bugs": {"state"}, ...}}}`.
+    `listed` is False when no item of DoesTheDogDie.com matched the game: every state is then `unlisted`, whatever the (zero) counts say."""
+    summary: dict[str, dict[str, Any]] = {key: _entry(rows, ids, listed) for key, ids in TOPICS.items()}
+    creatures = {key: {"state": creature_state(rows, creature) if listed else UNLISTED} for key, creature in OTHER_CREATURES.items()}
+    summary["other"] = {"state": overall_state([str(entry["state"]) for entry in creatures.values()]), "creatures": creatures}
     return summary
