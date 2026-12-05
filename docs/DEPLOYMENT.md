@@ -141,7 +141,7 @@ dc exec app python -m app.account.delete        # asks for the account ID
 dc exec app python -m app.account.export        # writes /data/exports/<steamid>.zip (volume `appdata`), or add --email person@example.com
 dc exec app python -m app.account.show
 dc exec app python -m app.wallpaper.delete
-dc exec app python -m app.doesthedogdie.purge_stale  # stored DoesTheDogDie answers older than 30 days: a DRY RUN; add --execute to delete (schedule it daily on the host, e.g. with cron)
+dc exec app python -m app.doesthedogdie.purge_stale  # stored DoesTheDogDie answers older than 30 days: a DRY RUN; add --execute to delete (schedule it daily on the host, e.g. with cron); `--appid N` or `--all` instead of by age forgets one game / every game, so the next press asks them again
 dc exec app python -m app.account.purge_inactive    # inactive accounts: a DRY RUN; not in effect yet, see "Inactive accounts" in ARCHITECTURE.md before using --execute
 ```
 

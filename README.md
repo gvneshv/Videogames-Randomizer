@@ -211,7 +211,7 @@ All of them except `purge_inactive` (which acts on many accounts at once) identi
 | `python -m app.account.show` | read-only: SteamID, display name, dates and the whole library (no choices, no ID), to compare with what the requester says; `--no-games` hides the list |
 | `python -m app.account.export` | a copy of the data as a ZIP, saved or e-mailed (above) |
 | `python -m app.account.cleanup_exports` | deletes old saved copies (above) |
-| `python -m app.doesthedogdie.purge_stale` | dry run by default: counts the stored DoesTheDogDie answers older than 30 days; `--execute` deletes them (run it daily, their terms limit how long we keep them) |
+| `python -m app.doesthedogdie.purge_stale` | dry run by default: counts the stored DoesTheDogDie answers older than 30 days; `--execute` deletes them (run it daily, their terms limit how long we keep them); `--appid N` / `--all` delete one game's / every game's answers regardless of age |
 | `python -m app.account.purge_inactive` | dry run by default: lists accounts unused for 12 months; `--execute --notice-published YYYY-MM-DD` deletes them (needs a 30-day-old notice); not in effect yet |
 
 Their output is personal data: do not paste it into tickets or chats.
