@@ -966,13 +966,20 @@ def get_game_details(db: Session, appid: int) -> GameDetails | None:
     return db.get(GameDetails, appid)
 
 
-def get_content_flags(db: Session, appid: int, newer_than: datetime.datetime) -> dict[int, tuple[int, int]] | None:
-    """The stored DoesTheDogDie counts of a game as topic id -> (yes, no),
-    or None when nothing is stored or the copy is older than `newer_than` (it must then be asked for again)."""
+class StoredFlags(NamedTuple):
+    """A game's stored DoesTheDogDie copy:
+    the counts as topic id -> (yes, no), and whether an item of theirs was found for the game at all (`ddd_item_id` is NULL when not)."""
+
+    votes: dict[int, tuple[int, int]]
+    listed: bool
+
+
+def get_content_flags(db: Session, appid: int, newer_than: datetime.datetime) -> StoredFlags | None:
+    """The stored DoesTheDogDie copy of a game, or None when nothing is stored or the copy is older than `newer_than` (it must then be asked for again)."""
     rows = list(db.scalars(select(GameContentFlag).where(GameContentFlag.appid == appid)))
     if not rows or min(row.fetched_at for row in rows) < newer_than:
         return None
-    return {row.topic_id: (row.yes, row.no) for row in rows}
+    return StoredFlags({row.topic_id: (row.yes, row.no) for row in rows}, listed=all(row.ddd_item_id is not None for row in rows))
 
 
 def save_content_flags(db: Session, appid: int, votes: dict[int, tuple[int, int]], item_id: int | None) -> None:
@@ -992,6 +999,24 @@ def count_stale_content_flags(db: Session, cutoff: datetime.datetime) -> int:
 def delete_stale_content_flags(db: Session, cutoff: datetime.datetime) -> int:
     """Delete every stored count older than `cutoff`; returns how many rows went."""
     result = cast(CursorResult, db.execute(delete(GameContentFlag).where(GameContentFlag.fetched_at < cutoff)))
+    db.commit()
+    return result.rowcount
+
+
+def count_content_flag_games(db: Session, appid: int | None = None) -> int:
+    """How many games have stored counts: all of them, or (with `appid`) 0 or 1."""
+    query = select(func.count(func.distinct(GameContentFlag.appid)))
+    if appid is not None:
+        query = query.where(GameContentFlag.appid == appid)
+    return db.scalar(query) or 0
+
+
+def delete_content_flags(db: Session, appid: int | None = None) -> int:
+    """Delete the stored counts of one game (`appid`) or of every game, so the next press of the button asks DoesTheDogDie.com again; returns how many rows went."""
+    statement = delete(GameContentFlag)
+    if appid is not None:
+        statement = statement.where(GameContentFlag.appid == appid)
+    result = cast(CursorResult, db.execute(statement))
     db.commit()
     return result.rowcount
 

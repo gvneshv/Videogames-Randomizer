@@ -128,14 +128,25 @@ def test_a_press_also_deletes_other_games_copies_that_are_past_the_limit(client,
     assert {row.appid for row in db.scalars(select(GameContentFlag))} == {10}
 
 
+def test_a_game_that_was_found_but_has_no_votes_is_nodata_not_unlisted(client, ddd_stub):
+    ddd_stub["votes"] = {topic: (0, 0) for topic in logic.ALL_TOPIC_IDS}  # item_id stays 77: their page exists, nobody has voted
+
+    first = client.post("/games/10/content-flags")
+    stored = client.get("/games/10/details")
+
+    assert {t["state"] for t in first.json()["topics"].values()} == {"nodata"}
+    assert {t["state"] for t in stored.json()["content_flags"]["topics"].values()} == {"nodata"}
+
+
 def test_no_match_is_stored_as_zero_votes_so_it_is_not_asked_again(client, ddd_stub, db):
     ddd_stub["item_id"] = None
     ddd_stub["votes"] = {topic: (0, 0) for topic in logic.ALL_TOPIC_IDS}
 
     first = client.post("/games/10/content-flags")
-    client.post("/games/10/content-flags")
 
-    assert {t["state"] for t in first.json()["topics"].values()} == {"nodata"}
+    assert {t["state"] for t in first.json()["topics"].values()} == {"unlisted"}  # not found there is not the same as "found, nobody voted"
+    second = client.post("/games/10/content-flags")
+    assert {t["state"] for t in second.json()["topics"].values()} == {"unlisted"}  # and the stored copy says it too
     assert len(ddd_stub["calls"]) == 1
     assert {r.ddd_item_id for r in db.scalars(select(GameContentFlag))} == {None}
     assert len(db.scalars(select(GameContentFlag)).all()) == 4

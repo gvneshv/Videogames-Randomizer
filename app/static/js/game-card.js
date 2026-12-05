@@ -492,12 +492,15 @@
     { key: "snakes", symbol: "gc-i-snake", label: "capSnakes" },
     { key: "other", symbol: "gc-i-bug", label: "capOther" },
   ];
-  /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words. */
+  /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words.
+   The words never carry vote counts: a game can have several items on DoesTheDogDie.com whose votes we add up,
+   and a bare number would suggest a precision it does not have. */
   var WARN_STATES = {
     reported: { mark: "gc-i-tick", label: "warnReported" },
     disputed: { mark: "gc-i-wave", label: "warnDisputed" },
     absent: { mark: "gc-i-slash", label: "warnAbsent" },
     nodata: { mark: "", label: "warnNodata" },
+    unlisted: { mark: "", label: "warnUnlisted" },
   };
 
   /* The loader: a row of random characters that runs from left to right while the server asks.
@@ -584,17 +587,11 @@
       var entry = topics[warning.key] || {};
       var known = WARN_STATES[entry.state] || WARN_STATES.nodata;
       var state = WARN_STATES[entry.state] ? entry.state : "nodata";
-      var yes = Number.isInteger(entry.yes) ? entry.yes : 0;
-      var no = Number.isInteger(entry.no) ? entry.no : 0;
       var caption = text[warning.label];
       badge(
         warning.symbol,
         caption,
-        fill(text[known.label], {
-          topic: caption,
-          yes: String(yes),
-          no: String(no),
-        }),
+        fill(text[known.label], { topic: caption }),
         state,
         known.mark,
         phobiaBadges,

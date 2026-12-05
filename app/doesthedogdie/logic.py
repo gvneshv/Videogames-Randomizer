@@ -51,7 +51,9 @@ REPORTED_SHARE = 0.75
 ABSENT_SHARE = 0.25
 
 #: The words of a badge's state, which the page maps to a mark and a caption (never colour alone).
-REPORTED, ABSENT, DISPUTED, NO_DATA = "reported", "absent", "disputed", "nodata"
+#: `nodata` = the game is on DoesTheDogDie.com but nobody has voted on this topic;
+#: `unlisted` = we found no item for the game there at all (a different thing to tell the person: "nothing reported" and "not looked up there" must not read the same).
+REPORTED, ABSENT, DISPUTED, NO_DATA, UNLISTED = "reported", "absent", "disputed", "nodata", "unlisted"
 
 
 ROMAN = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
@@ -159,12 +161,13 @@ def badge_state(yes: int, no: int) -> str:
     return DISPUTED
 
 
-def summarise(rows: dict[int, tuple[int, int]]) -> dict[str, dict[str, int | str]]:
+def summarise(rows: dict[int, tuple[int, int]], listed: bool = True) -> dict[str, dict[str, int | str]]:
     """The page's three badges from stored counts (topic id -> (yes, no)): `{"spiders": {"state", "yes", "no"}, ...}`.
-    A key that adds up several topics sums their votes first, so one bug report and one crocodile report are two votes for "other", not two badges."""
+    A key that adds up several topics sums their votes first, so one bug report and one crocodile report are two votes for "other", not two badges.
+    `listed` is False when no item of DoesTheDogDie.com matched the game: every badge is then `unlisted`, whatever the (zero) counts say."""
     summary: dict[str, dict[str, int | str]] = {}
     for key, topic_ids in TOPICS.items():
         yes = sum(rows.get(topic_id, (0, 0))[0] for topic_id in topic_ids)
         no = sum(rows.get(topic_id, (0, 0))[1] for topic_id in topic_ids)
-        summary[key] = {"state": badge_state(yes, no), "yes": yes, "no": no}
+        summary[key] = {"state": badge_state(yes, no) if listed else UNLISTED, "yes": yes, "no": no}
     return summary

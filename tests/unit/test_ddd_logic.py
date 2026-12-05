@@ -127,4 +127,7 @@ def test_other_adds_bugs_and_crocodiles_before_judging():
     assert summary["snakes"] == {"state": ABSENT, "yes": 0, "no": 9}
     assert summary["other"] == {"state": REPORTED, "yes": 3, "no": 1}  # 3 of 4 votes, summed over both topics
     assert logic.summarise({})["spiders"]["state"] == NO_DATA
+    unlisted = logic.summarise({165: (0, 0)}, listed=False)
+    assert {entry["state"] for entry in unlisted.values()} == {"unlisted"}  # no item found: not "no votes"
+    assert logic.summarise({165: (0, 0)}, listed=True)["spiders"]["state"] == NO_DATA
     assert list(summary) == ["spiders", "snakes", "other"]

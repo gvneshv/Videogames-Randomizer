@@ -17,14 +17,13 @@ def cutoff() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=logic.FLAGS_MAX_AGE_DAYS)
 
 
-def answer(rows: dict[int, tuple[int, int]] | None) -> dict:
+def answer(stored: crud.StoredFlags | None) -> dict:
     """What the page gets: `{"enabled": bool, "topics": {...} or null}`; null means "never checked" (the button is shown)."""
-    return {"enabled": client.enabled(), "topics": logic.summarise(rows) if rows is not None else None}
+    return {"enabled": client.enabled(), "topics": logic.summarise(stored.votes, stored.listed) if stored is not None else None}
 
 
 async def flags_for_details(db: Session, appid: int) -> dict:
-    """The part of the details answer: whether the feature is on and, if a fresh copy is stored, the three badges.
-    Never calls DoesTheDogDie."""
+    """The part of the details answer: whether the feature is on and, if a fresh copy is stored, the three badges. Never calls DoesTheDogDie."""
     if not client.enabled():
         return {"enabled": False, "topics": None}
     return answer(await run_db(crud.get_content_flags, db, appid, cutoff()))

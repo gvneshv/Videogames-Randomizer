@@ -55,4 +55,4 @@ async def check_content_flags(request: Request, appid: int, steamid: CurrentStea
     # The card already ignores an old one; this also deletes the old ones of every game whenever anyone presses the button,
     # so the table cannot hold a stale copy for long while the feature is in use (`python -m app.doesthedogdie.purge_stale`, run daily, covers the quiet periods).
     await run_db(crud.delete_stale_content_flags, db, cutoff())
-    return answer(votes)
+    return answer(crud.StoredFlags(votes, listed=found.item_id is not None))
