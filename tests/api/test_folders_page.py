@@ -525,7 +525,7 @@ def test_a_badge_state_is_never_told_by_colour_alone():
     assert has('layers.push("gc-i-tick")', 'layers.push("gc-i-wave")', 'layers.push("gc-i-slash")')
     assert has("item.title = words;", 'hidden.className = "visually-hidden";')
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon, \.gc-badge\[data-state="nodata"\] \.gc-icon \{[^}]*stroke-dasharray', css)
+    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon, \.gc-badge\[data-state="nodata"\] \.gc-icon, \.gc-badge\[data-state="unlisted"\] \.gc-icon \{[^}]*stroke-dasharray', css)
 
 
 def test_the_content_warnings_have_their_own_field_with_a_button_a_loader_and_the_credit():
@@ -544,13 +544,17 @@ def test_the_content_warnings_have_their_own_field_with_a_button_a_loader_and_th
 def test_the_content_warning_badges_use_marks_and_never_say_safe():
     """Reported = tick, disputed = wave, absent = slash, no data = dashed icon (the stylesheet), and the words are a tooltip and hidden text like the platform badges."""
     assert has('reported: { mark: "gc-i-tick", label: "warnReported" }', 'disputed: { mark: "gc-i-wave", label: "warnDisputed" }')
-    assert has('absent: { mark: "gc-i-slash", label: "warnAbsent" }', 'nodata: { mark: "", label: "warnNodata" }')
+    assert has('absent: { mark: "gc-i-slash", label: "warnAbsent" }', 'nodata: { mark: "", label: "warnNodata" }', 'unlisted: { mark: "", label: "warnUnlisted" }')
+    for attribute in ("reported", "absent", "disputed", "nodata", "unlisted"):
+        words = re.search(rf'data-warn-{attribute}="([^"]*)"', INDEX)
+        assert words is not None and "{topic}" in words.group(1), attribute
+        assert "{yes}" not in words.group(1) and "{no}" not in words.group(1), attribute  # no vote counts in the words: duplicate items on their site are added up
     for symbol in ("gc-i-spider", "gc-i-snake", "gc-i-bug"):
         assert f'<symbol id="{symbol}"' in ICONS and f'"{symbol}"' in GAME_CARD_JS, symbol
     attributes = re.findall(r'data-(?:warn|cap|phobia)-[a-z-]+="([^"]*)"', INDEX)
     assert attributes and not any(re.search(r"\b(safe|confirmed|verified|guarantee)", words, re.I) for words in attributes)
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    for state in ("reported", "disputed", "absent", "nodata"):
+    for state in ("reported", "disputed", "absent", "nodata", "unlisted"):
         assert f'.gc-badge[data-state="{state}"]' in css, state
 
 
@@ -578,9 +582,11 @@ def test_the_card_border_has_a_sliding_light_that_stops_for_reduced_motion():
 
 def test_the_key_lines_are_set_apart_and_the_content_warnings_sit_under_the_availability_badges():
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    legend = re.search(r"\.gc-legend \{[^}]*\}", css)
+    legend = re.search(r"\.dialog \.gc-legend \{[^}]*\}", css)
     assert legend is not None and "border" not in legend.group(0)  # a line above it read as part of the ProtonDB button
-    assert "  .gc-legend { grid-column: 2; margin-top: 0; }" in css and "  .gc-side .gc-cover-box { grid-row: 1 / span 2; }" in css  # phones: the key sits right under the badges, beside the cover
+    assert "margin: 1rem 0 0;" in legend.group(0)  # `.dialog p` (app.css) is more specific than a bare `.gc-legend` and zeroed this margin, hence the `.dialog` in front
+    assert "\n.dialog p { margin: 0 0 1rem; }" in (ROOT / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")  # the rule being outranked: if it goes, the prefix may too
+    assert "  .dialog .gc-side > .gc-legend { grid-column: 2; margin-top: 0; }" in css and "  .gc-side .gc-cover-box { grid-row: 1 / span 2; }" in css  # phones: the key sits right under the badges, beside the cover
     assert "Dashed" not in INDEX and INDEX.count("Greyed out: no data.") == 2
     side = INDEX[INDEX.index('<aside class="gc-side"'):INDEX.index('<div class="gc-main"')]
     assert side.index('id="game-card-legend"') < side.index('id="game-card-phobia"')  # same column, below the platform badges and their key

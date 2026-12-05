@@ -117,12 +117,12 @@
  * The marks, not the colours, carry the meaning. */
 .gc-badge[data-state="reported"] { color: var(--color-error); }
 .gc-badge[data-state="disputed"] { color: var(--color-text); }
-.gc-badge[data-state="absent"], .gc-badge[data-state="nodata"] { color: var(--color-muted); }
+.gc-badge[data-state="absent"], .gc-badge[data-state="nodata"], .gc-badge[data-state="unlisted"] { color: var(--color-muted); }
 .gc-badge .gc-cap { color: var(--color-text); overflow-wrap: break-word; }
 /* Drawn on a 256-unit grid: the stroke and caps are set here once, and the shapes in the sprite (templates/_icons.html) inherit them. */
 .gc-icon { width: 2.75rem; height: 2.75rem; fill: none; stroke: currentColor; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
-/* "No data": the same icon with a dashed outline. */
-.gc-badge[data-state="unknown"] .gc-icon, .gc-badge[data-state="nodata"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
+/* "No data" (and "not listed" on DoesTheDogDie.com): the same icon with a dashed outline. */
+.gc-badge[data-state="unknown"] .gc-icon, .gc-badge[data-state="nodata"] .gc-icon, .gc-badge[data-state="unlisted"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
 /* The mark in the corner is a filled disc with the tick or wave cut out of it,
  * and the slash has a ring of the dialog's own colour so it stays clear of the shapes under it. */
 .gc-disc { fill: currentColor; stroke: var(--color-surface); stroke-width: 10; }
@@ -135,8 +135,7 @@
 .gc-pill a[data-state="ok"] { border-color: var(--color-accent); color: var(--color-text); }
 .gc-pill a[data-state="bad"] { border-color: var(--color-error); color: var(--color-error); }
 .gc-pill a[data-state="unknown"] { border-style: dashed; }
-/* The content-warnings field under the platform badges:
- * heading, then the button (centred), or the running characters while asking, or the three badges once answered. */
+/* The content-warnings field under the platform badges: heading, then the button (centred), or the running characters while asking, or the three badges once answered. */
 .gc-phobia { margin: 1rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--color-border); text-align: center; }
 .gc-phobia[hidden] { display: none; }
 .gc-phobia-title { margin: 0 0 0.5rem; font-size: 0.9rem; font-weight: 600; color: var(--color-muted); }
@@ -156,9 +155,11 @@
 .gc-matrix span { display: inline-block; width: 1.2em; text-align: center; transform: scaleX(-1); }
 .gc-matrix span:last-child { color: var(--color-text); }
 /* The keys under the badges:
- * smaller and muted, with room above them so they read as a key to the icons and not as part of the ProtonDB button (no line: it looked like part of that button). */
-.gc-legend { margin: 1rem 0 0; color: var(--color-muted); font-size: 0.75rem; text-align: center; }
-.gc-phobia .gc-legend { margin-top: 0.9rem; }
+ * smaller and muted, with room above them so they read as a key to the icons and not as part of the ProtonDB button (no line: it looked like part of that button).
+ * The selectors start with `.dialog` on purpose: `.dialog p` (app.css) zeroes the top margin of every paragraph in a dialog and is more specific than a bare class,
+ * so a bare `.gc-legend` never won. */
+.dialog .gc-legend { margin: 1rem 0 0; color: var(--color-muted); font-size: 0.75rem; text-align: center; }
+.dialog .gc-phobia .gc-legend { margin-top: 0.9rem; }
 .gc-pick { margin: 0 0 0.25rem; color: var(--color-accent); font-size: 1.1rem; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
 .gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
@@ -195,7 +196,7 @@
   .gc-side .gc-cover-box { width: auto; margin-inline: 0; }
   /* The key belongs to the badges, so it sits in the badges' column right under them, beside the cover; the content warnings below take the whole width. */
   .gc-side .gc-cover-box { grid-row: 1 / span 2; }
-  .gc-legend { grid-column: 2; margin-top: 0; }
+  .dialog .gc-side > .gc-legend { grid-column: 2; margin-top: 0; }
   .gc-phobia { grid-column: 1 / -1; margin-top: 0.25rem; }
   .gc-main { overflow: visible; }
   .gc-thumb img { height: 6rem; }
