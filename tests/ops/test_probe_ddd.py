@@ -149,3 +149,66 @@ def test_best_hit_prefers_a_game_of_the_right_year_over_a_film():
     assert probe.best_hit(hits, None)["id"] == 3
     assert probe.best_hit([hits[0]], 2011)["id"] == 1  # only a film: still shown, the output says its type
     assert probe.best_hit([], 2011) is None
+
+
+CREATURE_TOPICS = [
+    {"id": 165, "name": "there are spiders"},
+    {"id": 900, "name": "a dog dies"},
+    {"id": 901, "name": "there are rats", "keywords": "rodent"},
+    {"id": 902, "name": "there is combat with pirates"},
+    {"id": 903, "name": "there are scary animals", "keywords": ["bats", "big cats"]},
+]
+
+
+class CreatureFake(Fake):
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        query = {key: values[0] for key, values in urllib.parse.parse_qs(url.query).items()}
+        Fake.seen.append((url.path, query | {"_key": self.headers.get("X-API-KEY", "")}))
+        if url.path == "/ddd/topics":
+            return self.reply(200, CREATURE_TOPICS)
+        if url.path == "/ddd/items":
+            return self.reply(200, [{"id": number, "name": "Grounded", "itemTypeId": 17, "releaseYear": 2022} for number in (5, 6)])
+        if url.path in ("/ddd/items/5", "/ddd/items/6"):
+            stats = [{"topicId": 165, "yesSum": 3, "noSum": 0}, {"topicId": 901, "yesSum": 2, "noSum": 1}, {"topicId": 902, "yesSum": 50, "noSum": 0}]
+            return self.reply(200, {"item": {"topicItemStats": stats}})
+        return self.reply(404, {"error": "not_found"})
+
+
+@pytest.fixture
+def creature_services():
+    Fake.seen = []
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CreatureFake)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+def test_creature_words_are_whole_words_and_the_name_wins():
+    assert probe.creature_words(CREATURE_TOPICS[3]) == {}  # "combat" is no bat, "pirates" no rats
+    assert probe.creature_words(CREATURE_TOPICS[2]) == {"rats / mice": "name"}
+    assert probe.creature_words(CREATURE_TOPICS[4]) == {"bats": "keywords", "big cats": "keywords", "cats": "keywords"}
+
+
+def test_creature_mode_adds_up_duplicate_items_and_lists_candidates_apart(creature_services):
+    code, text = run_probe(creature_services, "--creature-topics", "--games", "Grounded:2022")
+
+    assert code == 0 and KEY not in text
+    assert "5 topic(s) in total, 4 mention a creature word" in text
+    assert "creature topics listed: 2 of 4; the card's ids listed: 165 yes, 214 NO" in text
+    main, candidates = text.split("##### CANDIDATES")
+    assert "  165 | 6/0 | 1 | there are spiders" in main
+    assert "  901 | 4/2 | 1 | there are rats" in main
+    assert "  900 | 0/0 | 0 | a dog dies" in main
+    assert "there is combat" not in text
+    assert "big cats: 1 topic(s)" in candidates and "(word found in 'keywords')" in candidates
+    assert "1. DoesTheDogDie item types" not in text  # this mode replaces the usual four parts
+    assert not any(path.endswith("/GetTagList/v1/") for path, _ in Fake.seen)
+
+
+def test_creature_mode_has_its_own_default_games(creature_services):
+    run_probe(creature_services, "--creature-topics")
+
+    asked = {query["name"] for path, query in Fake.seen if path == "/ddd/items" and "name" in query}
+    assert asked == {probe.parse_game(text)[0] for text in probe.CREATURE_GAMES}

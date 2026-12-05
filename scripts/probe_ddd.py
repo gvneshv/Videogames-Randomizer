@@ -22,15 +22,29 @@ the free tier allows 30 a minute and 5,000 a month, this makes about 3 + 3 per g
 `/itemtypes`, `/topics`, then for each `--games` entry (`Name:Year`) a search by name and year, a plain search, and the details of the best hit; and the Steam tag list.
 Your key is never printed: it is replaced by `<key>` everywhere, like in the first probe.
 Answers are summarised, never dumped.
+
+`--creature-topics` is a separate, later question, and replaces the four parts above:
+
+    poetry run python -X utf8 -m scripts.probe_ddd --creature-topics --ddd-key YOUR_DOESTHEDOGDIE_KEY > creatures.txt 2>&1
+
+The card's "Other" pop-up needs the real topic ids behind each creature.
+This mode asks `/topics` once, lists every topic that mentions a creature word,
+then reads games full of animals (the way the app finds them: `logic.pick_items`, duplicates added up)
+and prints the votes per topic, so a dead topic can be told from a used one.
+It also shows whether `GET /items/{id}` already carries those topics' stats, which decides whether the pop-up costs extra requests.
+A word match is only a lead: "a dog dies" mentions a dog and is not about a dog being on screen, so a person picks the ids from the list.
+At most 1 + 6 requests per game.
 """
 
 import argparse
 import json
+import re
 import sys
 from typing import Any, TextIO
 
 import httpx
 
+from app.doesthedogdie import logic
 from scripts.probe_game_details import API_BASE, DDD_BASE, Probe
 from scripts.probe_wishlist import TIMEOUT
 
@@ -39,6 +53,36 @@ TOPIC_WORDS = ("spider", "snake", "arachn", "reptile", "insect", "bug")
 
 #: Grounded (spiders), Portal 2, Hollow Knight: games the first probe already used, so the answers can be compared.
 DEFAULT_GAMES = ("Grounded:2022", "Portal 2:2011", "Hollow Knight:2017")
+
+#: Games with plenty of animals in them, for `--creature-topics`: a topic nobody voted on even here is not worth a row.
+CREATURE_GAMES = ("Grounded:2022", "The Witcher 3: Wild Hunt:2015", "Red Dead Redemption 2:2019", "The Elder Scrolls V: Skyrim:2011", "Subnautica:2018", "Resident Evil 4:2023", "Elden Ring:2022")
+
+#: Creature -> the words that point at one of its topics, matched as whole words with an optional plural ("rat" must not find "pirate", "bat" must not find "combat").
+#: Spiders and snakes already have badges of their own; they are listed as a control, since their ids (165, 214) are known.
+CREATURES: dict[str, tuple[str, ...]] = {
+    "spiders (control)": ("spider", "arachnid", "arachnophobia", "tarantula"),
+    "snakes (control)": ("snake", "serpent"),
+    "insects / bugs": ("insect", "bug", "cockroach", "ant", "maggot", "mosquito", "mosquitoes"),
+    "dogs / wolves": ("dog", "wolf", "wolves"),
+    "rats / mice": ("rat", "mouse", "mice", "rodent"),
+    "sharks / sea monsters": ("shark", "sea monster", "sea creature", "kraken"),
+    "bees / wasps": ("bee", "wasp", "hornet"),
+    "bats": ("bat",),
+    "birds / crows": ("bird", "crow", "raven"),
+    "crabs / lobsters": ("crab", "lobster", "crustacean"),
+    "frogs / toads": ("frog", "toad", "amphibian"),
+    "crocodiles": ("crocodile", "alligator"),
+}
+#: Creatures that join only if DoesTheDogDie turns out to have enough topics and votes for them.
+CANDIDATE_CREATURES: dict[str, tuple[str, ...]] = {
+    "cats": ("cat", "kitten"),
+    "horses": ("horse",),
+    "bears": ("bear",),
+    "big cats": ("big cat", "lion", "tiger", "leopard", "panther"),
+    "dinosaurs": ("dinosaur",),
+    "chickens": ("chicken", "rooster"),
+    "butterflies": ("butterfly", "butterflies", "moth"),
+}
 
 #: What the documentation says an item has; anything else in an answer is reported as an extra field (a Steam link would show up there).
 DOCUMENTED_ITEM_KEYS = {"id", "name", "genres", "releaseYear", "itemTypeId", "itemTypeName", "tmdbId", "imdbId", "backgroundImage", "posterImage", "overview", "topicItemStats"}
@@ -97,6 +141,90 @@ def topic_matches(topics: list[Any]) -> list[Any]:
         if isinstance(topic, dict) and any(word in json.dumps(topic, default=str).lower() for word in TOPIC_WORDS):
             found.append(topic)
     return found
+
+
+def creature_words(topic: dict[str, Any]) -> dict[str, str]:
+    """The creatures a topic mentions -> the field that mentions it (the topic's `name` wins over any other field).
+    Every text field is searched, because which fields a topic has is not documented well enough to name them."""
+    texts = {key: value if isinstance(value, str) else json.dumps(value, default=str) for key, value in topic.items() if isinstance(value, (str, list, dict))}
+    fields = sorted(texts, key=lambda key: key != "name")
+    found: dict[str, str] = {}
+    for creature, words in {**CREATURES, **CANDIDATE_CREATURES}.items():
+        pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, words)) + r")(?:s|es)?\b", re.IGNORECASE)
+        field = next((key for key in fields if pattern.search(texts[key])), None)
+        if field is not None:
+            found[creature] = field
+    return found
+
+
+def item_votes(stats: list[Any]) -> dict[int, tuple[int, int]]:
+    """Topic id -> (yes, no) for every well-formed entry of an item's `topicItemStats` (`logic.votes_by_topic` keeps only the topics the card already shows)."""
+    votes: dict[int, tuple[int, int]] = {}
+    for entry in stats:
+        if isinstance(entry, dict) and all(isinstance(entry.get(key), int) for key in ("topicId", "yesSum", "noSum")):
+            votes[entry["topicId"]] = (entry["yesSum"], entry["noSum"])
+    return votes
+
+
+def run_creatures(ddd_key: str, games: list[tuple[str, int | None]], pause: float, base: str, out: TextIO) -> None:
+    """The `--creature-topics` mode (see the module docstring)."""
+    headers = {"X-API-KEY": ddd_key, "Accept": "application/json"}
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client:
+        probe = Probe(client, [ddd_key], 3, pause, out)
+        topics = as_list(probe.get("topics", f"{base}/topics", None, headers, shape=False))
+        matches: dict[int, tuple[str, dict[str, str]]] = {}  # topic id -> (name, creature -> field)
+        for topic in topics:
+            if isinstance(topic, dict) and isinstance(topic.get("id"), int):
+                words = creature_words(topic)
+                if words:
+                    matches[topic["id"]] = (str(topic.get("name")), words)
+        probe.say(f"{len(topics)} topic(s) in total, {len(matches)} mention a creature word")
+        if not matches:
+            probe.say("Nothing to count. Paste everything above this line back into the chat.")
+            return
+
+        totals = {topic_id: [0, 0, 0] for topic_id in matches}  # yes, no, games with at least one "yes"
+        for name, year in games:
+            probe.say(f"\n##### {name!r}, year {year}")
+            exact = {"name": name, **({"releaseYear": str(year)} if year else {})}
+            hits = as_list(probe.get("search by name and year", f"{base}/items", exact, headers, shape=False))
+            item_ids = logic.pick_items(hits, name, year)
+            if len(item_ids) < 2:  # the same second search as app/doesthedogdie/client.py
+                hits += as_list(probe.get("plain search", f"{base}/items", {"q": name}, headers, shape=False))
+                item_ids = logic.pick_items(hits, name, year)
+            if not item_ids:
+                probe.say("no item the app would take for this game")
+                continue
+            summed: dict[int, tuple[int, int]] = {}
+            for item_id in item_ids:
+                detail = probe.get(f"item {item_id}", f"{base}/items/{item_id}", None, headers, shape=False)
+                inner = detail.get("item") if isinstance(detail, dict) and isinstance(detail.get("item"), dict) else detail
+                stats = inner.get("topicItemStats") if isinstance(inner, dict) else None
+                if not isinstance(stats, list):
+                    probe.say("no topicItemStats in that answer")
+                    continue
+                votes = item_votes(stats)
+                known = ", ".join(f"{topic_id} {'yes' if topic_id in votes else 'NO'}" for topic_id in logic.ALL_TOPIC_IDS)
+                probe.say(f"topicItemStats: {len(stats)} entr(ies); creature topics listed: {len(set(votes) & set(matches))} of {len(matches)}; the card's ids listed: {known}")
+                for topic_id in set(votes) & set(matches):
+                    yes, no = summed.get(topic_id, (0, 0))
+                    summed[topic_id] = (yes + votes[topic_id][0], no + votes[topic_id][1])
+            for topic_id, (yes, no) in summed.items():
+                totals[topic_id][0] += yes
+                totals[topic_id][1] += no
+                totals[topic_id][2] += yes > 0
+
+        for title, group in (("CREATURES", CREATURES), ("CANDIDATES (only if there is enough here)", CANDIDATE_CREATURES)):
+            probe.say(f"\n##### {title}: topic id | votes over all games above (yes/no) | games with a yes | name")
+            for creature in group:
+                rows = sorted((topic_id for topic_id, (_, words) in matches.items() if creature in words), key=lambda topic_id: (-totals[topic_id][0], topic_id))
+                probe.say(f"\n{creature}: {len(rows)} topic(s)")
+                for topic_id in rows:
+                    name, words = matches[topic_id]
+                    yes, no, seen = totals[topic_id]
+                    note = "" if words[creature] == "name" else f"   (word found in '{words[creature]}')"
+                    probe.say(f"  {topic_id:>5} | {yes}/{no} | {seen} | {name}{note}")
+        probe.say("\nDone. Paste everything above this line back into the chat.")
 
 
 def run(ddd_key: str, games: list[tuple[str, int | None]], pause: float, bases: dict[str, str], out: TextIO) -> None:
@@ -158,12 +286,18 @@ def run(ddd_key: str, games: list[tuple[str, int | None]], pause: float, bases: 
 def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
     parser = argparse.ArgumentParser(description="Show how games are found on DoesTheDogDie and where Steam's tag names come from (see the module docstring).")
     parser.add_argument("--ddd-key", required=True, help="DoesTheDogDie API key (never printed)")
-    parser.add_argument("--games", nargs="+", default=list(DEFAULT_GAMES), help='games as "Name:Year" (default: Grounded, Portal 2, Hollow Knight)')
+    parser.add_argument("--games", nargs="+", help='games as "Name:Year" (default: Grounded, Portal 2, Hollow Knight; with --creature-topics, a list of games full of animals)')
+    parser.add_argument("--creature-topics", action="store_true", help="list the topics about creatures and their votes, instead of the four usual parts")
     parser.add_argument("--pause", type=float, default=2.5, help="seconds between requests (default 2.5, the free tier allows 30 a minute)")
     parser.add_argument("--ddd-base", default=DDD_BASE, help=argparse.SUPPRESS)
     parser.add_argument("--api-base", default=API_BASE, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    run(args.ddd_key, [parse_game(text) for text in args.games], max(0.0, args.pause), {"ddd": args.ddd_base, "api": args.api_base}, out or sys.stdout)
+    games = [parse_game(text) for text in args.games or (CREATURE_GAMES if args.creature_topics else DEFAULT_GAMES)]
+    pause = max(0.0, args.pause)
+    if args.creature_topics:
+        run_creatures(args.ddd_key, games, pause, args.ddd_base, out or sys.stdout)
+    else:
+        run(args.ddd_key, games, pause, {"ddd": args.ddd_base, "api": args.api_base}, out or sys.stdout)
     return 0
 
 
