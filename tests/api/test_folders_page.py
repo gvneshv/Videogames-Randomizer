@@ -663,7 +663,7 @@ def test_the_loader_draws_with_the_shipped_subset_font_and_every_character_is_in
     assert (fonts / "m-plus-1-code-matrix.woff2").is_file() and (fonts / "OFL-m-plus-1-code.txt").is_file()
     css = (ROOT / "app" / "static" / "css" / "fonts.css").read_text(encoding="utf-8")
     assert 'font-family: "M PLUS 1 Code";' in css and 'url("../fonts/m-plus-1-code-matrix.woff2")' in css
-    match = re.search(r'var MATRIX_CHARS = "([^"]+)";', GAME_CARD_JS)
+    match = re.search(r'var MATRIX_CHARS =\s*"([^"]+)";', GAME_CARD_JS)  # \s*: a formatter moves a string this long onto its own line
     assert match is not None
     for char in match.group(1):
         assert ord(char) in (0x2B, 0x2D, 0x2A) or 0x30 <= ord(char) <= 0x39 or 0x3A <= ord(char) <= 0x3E or 0x30A2 <= ord(char) <= 0x30F3, char  # the unicode-range of the @font-face
