@@ -30,7 +30,7 @@ def test_different_names_stay_different():
 def test_the_exact_game_is_picked_and_the_film_of_the_same_name_is_not():
     hits = [hit(1, "Grounded", 2020, kind=1), hit(2, "Grounded", 2020)]
 
-    assert logic.pick_items(hits, "Grounded", 2022) == [2]  # the film is type 1, and 2020 is within three years of 2022
+    assert logic.pick_items(hits, "Grounded", 2022) == [2]  # the film is type 1, and 2020 is within the tolerance of 2022
 
 
 def test_roman_numerals_and_apostrophes_do_not_hide_a_game():
@@ -41,9 +41,22 @@ def test_roman_numerals_and_apostrophes_do_not_hide_a_game():
     assert logic.normalise("Final Fantasy VII") == "final fantasy 7" and logic.normalise("Mortal Kombat X") == "mortal kombat x"  # a lone X stays a letter
 
 
-def test_a_year_more_than_three_apart_is_no_match():
-    assert logic.pick_items([hit(2, "Grounded", 2018)], "Grounded", 2022) == []
-    assert logic.pick_items([hit(2, "Grounded", 2019)], "Grounded", 2022) == [2]  # exactly three: still the same game
+def test_a_year_more_than_five_apart_is_no_match():
+    assert logic.pick_items([hit(2, "Grounded", 2016)], "Grounded", 2022) == []
+    assert logic.pick_items([hit(2, "Grounded", 2017)], "Grounded", 2022) == [2]  # exactly five: still the same game
+    assert logic.pick_items([hit(20466, "Subnautica", 2014)], "Subnautica", 2018) == [20466]  # early access, as recorded 2026-12-08
+
+
+def test_a_remake_is_found_under_its_own_name_and_the_old_game_is_not_taken_for_it():
+    """Steam calls the 2023 game "Resident Evil 4"; DoesTheDogDie has "Resident Evil 4" (2005), "Resident Evil 4 Remake" (2023) and a TV show."""
+    hits = [hit(1813707, "Resident Evil 4", 2023, kind=16), hit(15175, "Resident Evil 4", 2005), hit(943978, "Resident Evil 4 Remake", 2023)]
+
+    assert logic.pick_items(hits, "Resident Evil 4", 2023) == [943978]
+    assert logic.pick_items(hits, "Resident Evil 4", 2005) == [15175]
+    assert logic.pick_items([hit(1, "Portal 2 Remastered", 2011)], "Portal 2", 2011) == [1]
+    assert logic.pick_items([hit(1, "Remake", 2011)], "Remake", 2011) == [1]  # the word alone is a name
+    assert logic.pick_items([hit(1, "Dead Space", 2023)], "Dead Space Remake", 2023) == [1]  # the other way round: Steam has the suffix
+    assert logic.pick_items([hit(1, "Portal Remake Edition", 2011)], "Portal Edition", 2011) == []  # only a trailing word is ignored
 
 
 def test_the_other_alone_in_the_dark_games_are_not_taken():

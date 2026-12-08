@@ -63,8 +63,10 @@ ALL_TOPIC_IDS: tuple[int, ...] = (
 #: A stored answer is shown, and trusted, for this long; their terms ask for a refresh at least every 30 days, and the purge command deletes older rows.
 FLAGS_MAX_AGE_DAYS = 30
 
-#: Years may differ by this much between Steam and them (early access: Grounded is 2020 there and 2022 on Steam).
-YEAR_TOLERANCE = 3
+#: Years may differ by this much between Steam and them: they date a game from its early access, Steam from the release we hold
+#: (Grounded is 2020 there and 2022 on Steam; Subnautica 2014 and 2018, found by `scripts/probe_ddd.py` on 2026-12-08).
+#: Not wider: a remake of the same name is 10 years or more away (Resident Evil 4: 2005 and 2023), and the year is all that tells them apart.
+YEAR_TOLERANCE = 5
 
 #: At least this many votes before a topic is called anything but "no data".
 #: One report is a report (the card shows the counts, so "1 yes, 0 no" is plain to see);
@@ -110,6 +112,12 @@ def _year(hit: dict[str, Any]) -> int | None:
     return int(value) if isinstance(value, str) and value.strip().isdigit() else None
 
 
+def _base_name(name: str) -> str:
+    """A normalised name without a trailing "remake" or "remastered": Steam's "Resident Evil 4" (2023) is "Resident Evil 4 Remake" there.
+    The old game of that name is kept apart by the year, not by the name."""
+    return re.sub(r" (?:remake|remastered)$", "", name)
+
+
 def _is_video_game(hit: dict[str, Any]) -> bool:
     return str(hit.get("itemTypeId")) == str(VIDEO_GAME_TYPE_ID)
 
@@ -117,11 +125,12 @@ def _is_video_game(hit: dict[str, Any]) -> bool:
 def pick_items(hits: list[Any], name: str, year: int | None) -> list[int]:
     """The ids of the items that are this game, nearest release year first, at most `MAX_ITEMS`; an empty list when none is safe to take.
 
-    A hit counts when it is a video game, its normalised name equals ours, and, if both years are known, they are within `YEAR_TOLERANCE`.
+    A hit counts when it is a video game, its normalised name equals ours (a trailing "remake" or "remastered" aside),
+    and, if both years are known, they are within `YEAR_TOLERANCE`.
     A hit without a year is usable but comes after every hit that matches by year.
     The same id listed twice counts once.
     """
-    wanted = normalise(name)
+    wanted = _base_name(normalise(name))
     if not wanted:
         return []
     candidates: dict[int, int] = {}  # item id -> distance in years
@@ -130,7 +139,7 @@ def pick_items(hits: list[Any], name: str, year: int | None) -> list[int]:
             continue
         raw_id = hit.get("id")
         item_id = raw_id if isinstance(raw_id, int) and not isinstance(raw_id, bool) else int(raw_id) if isinstance(raw_id, str) and raw_id.isdigit() else None
-        if item_id is None or normalise(hit["name"]) != wanted:
+        if item_id is None or _base_name(normalise(hit["name"])) != wanted:
             continue
         theirs = _year(hit)
         if year is not None and theirs is not None:
