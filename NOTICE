@@ -47,7 +47,7 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    app/templates/_icons.html. Phosphor Icons is MIT licensed; its licence text is in app/static/icons/LICENSE-phosphor.txt, which ships with the site.
    The spider and snake icons in the content warnings are from https://uxwing.com (free licence: https://uxwing.com/license/; credit is appreciated, not required), path data unchanged.
    The footprints icon for the other creatures is drawn for this project.
-   The bug, dog, cat, horse, rat and shark icons in the creatures pop-up were supplied by the owner; path data unchanged, the cat drawn in one colour.
+   The bug, dog, cat, horse, rat, shark and crocodile icons in the creatures pop-up were supplied by the owner; path data unchanged, the cat drawn in one colour with its features cut out.
    The other two platform icons in the card (a laptop for Mac, a handheld for Steam Deck) are drawn for this project, and are deliberately not the logos of Apple or Valve.
 
 4. TRADEMARKS AND GAME CONTENT

@@ -506,8 +506,7 @@
     { key: "horses", symbol: "gc-i-horse", label: "capHorses" },
     { key: "rats", symbol: "gc-i-rat", label: "capRats" },
     { key: "sharks", symbol: "gc-i-shark", label: "capSharks" },
-    /* No icon of its own yet: it borrows the footprints. */
-    { key: "crocodiles", symbol: "gc-i-paws", label: "capCrocodiles" },
+    { key: "crocodiles", symbol: "gc-i-croc", label: "capCrocodiles" },
   ];
   /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words.
    The words never carry vote counts: a game can have several items on DoesTheDogDie.com whose votes we add up,
