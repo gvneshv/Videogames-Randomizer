@@ -70,6 +70,19 @@
  * Hidden by script when there are none to show. */
 .library-list li.completed-divider { display: block; padding: 0.35rem 0.8rem; border-top: 2px solid var(--color-accent); background: var(--color-bg); color: var(--color-accent); font: 700 0.75rem var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; }
 .row-complete[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+/* A long word breaks inside its own space rather than running under the buttons. */
+.library-list .game-name { min-width: 0; overflow-wrap: anywhere; }
+/* A narrow list (a phone, or a narrow column on a wide screen) gives the spacing to the name.
+   It asks how wide the LIST is, not the screen; the buttons and their text keep their size. */
+.library-list { container-type: inline-size; }
+@container (max-width: 26rem) {
+  .library-list label { gap: 0.35rem; padding: 0.5rem 0.2rem 0.5rem 0.35rem; }
+  .library-list label input { flex: none; margin: 0; }
+  .library-list .row-folder { width: 1.7rem; margin: 0; }
+  .library-list .row-complete, .library-list .row-hide, .library-list .row-bought { margin: 0 0.1rem 0 0; padding: 0.2rem 0.2rem; }
+  .library-list .row-complete { min-width: 4.8rem; margin: 0; }
+  .library-list .wishlist-price { margin-right: 0.2rem; }
+}
 /* The name opens the game card (js/game-card.js): a dotted underline on hover says it is more than text, the rest of the row still ticks. */
 .game-name { cursor: pointer; }
 .game-name:hover { text-decoration: underline dotted; }

@@ -578,6 +578,14 @@ def test_the_other_badge_is_a_button_that_opens_a_badge_per_creature():
     assert has("if (creatureDialog.open) {\n creatureDialog.close();")  # another game's card never keeps this one's list open
 
 
+def test_a_long_game_name_never_runs_under_the_row_buttons():
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+
+    assert re.search(r"\.library-list \.game-name\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere", css)
+    assert re.search(r"\.library-list\s*\{\s*container-type:\s*inline-size", css)  # without it the narrow-list spacing never applies
+    assert "@container (max-width:" in css
+
+
 def test_the_loader_is_a_row_of_random_characters_that_stands_still_for_reduced_motion():
     assert 'class="gc-matrix" id="game-card-phobia-loader" aria-hidden="true" hidden' in INDEX
     assert has("matrixTimer = window.setInterval(matrixStep, MATRIX_TICK_MS);")
