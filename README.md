@@ -253,6 +253,7 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
+- `docs/animation-preview.html` is a standalone page (not served by the app) for trying the planned row and counter animations (speed, intensity, direction, reduced motion) in the real themes.
 
 When the app sits behind Nginx, `/static/` can be served directly by Nginx from `app/static/`.
 

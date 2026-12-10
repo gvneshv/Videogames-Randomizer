@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Videogames Randomizer - animation preview</title>
+<!--
+  Standalone playground for the row and counter animations that are planned for the app. It is NOT served by the app (like theme-preview.html).
+
+  Open it straight from the repo (file://) or through any static server: it links the app's real stylesheets by relative path, so the rows, the buttons and the three
+  themes look exactly like the app. The animations themselves live in the <style> and <script> blocks below, written so they can be moved into
+  app/static/css and app/static/js unchanged once a variant is picked.
+
+  How the controls work:
+    - Speed divides every duration (2 = twice as fast). Intensity scales distances, angles and amplitudes. Aim picks the direction of wipes, rolls and shakes.
+    - "Reduce motion" does what the app must do for prefers-reduced-motion: no travel, no shake, only an instant state change and a short colour cue.
+      The real media query switches it on automatically.
+    - Each card has a "Pick" radio; the summary at the bottom lists the picks and every setting, ready to paste into the chat.
+-->
+<link rel="stylesheet" href="../app/static/css/fonts.css">
+<link rel="stylesheet" href="../app/static/css/themes.css">
+<link rel="stylesheet" href="../app/static/css/library.css">
+<style>
+:root { --spd: 1; --int: 1;
+  /* The app defines these in app.css, which is not linked here (its body and shell rules would fight the playground). Keep in sync. */
+  --font-head: "Exo 2", "Segoe UI", system-ui, sans-serif; --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --font-pixel: "Press Start 2P", "Courier New", monospace; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font: 400 1rem/1.5 var(--font-body); }
+h1, h2, h3 { font-family: var(--font-head); margin: 0; line-height: 1.15; }
+.page { max-width: 62rem; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+.panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: 1rem; }
+.panel > h2 { font-size: 1.15rem; margin-bottom: .3rem; }
+.note { color: var(--color-muted); font-size: .9rem; margin: 0 0 .8rem; }
+.controls { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; }
+.controls label { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.controls input[type=range] { width: 8rem; accent-color: var(--color-accent); }
+select, textarea { font: inherit; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: 6px; padding: .25rem .4rem; }
+textarea { width: 100%; min-height: 5.5rem; font-size: .85rem; }
+.btn { font: 700 .85rem var(--font-head); padding: .4rem .8rem; border-radius: 8px; cursor: pointer; border: 2px solid var(--color-accent); background: transparent; color: var(--color-accent); }
+.btn.primary { background: var(--color-accent); color: var(--color-on-accent); }
+.btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.badge { display: inline-block; padding: .1rem .5rem; border-radius: 6px; background: var(--color-accent); color: var(--color-on-accent); font: .75rem var(--font-pixel); }
+.cards { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); }
+.card { border: 1px solid var(--color-border); border-radius: 10px; padding: .7rem; background: var(--color-bg); min-width: 0; }
+.card header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; flex-wrap: wrap; }
+.card h3 { font-size: .95rem; }
+.card .tools { display: flex; gap: .5rem; align-items: center; font-size: .85rem; }
+/* The app's list rules (library.css) assume a scrolling panel; here the demo list is a plain box. */
+.demo { height: auto; max-height: none; overflow: visible; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; margin: 0; padding: 0; list-style: none; }
+.demo li { position: relative; }
+.demo .game-name { flex: 1; }
+
+/* ---------- 1. Handwritten checkbox: the stroke is drawn with a dash offset, so speed and "aim" need no JS ---------- */
+.hw { position: relative; flex: none; width: 1.5rem; height: 1.5rem; }
+.hw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.hw svg { width: 100%; height: 100%; overflow: visible; pointer-events: none; color: var(--color-accent); }
+.hw path, .hw line { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.hw .box { stroke: var(--color-border); stroke-width: 1.6; }
+.hw .ink { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset calc(var(--t, 380ms) / var(--spd)) ease-out; }
+.hw input:checked ~ svg .ink { stroke-dashoffset: 0; }
+.hw input:not(:checked) ~ svg .ink { transition-duration: calc(var(--t, 380ms) / var(--spd) / 2); } /* erasing is quicker than writing */
+.hw.rtl .ink { stroke-dashoffset: -1; }
+.hw.rtl input:checked ~ svg .ink { stroke-dashoffset: 0; }
+.hw-pencil svg { filter: url(#wobble); }
+.hw-pencil .ink { stroke-width: 1.3; opacity: .85; }
+.hw-marker svg { filter: url(#wobble); }
+.hw-marker .ink { stroke-width: 3.4; --t: 300ms; }
+.hw-scribble svg { filter: url(#wobble); }
+.hw-scribble .ink { stroke-width: 1.5; --t: 140ms; }
+.hw-scribble .ink:nth-of-type(2) { transition-delay: calc(110ms / var(--spd)); }
+.hw-scribble .ink:nth-of-type(3) { transition-delay: calc(220ms / var(--spd)); }
+.hw-scribble .ink:nth-of-type(4) { transition-delay: calc(330ms / var(--spd)); }
+.hw-scribble .ink:nth-of-type(5) { transition-delay: calc(440ms / var(--spd)); }
+.hw-scribble input:not(:checked) ~ svg .ink { transition-delay: 0ms; }
+.reduced .hw .ink { transition-duration: 0.01ms; transition-delay: 0ms; }
+
+/* ---------- 2. Counters ---------- */
+.counters { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; padding: .6rem; }
+.counter { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.num { display: inline-flex; font: 700 1.25rem/1 var(--font-pixel); color: var(--color-accent); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; padding: .35rem .4rem; }
+.dg { display: inline-block; height: 1em; width: .8em; overflow: hidden; position: relative; text-align: center; }
+.dg .strip { display: block; will-change: transform; }
+.dg .strip span { display: block; height: 1em; line-height: 1; }
+.dg.flip { perspective: 200px; overflow: visible; }
+.dg.flip .face { display: block; line-height: 1; transform-origin: 50% 50%; backface-visibility: hidden; }
+
+/* ---------- 3. Folder badge ---------- */
+.fbtn { position: relative; }
+.fbtn svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fbadge { position: absolute; top: -.15rem; right: -.2rem; min-width: .95rem; height: .95rem; padding: 0 .2rem; border-radius: 999px; background: var(--color-accent); color: var(--color-on-accent); font: 700 .6rem/.95rem var(--font-body); text-align: center; pointer-events: none; }
+
+/* ---------- 4/5. Fill + word, and the refusal ---------- */
+.fxbtn { position: relative; overflow: hidden; isolation: isolate; }
+.fxbtn .fill { position: absolute; inset: 0; z-index: -1; background: var(--color-accent); transform-origin: 0 50%; transform: scaleX(0); }
+.fxbtn .word { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; color: var(--color-on-accent); font-weight: 700; opacity: 0; white-space: nowrap; pointer-events: none; }
+.fxbtn .label { position: relative; }
+.fxbtn.done { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+.row-bought { min-width: 4.4rem; text-align: center; }
+.refused { background: color-mix(in srgb, var(--color-error) 22%, transparent); }
+.refused .row-bought { border-color: var(--color-error); color: var(--color-error); }
+.reduced .refused { outline: 2px solid var(--color-error); outline-offset: -2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+pre { margin: 0; white-space: pre-wrap; font: .8rem/1.5 ui-monospace, Consolas, monospace; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; padding: .6rem; }
+</style>
+</head>
+<body>
+<!-- One shared hand-drawn wobble. The displacement scale is set from the Intensity slider. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="wobble" x="-20%" y="-20%" width="140%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="4" result="n"/>
+    <feDisplacementMap id="wobble-map" in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<main class="page" id="page">
+  <section class="panel">
+    <h1>Animation preview</h1>
+    <p class="note">Everything here is a proposal. Play with the settings, pick one card per section with its radio button, then copy the summary at the bottom into the chat.</p>
+    <div class="controls">
+      <label>Theme <select id="theme"><option>midnight</option><option>console</option><option>neon</option></select></label>
+      <label>Speed <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"><output id="speed-o">1x</output></label>
+      <label>Intensity <input type="range" id="intensity" min="0.4" max="2" step="0.2" value="1"><output id="intensity-o">1x</output></label>
+      <label>Aim <select id="aim">
+        <option value="right">left to right</option><option value="left">right to left</option>
+        <option value="down">top to bottom</option><option value="up">bottom to top</option></select></label>
+      <label><input type="checkbox" id="reduce"> Reduce motion</label>
+      <button class="btn" id="replay-all" type="button">Replay everything</button>
+    </div>
+  </section>
+
+  <!-- 1 -->
+  <section class="panel" data-section="checkbox">
+    <h2>1. Handwritten checkbox</h2>
+    <p class="note">Tick and untick: the box is drawn once, the mark is written over it. "Aim" mirrors the stroke direction. Unticking erases faster than writing.</p>
+    <div class="cards" id="cards-checkbox"></div>
+  </section>
+
+  <!-- 2 -->
+  <section class="panel" data-section="counter">
+    <h2>2. Spinning counters</h2>
+    <p class="note">For "selected" and the pool size. Reel spins a few extra turns before it settles (intensity = extra turns); "aim" up/down is the roll direction.</p>
+    <div class="cards" id="cards-counter"></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="panel" data-section="folder">
+    <h2>3. Folder badge on a row</h2>
+    <p class="note">Shown when a game sits in a folder. Pop overshoots, drop falls in from above, fly comes from the side ("aim" picks the side).</p>
+    <div class="cards" id="cards-folder"></div>
+  </section>
+
+  <!-- 4 -->
+  <section class="panel" data-section="fill">
+    <h2>4. Fill with a random word: Completed and Bought</h2>
+    <p class="note">The button fills, a random word from your list flashes over it, then the button settles. For Bought the row then leaves the list. Edit the lists freely; the app would read them from a text file under app/static.</p>
+    <div class="cards" style="margin-bottom:.8rem">
+      <label class="card">Completed words (one per line)<textarea id="words-completed">Done!
+Nailed it
+One down
+Cleared
+GG
+Legend</textarea></label>
+      <label class="card">Bought words (one per line)<textarea id="words-bought">Yours!
+Added
+Bought!
+Secured
+Shelf-ready</textarea></label>
+    </div>
+    <div class="cards" id="cards-fill"></div>
+  </section>
+
+  <!-- 5 -->
+  <section class="panel" data-section="refuse">
+    <h2>5. Bought clicked on a game that is not bought</h2>
+    <p class="note">The check against Steam says "not yet". The row shakes and goes red; "aim" up/down shakes vertically, left/right horizontally.</p>
+    <div class="cards" id="cards-refuse"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Your picks</h2>
+    <pre id="summary" aria-live="polite"></pre>
+    <p><button class="btn primary" id="copy" type="button">Copy summary</button></p>
+  </section>
+</main>
+
+<script>
+"use strict";
+(function () {
+  var root = document.documentElement;
+  var page = document.getElementById("page");
+  var $ = function (id) { return document.getElementById(id); };
+  var S = { speed: 1, intensity: 1, aim: "right", reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
+  var picks = {};
+  var replays = []; /* every card registers a function that plays it again */
+
+  /* ---- settings ---- */
+  function applySettings() {
+    root.style.setProperty("--spd", S.speed);
+    root.style.setProperty("--int", S.intensity);
+    $("wobble-map").setAttribute("scale", String(2.2 * S.intensity));
+    page.classList.toggle("reduced", S.reduce);
+    document.querySelectorAll(".hw").forEach(function (h) { h.classList.toggle("rtl", S.aim === "left" || S.aim === "up"); });
+    $("speed-o").textContent = S.speed + "x";
+    $("intensity-o").textContent = S.intensity + "x";
+    summary();
+  }
+  /* ms for the current speed; reduced motion collapses everything to an instant change. */
+  function ms(base) { return S.reduce ? 1 : base / S.speed; }
+  function opts(base, extra) { var o = { duration: ms(base), fill: "both", easing: "ease-out" }; for (var k in extra) o[k] = extra[k]; return o; }
+  function sleep(t) { return new Promise(function (r) { setTimeout(r, t); }); }
+  function horizontal() { return S.aim === "left" || S.aim === "right"; }
+  function sign() { return S.aim === "right" || S.aim === "down" ? 1 : -1; }
+
+  $("theme").addEventListener("change", function (e) { root.setAttribute("data-theme", e.target.value); });
+  $("speed").addEventListener("input", function (e) { S.speed = +e.target.value; applySettings(); });
+  $("intensity").addEventListener("input", function (e) { S.intensity = +e.target.value; applySettings(); });
+  $("aim").addEventListener("change", function (e) { S.aim = e.target.value; applySettings(); });
+  $("reduce").checked = S.reduce;
+  $("reduce").addEventListener("change", function (e) { S.reduce = e.target.checked; applySettings(); });
+  $("replay-all").addEventListener("click", function () { replays.forEach(function (f) { f(); }); });
+
+  /* ---- card scaffold ---- */
+  function card(section, key, title, build) {
+    var host = $("cards-" + section);
+    var el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = '<header><h3></h3><span class="tools"><button class="btn" type="button">Replay</button>' +
+      '<label><input type="radio" name="pick-' + section + '"> Pick</label></span></header><ul class="library-list demo"></ul>';
+    el.querySelector("h3").textContent = title;
+    var list = el.querySelector("ul");
+    var play = build(list) || function () {};
+    el.querySelector(".btn").addEventListener("click", play);
+    el.querySelector("input").addEventListener("change", function () { picks[section] = key + " (" + title + ")"; summary(); });
+    host.appendChild(el);
+    replays.push(play);
+  }
+  function row(list, name, inner, cls) {
+    var li = document.createElement("li");
+    if (cls) li.className = cls;
+    li.innerHTML = inner.replace("{name}", name);
+    list.appendChild(li);
+    return li;
+  }
+
+  /* ---- 1. checkboxes ---- */
+  var BOX = '<path class="box" d="M4 5.2 Q12 3.6 20 4.6 L19.4 19.4 Q12 20.6 4.6 19 Z"/>';
+  var CHECK_SHAPES = {
+    pencil: BOX + '<path class="ink" pathLength="1" d="M6.2 12.8 L10.2 17 L19.5 5.5"/>',
+    marker: BOX + '<path class="ink" pathLength="1" d="M5.8 12.5 Q8 15 10.4 18 Q14 10 20 4.5"/>',
+    scribble: BOX + [7.2, 10.2, 13.2, 16.2, 19].map(function (x, i) {
+      return '<path class="ink" pathLength="1" d="M' + (x - 2.4) + ' ' + (i % 2 ? 18.2 : 6) + ' L' + x + ' ' + (i % 2 ? 6 : 18.2) + '"/>';
+    }).join("")
+  };
+  [["pencil", "Pencil tick"], ["marker", "Marker tick"], ["scribble", "Scribbled fill"]].forEach(function (v) {
+    card("checkbox", v[0], v[1], function (list) {
+      var inputs = [];
+      ["Hollow Knight", "Celeste", "Disco Elysium"].forEach(function (n, i) {
+        var li = row(list, n, '<label><span class="hw hw-' + v[0] + '"><input type="checkbox"><svg viewBox="0 0 24 24" aria-hidden="true">' + CHECK_SHAPES[v[0]] + '</svg></span><span class="game-name">{name}</span></label>');
+        var input = li.querySelector("input");
+        input.checked = i === 0;
+        inputs.push(input);
+      });
+      return function () { var i = inputs[1]; i.checked = false; setTimeout(function () { i.checked = true; }, 60); };
+    });
+  });
+
+  /* ---- 2. counters ---- */
+  /* A digit column is a strip of 5x(0-9) so a reel can spin up to three extra turns and still land on the right digit. */
+  function digitColumn(kind) {
+    var d = document.createElement("span");
+    d.className = "dg" + (kind === "flip" ? " flip" : "");
+    var strip = document.createElement("span");
+    if (kind === "flip") { strip.className = "face"; strip.textContent = "0"; }
+    else {
+      strip.className = "strip";
+      for (var r = 0; r < 5; r++) for (var n = 0; n < 10; n++) { var s = document.createElement("span"); s.textContent = n; strip.appendChild(s); }
+    }
+    d.appendChild(strip);
+    d._strip = strip; d._value = 0;
+    return d;
+  }
+  function setDigit(col, kind, to, instant) {
+    var strip = col._strip, from = col._value;
+    col._value = to;
+    if (kind === "flip") {
+      if (from === to) return;
+      if (instant || S.reduce) { strip.textContent = to; return; }
+      var out = strip.animate([{ transform: "rotateX(0)" }, { transform: "rotateX(" + sign() * -90 + "deg)" }], opts(140, { easing: "ease-in" }));
+      out.onfinish = function () {
+        strip.textContent = to;
+        strip.animate([{ transform: "rotateX(" + sign() * 90 + "deg)" }, { transform: "rotateX(0)" }], opts(160));
+      };
+      return;
+    }
+    /* the strip is positioned by index; "up" means the digits travel upwards (index grows) */
+    var base = 10 * 2, up = sign() > 0 ? 1 : -1;
+    function at(i) { return "translateY(" + (-i) + "em)"; }
+    var start = base + from;
+    if (instant || S.reduce || from === to) { strip.style.transform = at(base + to); return; }
+    var steps = up > 0 ? ((to - from + 10) % 10) : -((from - to + 10) % 10);
+    var extra = kind === "reel" ? Math.round(10 * Math.min(3, S.intensity * 1.2)) * up : 0;
+    var end = start + steps + extra;
+    strip.animate([{ transform: at(start) }, { transform: at(end) }],
+      opts(kind === "reel" ? 900 : 420, { easing: kind === "reel" ? "cubic-bezier(.15,.8,.25,1)" : "cubic-bezier(.3,.7,.3,1)" }))
+      .onfinish = function () { strip.style.transform = at(base + to); };
+  }
+  function counter(label, kind, start) {
+    var wrap = document.createElement("span");
+    wrap.className = "counter";
+    var num = document.createElement("span");
+    num.className = "num"; num.setAttribute("role", "status");
+    var c = { cols: [], kind: kind, value: start };
+    wrap.append(label + " ", num);
+    function show(v, instant) {
+      var s = String(Math.max(0, v));
+      while (c.cols.length < s.length) { var col = digitColumn(kind); c.cols.unshift(col); num.prepend(col); setDigit(col, kind, 0, true); }
+      var pad = c.cols.length - s.length;
+      c.cols.forEach(function (col, i) { setDigit(col, kind, i < pad ? 0 : +s[i - pad], instant); });
+      c.value = v;
+    }
+    c.el = wrap; c.set = show;
+    show(start, true);
+    return c;
+  }
+  [["odometer", "Odometer (smooth roll)"], ["reel", "Slot reel (extra spins)"], ["flip", "Flap (flip each digit)"]].forEach(function (v) {
+    card("counter", v[0], v[1], function (list) {
+      var li = row(list, "", '<label style="cursor:default"><span class="counters"></span></label>');
+      var box = li.querySelector(".counters");
+      var sel = counter("Selected", v[0], 12), pool = counter("Pool", v[0], 148);
+      var ctl = document.createElement("span");
+      ctl.style.cssText = "display:inline-flex;gap:.3rem;flex-wrap:wrap";
+      [["+1", 1], ["-1", -1], ["+10", 10], ["Random", null]].forEach(function (b) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "btn"; btn.textContent = b[0];
+        btn.addEventListener("click", function () { sel.set(b[1] === null ? Math.floor(Math.random() * 400) : Math.max(0, sel.value + b[1])); });
+        ctl.appendChild(btn);
+      });
+      box.append(sel.el, pool.el, ctl);
+      return function () { sel.set(Math.floor(Math.random() * 900)); pool.set(Math.floor(Math.random() * 900)); };
+    });
+  });
+
+  /* ---- 3. folder badge ---- */
+  var FOLDER_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></svg>';
+  [["pop", "Pop (overshoot)"], ["drop", "Drop in"], ["fly", "Fly in from the side"]].forEach(function (v) {
+    card("folder", v[0], v[1], function (list) {
+      var li = row(list, "Hades", '<label><input type="checkbox"><span class="game-name">{name}</span></label><button type="button" class="row-folder fbtn" aria-label="Folders">' + FOLDER_PLUS + '</button>');
+      var btn = li.querySelector(".fbtn"), badge = null;
+      function add() {
+        if (badge) return;
+        badge = document.createElement("span");
+        badge.className = "fbadge"; badge.textContent = "1";
+        btn.appendChild(badge);
+        var d = 22 * S.intensity, s = sign();
+        var frames = {
+          pop: [{ transform: "scale(0)" }, { transform: "scale(" + (1 + .6 * S.intensity) + ")", offset: .6 }, { transform: "scale(1)" }],
+          drop: [{ transform: "translateY(" + (-d) + "px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1, offset: .7 }, { transform: "translateY(" + (-d * .15) + "px)", offset: .85 }, { transform: "translateY(0)" }],
+          fly: [{ transform: "translate(" + (-s * d * 2) + "px," + (-d) + "px) scale(.4)", opacity: 0 }, { transform: "translate(0,0) scale(1)", opacity: 1 }]
+        }[v[0]];
+        badge.animate(S.reduce ? [{ opacity: 0 }, { opacity: 1 }] : frames, opts(v[0] === "pop" ? 420 : 480, { easing: v[0] === "pop" ? "ease-out" : "cubic-bezier(.3,1.4,.5,1)" }));
+      }
+      function remove() {
+        if (!badge) return;
+        var b = badge; badge = null;
+        b.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: S.reduce ? "scale(1)" : "scale(0)" }], opts(160)).onfinish = function () { b.remove(); };
+      }
+      btn.addEventListener("click", function () { badge ? remove() : add(); });
+      return function () { remove(); setTimeout(add, ms(220)); };
+    });
+  });
+
+  /* ---- 4. fill + word ---- */
+  function wordsOf(id) { return $(id).value.split("\n").map(function (w) { return w.trim(); }).filter(Boolean); }
+  var lastWord = {};
+  function pickWord(kind) {
+    var all = wordsOf("words-" + kind);
+    if (!all.length) return "";
+    var w;
+    do { w = all[Math.floor(Math.random() * all.length)]; } while (all.length > 1 && w === lastWord[kind]);
+    return (lastWord[kind] = w);
+  }
+  /* A fill layer scaled along the aim axis: transform-origin sits on the side it starts from. */
+  function fillFrames(style) {
+    var h = horizontal(), s = sign(), o = h ? (s > 0 ? "0 50%" : "100% 50%") : (s > 0 ? "50% 0" : "50% 100%");
+    var from = h ? "scaleX(0)" : "scaleY(0)", to = h ? "scaleX(1)" : "scaleY(1)";
+    return { origin: o, frames: [{ transform: from }, { transform: to }] };
+  }
+  function runFill(btn, style, kind) {
+    var fill = btn.querySelector(".fill"), word = btn.querySelector(".word"), label = btn.querySelector(".label");
+    var f = fillFrames(style);
+    word.textContent = pickWord(kind);
+    fill.style.transformOrigin = f.origin;
+    btn.classList.remove("done");
+    var anims = [];
+    if (style === "ink") {
+      /* grows from the middle in every direction; "aim" does not apply */
+      fill.style.transformOrigin = "50% 50%"; fill.style.borderRadius = "50%";
+      anims.push(fill.animate([{ transform: "scale(0)" }, { transform: "scale(2.6)" }], opts(520, { easing: "cubic-bezier(.4,0,.2,1)" })));
+    } else if (style === "liquid") {
+      fill.style.borderRadius = "0"; fill.style.transformOrigin = sign() > 0 ? "50% 100%" : "50% 0";
+      anims.push(fill.animate([{ transform: "scaleY(0)", borderRadius: "50% 50% 0 0 / 30% 30% 0 0" }, { transform: "scaleY(1.05)", borderRadius: "50% 50% 0 0 / 18% 18% 0 0", offset: .85 }, { transform: "scaleY(1)", borderRadius: "0" }], opts(700, { easing: "cubic-bezier(.3,.6,.4,1)" })));
+    } else {
+      fill.style.borderRadius = "0";
+      anims.push(fill.animate(f.frames, opts(480)));
+    }
+    var wordAnim = word.animate(S.reduce ? [{ opacity: 1 }, { opacity: 1 }] : [
+      { opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "scale(" + (1 + .2 * S.intensity) + ")", offset: .35 }, { opacity: 1, transform: "scale(1)", offset: .7 }, { opacity: 0, transform: "scale(1)" }],
+      opts(S.reduce ? 600 : 1300, { easing: "linear" }));
+    label.animate([{ opacity: 1 }, { opacity: 0, offset: .15 }, { opacity: 0, offset: .8 }, { opacity: 1 }], opts(1300, { easing: "linear" }));
+    return Promise.all(anims.map(function (a) { return a.finished; })).then(function () { return wordAnim.finished; }).then(function () {
+      fill.getAnimations().forEach(function (a) { a.cancel(); });
+      fill.style.transform = "scaleX(0)";
+    });
+  }
+  var FILL_STYLES = [["wipe", "Wipe (follows the aim)"], ["liquid", "Liquid rise (vertical)"], ["ink", "Ink drop (from the middle)"]];
+  FILL_STYLES.forEach(function (v) {
+    ["completed", "bought"].forEach(function (kind) {
+      card("fill", v[0] + "-" + kind, v[1] + " - " + (kind === "completed" ? "Completed" : "Bought"), function (list) {
+        var cls = kind === "completed" ? "row-complete" : "row-bought";
+        var text = kind === "completed" ? "Completed" : "Bought";
+        var li = row(list, "Celeste", '<label><input type="checkbox" checked><span class="game-name">{name}</span></label><button type="button" class="' + cls + ' fxbtn" aria-pressed="false"><span class="fill"></span><span class="word"></span><span class="label">' + text + '</span></button>');
+        var btn = li.querySelector(".fxbtn"), busy = false;
+        function play() {
+          if (busy) return; busy = true;
+          var on = kind === "completed" && btn.getAttribute("aria-pressed") === "true";
+          if (on) { btn.classList.remove("done"); btn.setAttribute("aria-pressed", "false"); busy = false; return; }
+          runFill(btn, v[0], kind).then(function () {
+            if (kind === "completed") { btn.classList.add("done"); btn.setAttribute("aria-pressed", "true"); busy = false; return; }
+            /* Bought: the row collapses away, then comes back so the demo can be replayed */
+            var h = li.offsetHeight;
+            var a = li.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], opts(300, { easing: "ease-in" }));
+            li.style.overflow = "hidden";
+            a.onfinish = function () { setTimeout(function () { a.cancel(); li.style.overflow = ""; busy = false; }, ms(700)); };
+          });
+        }
+        btn.addEventListener("click", play);
+        return play;
+      });
+    });
+  });
+
+  /* ---- 5. refusal ---- */
+  function shake(li, amp, style) {
+    var d = 9 * S.intensity * amp, h = horizontal(), p = function (x) { return h ? "translateX(" + x + "px)" : "translateY(" + x + "px)"; };
+    var frames = S.reduce ? [{ transform: "none" }, { transform: "none" }] :
+      style === "wobble" ? [{ transform: "rotate(0)" }, { transform: "rotate(" + (-1.6 * S.intensity) + "deg)" }, { transform: "rotate(" + (1.4 * S.intensity) + "deg)" }, { transform: "rotate(" + (-.9 * S.intensity) + "deg)" }, { transform: "rotate(" + (.5 * S.intensity) + "deg)" }, { transform: "rotate(0)" }] :
+      [0, -1, 1, -1, .7, -.4, 0].map(function (k) { return { transform: p(k * d) }; });
+    return li.animate(frames, opts(style === "nudge" ? 300 : 520, { easing: "ease-in-out" })).finished;
+  }
+  [["shake", "Shake and flash", 1], ["nudge", "Short nudge", .45], ["wobble", "Tilt wobble", 1]].forEach(function (v) {
+    card("refuse", v[0], v[1], function (list) {
+      var li = row(list, "Cyberpunk 2077", '<label style="cursor:default"><span class="game-name">{name}</span></label><span class="wishlist-price">29,99 EUR</span><button type="button" class="row-bought">Bought</button>');
+      var busy = false;
+      function play() {
+        if (busy) return; busy = true;
+        li.classList.add("refused");
+        li.animate([{ backgroundColor: "color-mix(in srgb, var(--color-error) 45%, transparent)" }, { backgroundColor: "color-mix(in srgb, var(--color-error) 22%, transparent)" }], opts(700));
+        shake(li, v[2], v[0]).then(function () { return sleep(ms(900)); }).then(function () { li.classList.remove("refused"); busy = false; });
+      }
+      li.querySelector(".row-bought").addEventListener("click", play);
+      return play;
+    });
+  });
+
+  /* ---- summary ---- */
+  function summary() {
+    var lines = ["Theme: " + $("theme").value, "Speed: " + S.speed + "x   Intensity: " + S.intensity + "x   Aim: " + $("aim").selectedOptions[0].textContent + "   Reduce motion: " + (S.reduce ? "on" : "off")];
+    ["checkbox", "counter", "folder", "fill", "refuse"].forEach(function (k) { lines.push(k + ": " + (picks[k] || "(nothing picked)")); });
+    $("summary").textContent = lines.join("\n");
+  }
+  $("theme").addEventListener("change", summary);
+  $("copy").addEventListener("click", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText($("summary").textContent).catch(function () {});
+  });
+  applySettings();
+})();
+</script>
+</body>
+</html>
