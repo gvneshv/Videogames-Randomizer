@@ -41,9 +41,11 @@ def test_roman_numerals_and_apostrophes_do_not_hide_a_game():
     assert logic.normalise("Final Fantasy VII") == "final fantasy 7" and logic.normalise("Mortal Kombat X") == "mortal kombat x"  # a lone X stays a letter
 
 
-def test_a_year_more_than_five_apart_is_no_match():
-    assert logic.pick_items([hit(2, "Grounded", 2016)], "Grounded", 2022) == []
-    assert logic.pick_items([hit(2, "Grounded", 2017)], "Grounded", 2022) == [2]  # exactly five: still the same game
+def test_a_year_more_than_ten_apart_is_no_match():
+    assert logic.pick_items([hit(2, "Grounded", 2011)], "Grounded", 2022) == []
+    assert logic.pick_items([hit(2, "Grounded", 2012)], "Grounded", 2022) == [2]  # exactly ten: still the same game (a game released in seasons, like The Long Dark: 2017 to 2026)
+    assert logic.pick_items([hit(30, "Prey", 2006), hit(31, "Prey", 2017)], "Prey", 2017) == [31]  # the two Preys are 11 years apart, so each keeps its own page
+    assert logic.pick_items([hit(40, "Resident Evil 4", 2005)], "Resident Evil 4", 2023) == []
     assert logic.pick_items([hit(20466, "Subnautica", 2014)], "Subnautica", 2018) == [20466]  # early access, as recorded 2026-12-08
 
 

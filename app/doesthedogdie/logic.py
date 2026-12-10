@@ -66,8 +66,11 @@ FLAGS_MAX_AGE_DAYS = 30
 
 #: Years may differ by this much between Steam and them: they date a game from its early access, Steam from the release we hold
 #: (Grounded is 2020 there and 2022 on Steam; Subnautica 2014 and 2018, found by `scripts/probe_ddd.py` on 2026-12-08).
-#: Not wider: a remake of the same name is 10 years or more away (Resident Evil 4: 2005 and 2023), and the year is all that tells them apart.
-YEAR_TOLERANCE = 5
+#: Ten, because a game released in seasons or episodes can take that long to be "done" (The Long Dark: first season 2017, last one 2026), and a miss shows as "unlisted".
+#: Not wider: the year is all that tells a game from a later one of the same name, and those are 11 years or more apart in the cases known
+#: (Resident Evil 4: 2005 and 2023; Prey: 2006 and 2017).
+#: Within ten with the same exact name and type, the nearest year comes first.
+YEAR_TOLERANCE = 10
 #: The same for a match that needed the "remake" or "remastered" word ignored: a remake has the year of the game it is, so there is no room for another one.
 REMAKE_YEAR_TOLERANCE = 1
 
