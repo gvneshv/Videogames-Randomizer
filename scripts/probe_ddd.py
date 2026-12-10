@@ -23,6 +23,10 @@ the free tier allows 30 a minute and 5,000 a month, this makes about 3 + 3 per g
 Your key is never printed: it is replaced by `<key>` everywhere, like in the first probe.
 Answers are summarised, never dumped.
 
+The games to try can be listed with `--games "Name:Year" ...`; `NAMING_GAMES` below is a ready list of confusingly named ones.
+Part 3 prints "THE APP WOULD TAKE" for each game: the items `logic.pick_items` accepts out of the hits, which is what the card would show.
+(The probe's "chosen for the details" line is its own simpler pick and only decides which item part 3 reads in full.)
+
 `--creature-topics` is a separate, later question, and replaces the four parts above:
 
     poetry run python -X utf8 -m scripts.probe_ddd --creature-topics --ddd-key YOUR_DOESTHEDOGDIE_KEY > creatures.txt 2>&1
@@ -53,6 +57,15 @@ TOPIC_WORDS = ("spider", "snake", "arachn", "reptile", "insect", "bug")
 
 #: Grounded (spiders), Portal 2, Hollow Knight: games the first probe already used, so the answers can be compared.
 DEFAULT_GAMES = ("Grounded:2022", "Portal 2:2011", "Hollow Knight:2017")
+#: Names that are easy to mix up, for `--games`, as Steam spells them (the app's year comes from Steam):
+#: the whole Call of Duty: Modern Warfare family, and a game developed over many years.
+#: Years are from memory and not checked on Steam; "Modern Warfare 4" (2026) is the owner's word.
+NAMING_GAMES = (
+    "Call of Duty 4: Modern Warfare:2007", "Call of Duty: Modern Warfare 2:2009", "Call of Duty: Modern Warfare 3:2011",
+    "Call of Duty: Advanced Warfare:2014", "Call of Duty: Infinite Warfare:2016", "Call of Duty: Modern Warfare Remastered:2016",
+    "Call of Duty: Modern Warfare:2019", "Call of Duty: Modern Warfare II:2022", "Call of Duty: Modern Warfare III:2023",
+    "Call of Duty: Modern Warfare 4:2026", "The Long Dark:2017",
+)
 
 #: Games with plenty of animals in them, for `--creature-topics`: a topic nobody voted on even here is not worth a row.
 CREATURE_GAMES = ("Grounded:2022", "The Witcher 3: Wild Hunt:2015", "Red Dead Redemption 2:2019", "The Elder Scrolls V: Skyrim:2011", "Subnautica:2018", "Resident Evil 4:2023", "Elden Ring:2022")
@@ -249,11 +262,16 @@ def run(ddd_key: str, games: list[tuple[str, int | None]], pause: float, bases: 
             probe.say(f"\n--- {name!r}, year {year}")
             exact = {"name": name, **({"releaseYear": str(year)} if year else {})}
             by_name = as_list(probe.get(f"search by name and year: {name}", f"{bases['ddd']}/items", exact, headers, shape=False))
-            by_query = as_list(probe.get(f"plain search: {name}", f"{bases['ddd']}/items", {"q": f"{name} {year}" if year else name}, headers, shape=False))
+            by_query = as_list(probe.get(f"plain search: {name}", f"{bases['ddd']}/items", {"q": name}, headers, shape=False))
             for label, hits in (("name + releaseYear", by_name), ("q", by_query)):
                 probe.say(f"hits of the search by {label}: {len(hits)}" + (f" (first {HITS_SHOWN} shown)" if len(hits) > HITS_SHOWN else ""))
                 for hit in hits[:HITS_SHOWN]:
                     probe.say(hit_line(hit))
+            taken = logic.pick_items(by_name, name, year)
+            if len(taken) < 2:  # the same second look as app/doesthedogdie/client.py
+                taken = logic.pick_items(by_name + by_query, name, year)
+            names = {hit.get("id"): hit.get("name") for hit in by_name + by_query if isinstance(hit, dict)}
+            probe.say("THE APP WOULD TAKE: " + (", ".join(f"{item_id} ({names.get(item_id)!r})" for item_id in taken) if taken else "nothing (the game shows as unlisted)"))
             chosen = best_hit(by_name or by_query, year)
             if not chosen:
                 probe.say("no hit to look at in detail")

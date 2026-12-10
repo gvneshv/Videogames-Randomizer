@@ -39,14 +39,14 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if url.path.startswith("/ddd") and self.headers.get("X-API-KEY") != KEY:
             return self.reply(401, {"error": "invalid_api_key", "message": "the key was " + str(self.headers.get("X-API-KEY"))})
         if url.path == "/ddd/itemtypes":
-            return self.reply(200, [{"id": 15, "name": "Movie", "slug": "movie", "verb": "watch"}, {"id": 21, "name": "Video Game", "slug": "videogame", "verb": "play"}])
+            return self.reply(200, [{"id": 15, "name": "Movie", "slug": "movie", "verb": "watch"}, {"id": 17, "name": "Video Game", "slug": "video-games", "verb": "play"}])
         if url.path == "/ddd/topics":
             return self.reply(200, TOPICS)
         if url.path == "/ddd/items":
             if "Nothing" in (query.get("name"), query.get("q", "").split(" 2001")[0]):
                 return self.reply(200, [])
             film = {"id": 1, "name": "Portal 2", "itemTypeName": "Movie", "itemTypeId": 15, "releaseYear": 2011}
-            game = {"id": 2, "name": "Portal 2", "itemTypeName": "Video Game", "itemTypeId": 21, "releaseYear": 2011, "steamAppId": 620}
+            game = {"id": 2, "name": "Portal 2", "itemTypeName": "Video Game", "itemTypeId": 17, "releaseYear": 2011, "steamAppId": 620}
             return self.reply(200, [film, game])
         if url.path == "/ddd/items/2":
             stats = [{"topicId": 7, "topicName": "eight legged guests", "yesSum": 4, "noSum": 1, "numComments": 0, "severity": None}, {"topicId": 1, "topicName": "a dog dies", "yesSum": 0, "noSum": 9}]
@@ -100,7 +100,7 @@ def test_a_game_is_searched_by_name_and_year_and_by_plain_text(services):
 
     searches = [query for path, query in Fake.seen if path == "/ddd/items"]
     assert {"name": "Portal 2", "releaseYear": "2011"} in [{k: v for k, v in q.items() if k != "_key"} for q in searches]
-    assert any(q.get("q") == "Portal 2 2011" for q in searches)
+    assert any(q.get("q") == "Portal 2" for q in searches)  # the app's own second search: the name alone
 
 
 def test_the_game_is_chosen_over_the_film_and_its_steam_link_field_is_flagged(services):
@@ -118,6 +118,19 @@ def test_a_game_with_no_hits_is_reported_and_the_run_goes_on(services):
 
     assert "no hit to look at in detail" in text
     assert "chosen for the details: id 2" in text
+
+
+def test_the_probe_says_which_items_the_app_would_take(services):
+    _, text = run_probe(services, "--games", "Nothing:2001", "Portal 2:2011")
+
+    assert "THE APP WOULD TAKE: nothing (the game shows as unlisted)" in text
+    assert "THE APP WOULD TAKE: 2 ('Portal 2')" in text  # the film of the same name is not taken
+
+
+def test_the_ready_list_of_confusing_names_is_valid():
+    games = [probe.parse_game(text) for text in probe.NAMING_GAMES]
+
+    assert len(games) == 11 and all(year for _, year in games)
 
 
 def test_a_wrong_key_is_a_result_and_is_never_printed(services):
