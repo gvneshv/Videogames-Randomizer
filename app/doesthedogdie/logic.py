@@ -17,6 +17,7 @@ Three things are decided here and nowhere else:
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeGuard
 
@@ -67,6 +68,8 @@ FLAGS_MAX_AGE_DAYS = 30
 #: (Grounded is 2020 there and 2022 on Steam; Subnautica 2014 and 2018, found by `scripts/probe_ddd.py` on 2026-12-08).
 #: Not wider: a remake of the same name is 10 years or more away (Resident Evil 4: 2005 and 2023), and the year is all that tells them apart.
 YEAR_TOLERANCE = 5
+#: The same for a match that needed the "remake" or "remastered" word ignored: a remake has the year of the game it is, so there is no room for another one.
+REMAKE_YEAR_TOLERANCE = 1
 
 #: At least this many votes before a topic is called anything but "no data".
 #: One report is a report (the card shows the counts, so "1 yes, 0 no" is plain to see);
@@ -122,34 +125,49 @@ def _is_video_game(hit: dict[str, Any]) -> bool:
     return str(hit.get("itemTypeId")) == str(VIDEO_GAME_TYPE_ID)
 
 
-def pick_items(hits: list[Any], name: str, year: int | None) -> list[int]:
-    """The ids of the items that are this game, nearest release year first, at most `MAX_ITEMS`; an empty list when none is safe to take.
-
-    A hit counts when it is a video game, its normalised name equals ours (a trailing "remake" or "remastered" aside),
-    and, if both years are known, they are within `YEAR_TOLERANCE`.
-    A hit without a year is usable but comes after every hit that matches by year.
-    The same id listed twice counts once.
-    """
-    wanted = _base_name(normalise(name))
-    if not wanted:
-        return []
+def _nearest(hits: list[Any], year: int | None, same_name: Callable[[str], bool], tolerance: int, need_years: bool = False) -> list[int]:
+    """Item ids of the video games among `hits` whose normalised name passes `same_name` and whose year is within `tolerance`, nearest first.
+    A hit without a year (or ours missing) is usable but last, unless `need_years` is set: then it is not usable at all."""
     candidates: dict[int, int] = {}  # item id -> distance in years
     for hit in hits:
         if not isinstance(hit, dict) or not _is_video_game(hit) or not isinstance(hit.get("name"), str):
             continue
         raw_id = hit.get("id")
         item_id = raw_id if isinstance(raw_id, int) and not isinstance(raw_id, bool) else int(raw_id) if isinstance(raw_id, str) and raw_id.isdigit() else None
-        if item_id is None or _base_name(normalise(hit["name"])) != wanted:
+        if item_id is None or not same_name(normalise(hit["name"])):
             continue
         theirs = _year(hit)
         if year is not None and theirs is not None:
             distance = abs(theirs - year)
-            if distance > YEAR_TOLERANCE:
+            if distance > tolerance:
                 continue
+        elif need_years:
+            continue
         else:
-            distance = YEAR_TOLERANCE + 1  # no year to compare: usable, but after any hit that does match by year
+            distance = tolerance + 1  # no year to compare: usable, but after any hit that does match by year
         candidates[item_id] = min(distance, candidates.get(item_id, distance))
     return [item_id for item_id, _ in sorted(candidates.items(), key=lambda pair: (pair[1], pair[0]))][:MAX_ITEMS]
+
+
+def pick_items(hits: list[Any], name: str, year: int | None) -> list[int]:
+    """The ids of the items that are this game, nearest release year first, at most `MAX_ITEMS`; an empty list when none is safe to take.
+
+    A hit counts when it is a video game, its normalised name equals ours, and, if both years are known, they are within `YEAR_TOLERANCE`.
+    A hit without a year is usable but comes after every hit that matches by year.
+    The same id listed twice counts once.
+
+    Only when nothing matches that way, a trailing "remake" or "remastered" is ignored in both names,
+    and then the years must be known and within `REMAKE_YEAR_TOLERANCE`:
+    Steam's "Resident Evil 4" (2023) is "Resident Evil 4 Remake" there, but "Call of Duty: Modern Warfare Remastered" (2016)
+    is the old game's remaster and must never stand in for the 2019 "Call of Duty: Modern Warfare" when that one has no page of its own.
+    """
+    wanted = normalise(name)
+    if not wanted:
+        return []
+    exact = _nearest(hits, year, lambda theirs: theirs == wanted, YEAR_TOLERANCE)
+    if exact:
+        return exact
+    return _nearest(hits, year, lambda theirs: _base_name(theirs) == _base_name(wanted), REMAKE_YEAR_TOLERANCE, need_years=True)
 
 
 @dataclass(frozen=True)

@@ -47,6 +47,17 @@ def test_a_year_more_than_five_apart_is_no_match():
     assert logic.pick_items([hit(20466, "Subnautica", 2014)], "Subnautica", 2018) == [20466]  # early access, as recorded 2026-12-08
 
 
+def test_a_remaster_never_stands_in_for_the_reboot_that_shares_its_base_name():
+    """Call of Duty: Modern Warfare Remastered (2016) remasters CoD 4 (2007); "Call of Duty: Modern Warfare" is the 2019 reboot."""
+    remaster = hit(10, "Call of Duty: Modern Warfare Remastered", 2016)
+    reboot = hit(11, "Call of Duty: Modern Warfare", 2019)
+
+    assert logic.pick_items([remaster, reboot], "Call of Duty: Modern Warfare", 2019) == [11]  # the exact name wins, the remaster is not added
+    assert logic.pick_items([remaster, reboot], "Call of Duty: Modern Warfare Remastered", 2016) == [10]
+    assert logic.pick_items([remaster], "Call of Duty: Modern Warfare", 2019) == []  # no page for the reboot: unlisted, not the remaster's votes
+    assert logic.pick_items([hit(12, "Call of Duty: Modern Warfare 2", 2009), hit(13, "Call of Duty: Modern Warfare II", 2022)], "Call of Duty: Modern Warfare II", 2022) == [13]
+
+
 def test_a_remake_is_found_under_its_own_name_and_the_old_game_is_not_taken_for_it():
     """Steam calls the 2023 game "Resident Evil 4"; DoesTheDogDie has "Resident Evil 4" (2005), "Resident Evil 4 Remake" (2023) and a TV show."""
     hits = [hit(1813707, "Resident Evil 4", 2023, kind=16), hit(15175, "Resident Evil 4", 2005), hit(943978, "Resident Evil 4 Remake", 2023)]
@@ -55,6 +66,9 @@ def test_a_remake_is_found_under_its_own_name_and_the_old_game_is_not_taken_for_
     assert logic.pick_items(hits, "Resident Evil 4", 2005) == [15175]
     assert logic.pick_items([hit(1, "Portal 2 Remastered", 2011)], "Portal 2", 2011) == [1]
     assert logic.pick_items([hit(1, "Remake", 2011)], "Remake", 2011) == [1]  # the word alone is a name
+    assert logic.pick_items([hit(1, "Portal 2 Remastered", 2012)], "Portal 2", 2011) == [1]  # a year apart: the same release
+    assert logic.pick_items([hit(1, "Portal 2 Remastered", 2013)], "Portal 2", 2011) == []  # two apart: another game
+    assert logic.pick_items([hit(1, "Portal 2 Remastered", None)], "Portal 2", 2011) == []  # no year, no way to tell
     assert logic.pick_items([hit(1, "Dead Space", 2023)], "Dead Space Remake", 2023) == [1]  # the other way round: Steam has the suffix
     assert logic.pick_items([hit(1, "Portal Remake Edition", 2011)], "Portal Edition", 2011) == []  # only a trailing word is ignored
 
