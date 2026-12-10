@@ -18,6 +18,8 @@
     - Each card has a "Pick" radio; the summary at the bottom lists the picks and every setting, ready to paste into the chat.
 -->
 <link rel="stylesheet" href="../app/static/css/fonts.css">
+<!-- The candidate fonts for the random words in section 4, straight from Google Fonts (all SIL OFL 1.1). The app itself would self-host the chosen one (fonts.css), like Exo 2 and Inter. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Glitch&family=Rubik+Scribble&family=Press+Start+2P&family=Oi&family=Ruslan+Display&family=Dela+Gothic+One&family=Rubik+Spray+Paint&family=Hachi+Maru+Pop&family=Rubik+Doodle+Shadow&family=Train+One&display=swap">
 <link rel="stylesheet" href="../app/static/css/themes.css">
 <link rel="stylesheet" href="../app/static/css/library.css">
 <style>
@@ -89,16 +91,23 @@ textarea { width: 100%; min-height: 5.5rem; font-size: .85rem; }
 .fbtn svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fbadge { position: absolute; top: -.15rem; right: -.2rem; min-width: .95rem; height: .95rem; padding: 0 .2rem; border-radius: 999px; background: var(--color-accent); color: var(--color-on-accent); font: 700 .6rem/.95rem var(--font-body); text-align: center; pointer-events: none; }
 
-/* ---------- 4/5. Fill + word, and the refusal ---------- */
-.fxbtn { position: relative; overflow: hidden; isolation: isolate; }
-.fxbtn .fill { position: absolute; inset: 0; z-index: -1; background: var(--color-accent); transform-origin: 0 50%; transform: scaleX(0); }
-.fxbtn .word { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; color: var(--color-on-accent); font-weight: 700; opacity: 0; white-space: nowrap; pointer-events: none; }
-.fxbtn .label { position: relative; }
-.fxbtn.done { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+/* ---------- 4. Completed / Bought: collapse, hollow word, fill ---------- */
+.seq li { overflow: hidden; min-height: 2.9rem; }
+.seq .rowc { display: flex; align-items: center; flex: 1; min-width: 0; will-change: transform, clip-path; }
+.seq .wordsvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+.seq .wordsvg.on { display: block; }
+.seq .wordsvg text { font-family: var(--word-font, var(--font-head)); paint-order: stroke; }
 .row-bought { min-width: 4.4rem; text-align: center; }
 .refused { background: color-mix(in srgb, var(--color-error) 22%, transparent); }
 .refused .row-bought { border-color: var(--color-error); color: var(--color-error); }
 .reduced .refused { outline: 2px solid var(--color-error); outline-offset: -2px; }
+.seqctl { display: grid; gap: .5rem 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-bottom: .8rem; }
+.seqctl label { display: grid; gap: .15rem; font-size: .85rem; }
+.seqctl select, .seqctl input[type=range] { width: 100%; accent-color: var(--color-accent); }
+.fontdemo { display: grid; gap: .3rem; margin-top: .6rem; }
+.fontdemo div { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); padding-bottom: .25rem; }
+.fontdemo small { color: var(--color-muted); min-width: 10rem; }
+.fontdemo span { font-size: 1.5rem; line-height: 1.2; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 pre { margin: 0; white-space: pre-wrap; font: .8rem/1.5 ui-monospace, Consolas, monospace; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; padding: .6rem; }
 </style>
@@ -151,22 +160,53 @@ pre { margin: 0; white-space: pre-wrap; font: .8rem/1.5 ui-monospace, Consolas, 
 
   <!-- 4 -->
   <section class="panel" data-section="fill">
-    <h2>4. Fill with a random word: Completed and Bought</h2>
-    <p class="note">The button fills, a random word from your list flashes over it, then the button settles. For Bought the row then leaves the list. Edit the lists freely; the app would read them from a text file under app/static.</p>
+    <h2>4. Completed and Bought: collapse, hollow word, fill</h2>
+    <p class="note">The sequence from your sketches. Click the button on either row, or press "Play both". 1) The row's content collapses toward the vertical middle. 2) A random word with empty letters appears, stretched across the row. 3) A fill runs through the row and goes around the letters. 4) The row leaves the list as it does now. The same logic would run on the library and on the wishlist.</p>
+    <div class="seqctl">
+      <label>1. Collapse <select id="f-collapse"><option value="clip">Wipe to the middle</option><option value="squeeze">Squeeze and fade</option><option value="off">None (skip the step)</option></select></label>
+      <label>2. Word appears <select id="f-appear"><option value="fade">Fade in</option><option value="pop">Pop</option><option value="wipe">Wipe from the left</option></select></label>
+      <label>3. Fill <select id="f-sweep">
+        <option value="br">Diagonal from bottom-right</option><option value="bl">Diagonal from bottom-left</option><option value="tr">Diagonal from top-right</option><option value="tl">Diagonal from top-left</option>
+        <option value="rl">Straight, right to left</option><option value="lr">Straight, left to right</option><option value="bt">Straight, bottom to top</option><option value="tb">Straight, top to bottom</option>
+        <option value="mid">Ink drop from the middle</option><option value="sides">Ink drops from the sides to the middle</option><option value="custom">Custom angle</option><option value="random">Random each time</option></select></label>
+      <label>Custom angle <output id="f-angle-o">135</output>&deg; (0 = to the right, 90 = downwards)<input type="range" id="f-angle" min="0" max="359" step="5" value="135"></label>
+      <label>Ink origin (left 0 - right 100) <output id="f-origin-o">50</output><input type="range" id="f-origin" min="0" max="100" step="5" value="50"></label>
+      <label>Hold the word before the fill <output id="f-hold1-o">400</output> ms<input type="range" id="f-hold1" min="0" max="1500" step="50" value="400"></label>
+      <label>Hold after the fill <output id="f-hold2-o">250</output> ms<input type="range" id="f-hold2" min="0" max="1500" step="50" value="250"></label>
+      <label>Word font <select id="f-font"></select></label>
+      <label>Stretch the word <select id="f-stretch"><option value="glyphs">Letters stretched to fill the row</option><option value="spacing">Letters keep their shape, the gaps grow</option><option value="natural">Natural width, centred</option></select></label>
+      <label>Letter height <output id="f-height-o">80</output>% of the row<input type="range" id="f-height" min="40" max="100" step="5" value="80"></label>
+      <label>Outline width <output id="f-stroke-o">2</output> px<input type="range" id="f-stroke" min="1" max="6" step="0.5" value="2"></label>
+      <label>Outline colour <select id="f-outline"><option value="text">Text</option><option value="accent">Accent</option><option value="muted">Muted</option></select></label>
+      <label>Fill colour <select id="f-flood"><option value="accent">Accent</option><option value="text">Text</option><option value="error">Error red</option></select></label>
+      <label>Row height <output id="f-row-o">46</output> px<input type="range" id="f-row" min="36" max="80" step="2" value="46"></label>
+    </div>
     <div class="cards" style="margin-bottom:.8rem">
-      <label class="card">Completed words (one per line)<textarea id="words-completed">Done!
+      <label class="card">Completed words (one per line; Latin and Cyrillic)<textarea id="words-completed">Done!
 Nailed it
 One down
-Cleared
 GG
-Legend</textarea></label>
+Cleared
+Готово!
+Пройдено</textarea></label>
       <label class="card">Bought words (one per line)<textarea id="words-bought">Yours!
 Added
 Bought!
 Secured
-Shelf-ready</textarea></label>
+Моя!
+Куплено</textarea></label>
     </div>
-    <div class="cards" id="cards-fill"></div>
+    <div class="cards" id="cards-fill">
+      <div class="card"><header><h3>Library row - Completed</h3><span class="tools"><button class="btn" type="button" id="play-completed">Replay</button></span></header>
+        <ul class="library-list demo seq" id="row-completed"></ul></div>
+      <div class="card"><header><h3>Wishlist row - Bought</h3><span class="tools"><button class="btn" type="button" id="play-bought">Replay</button></span></header>
+        <ul class="library-list demo seq" id="row-bought"></ul></div>
+    </div>
+    <p style="margin-top:.8rem"><button class="btn primary" type="button" id="play-both">Play both</button>
+      <label style="margin-left:1rem"><input type="checkbox" id="f-loop"> Loop</label></p>
+    <h3 style="margin-top:1rem">The fonts, with Latin and Cyrillic</h3>
+    <p class="note">All ten are SIL Open Font License 1.1 according to your list; I did not verify that. A line that falls back to a plain face means the font has no Cyrillic glyphs (or did not load).</p>
+    <div class="fontdemo" id="fontdemo"></div>
   </section>
 
   <!-- 5 -->
@@ -369,7 +409,31 @@ Shelf-ready</textarea></label>
     });
   });
 
-  /* ---- 4. fill + word ---- */
+  /* ---- 4. Completed / Bought sequence ---- */
+  var FONTS = [
+    ["Rubik Glitch", "Rubik Glitch"], ["Rubik Scribble", "Rubik Scribble"], ["Press Start 2P", "Press Start 2P"], ["Oi", "Oi"], ["Ruslan Display", "Ruslan Display"],
+    ["Dela Gothic One", "Dela Gothic One"], ["Rubik Spray Paint", "Rubik Spray Paint"], ["Hachi Maru Pop", "Hachi Maru Pop"], ["Rubik Doodle Shadow", "Rubik Doodle Shadow"], ["Train One", "Train One"]
+  ];
+  var F = {}; /* the section's own settings, read from the controls at every play */
+  ["collapse", "appear", "sweep", "angle", "origin", "hold1", "hold2", "font", "stretch", "height", "stroke", "outline", "flood", "row"].forEach(function (k) {
+    var el = $("f-" + k);
+    if (k === "font") FONTS.forEach(function (f) { var o = document.createElement("option"); o.value = f[0]; o.textContent = f[1]; el.appendChild(o); });
+    function read() {
+      F[k] = el.type === "range" ? +el.value : el.value;
+      var out = $("f-" + k + "-o"); if (out) out.textContent = el.value;
+      if (k === "row") document.querySelectorAll(".seq li").forEach(function (li) { li.style.minHeight = el.value + "px"; });
+      summary();
+    }
+    el.addEventListener("input", read); el.addEventListener("change", read); read();
+  });
+  var fd = $("fontdemo");
+  FONTS.forEach(function (f) {
+    var d = document.createElement("div"), n = document.createElement("small"), a = document.createElement("span"), b = document.createElement("span");
+    n.textContent = f[1]; a.textContent = "Done! Nailed it"; b.textContent = "Готово! Пройдено";
+    a.style.fontFamily = b.style.fontFamily = '"' + f[0] + '", sans-serif';
+    d.append(n, a, b); fd.appendChild(d);
+  });
+
   function wordsOf(id) { return $(id).value.split("\n").map(function (w) { return w.trim(); }).filter(Boolean); }
   var lastWord = {};
   function pickWord(kind) {
@@ -379,65 +443,131 @@ Shelf-ready</textarea></label>
     do { w = all[Math.floor(Math.random() * all.length)]; } while (all.length > 1 && w === lastWord[kind]);
     return (lastWord[kind] = w);
   }
-  /* A fill layer scaled along the aim axis: transform-origin sits on the side it starts from. */
-  function fillFrames(style) {
-    var h = horizontal(), s = sign(), o = h ? (s > 0 ? "0 50%" : "100% 50%") : (s > 0 ? "50% 0" : "50% 100%");
-    var from = h ? "scaleX(0)" : "scaleY(0)", to = h ? "scaleX(1)" : "scaleY(1)";
-    return { origin: o, frames: [{ transform: from }, { transform: to }] };
-  }
-  function runFill(btn, style, kind) {
-    var fill = btn.querySelector(".fill"), word = btn.querySelector(".word"), label = btn.querySelector(".label");
-    var f = fillFrames(style);
-    word.textContent = pickWord(kind);
-    fill.style.transformOrigin = f.origin;
-    btn.classList.remove("done");
-    var anims = [];
-    if (style === "ink") {
-      /* grows from the middle in every direction; "aim" does not apply */
-      fill.style.transformOrigin = "50% 50%"; fill.style.borderRadius = "50%";
-      anims.push(fill.animate([{ transform: "scale(0)" }, { transform: "scale(2.6)" }], opts(520, { easing: "cubic-bezier(.4,0,.2,1)" })));
-    } else if (style === "liquid") {
-      fill.style.borderRadius = "0"; fill.style.transformOrigin = sign() > 0 ? "50% 100%" : "50% 0";
-      anims.push(fill.animate([{ transform: "scaleY(0)", borderRadius: "50% 50% 0 0 / 30% 30% 0 0" }, { transform: "scaleY(1.05)", borderRadius: "50% 50% 0 0 / 18% 18% 0 0", offset: .85 }, { transform: "scaleY(1)", borderRadius: "0" }], opts(700, { easing: "cubic-bezier(.3,.6,.4,1)" })));
-    } else {
-      fill.style.borderRadius = "0";
-      anims.push(fill.animate(f.frames, opts(480)));
+  var NS = "http://www.w3.org/2000/svg", runId = 0;
+  function el(name, attrs) { var e = document.createElementNS(NS, name); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function color(name) { return "var(--color-" + name + ")"; }
+  function ease(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+  /* Sweep presets: the direction the front travels, as an angle on screen (0 = right, 90 = down). */
+  var ANGLES = { br: 225, bl: 315, tr: 135, tl: 45, rl: 180, lr: 0, bt: 270, tb: 90 };
+  var RANDOM_POOL = ["br", "bl", "tr", "tl", "rl", "lr", "bt", "tb", "mid", "sides"];
+
+  /* Builds the word layer: a flood (clipped by the moving front, with the letters knocked out) and the hollow letters on top. */
+  function buildWord(li, word, W, H) {
+    var svg = li.querySelector(".wordsvg"), id = "w" + (++runId);
+    svg.replaceChildren();
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.setProperty("--word-font", '"' + F.font + '", "Exo 2", sans-serif');
+    var pad = Math.min(14, W * .03), size = H * F.height / 100, cx = W / 2, cy = H / 2;
+    function label(attrs) {
+      var t = el("text", Object.assign({ x: cx, y: cy, "text-anchor": "middle", "dominant-baseline": "central", "font-size": size }, attrs));
+      t.textContent = word;
+      if (F.stretch !== "natural") { t.setAttribute("textLength", W - 2 * pad); t.setAttribute("lengthAdjust", F.stretch === "glyphs" ? "spacingAndGlyphs" : "spacing"); }
+      return t;
     }
-    var wordAnim = word.animate(S.reduce ? [{ opacity: 1 }, { opacity: 1 }] : [
-      { opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "scale(" + (1 + .2 * S.intensity) + ")", offset: .35 }, { opacity: 1, transform: "scale(1)", offset: .7 }, { opacity: 0, transform: "scale(1)" }],
-      opts(S.reduce ? 600 : 1300, { easing: "linear" }));
-    label.animate([{ opacity: 1 }, { opacity: 0, offset: .15 }, { opacity: 0, offset: .8 }, { opacity: 1 }], opts(1300, { easing: "linear" }));
-    return Promise.all(anims.map(function (a) { return a.finished; })).then(function () { return wordAnim.finished; }).then(function () {
-      fill.getAnimations().forEach(function (a) { a.cancel(); });
-      fill.style.transform = "scaleX(0)";
+    var defs = el("defs", {});
+    var knock = el("mask", { id: id + "k", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
+    knock.appendChild(el("rect", { x: 0, y: 0, width: W, height: H, fill: "white" }));
+    knock.appendChild(label({ fill: "black", stroke: "black", "stroke-width": F.stroke * 2 })); /* the letters, and a margin around them, stay unfilled */
+    var clip = el("clipPath", { id: id + "c" });
+    var front = el("rect", { x: -4 * (W + H), y: -4 * (W + H), width: 4 * (W + H), height: 8 * (W + H) });
+    var dropA = el("circle", { r: 0 }), dropB = el("circle", { r: 0 });
+    clip.append(front, dropA, dropB);
+    defs.append(knock, clip);
+    var flood = el("g", { mask: "url(#" + id + "k)" });
+    flood.appendChild(el("rect", { x: 0, y: 0, width: W, height: H, fill: color(F.flood), "clip-path": "url(#" + id + "c)" }));
+    var outline = label({ fill: "none", stroke: color(F.outline), "stroke-width": F.stroke, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" });
+    var group = el("g", {}); group.appendChild(outline);
+    svg.append(defs, flood, group);
+    svg.classList.add("on");
+    return { svg: svg, group: group, front: front, dropA: dropA, dropB: dropB, outline: outline, flood: flood };
+  }
+
+  /* Moves the fill's front to progress t (0..1). */
+  function setFront(w, mode, t, W, H) {
+    var e = ease(t);
+    w.dropA.setAttribute("r", 0); w.dropB.setAttribute("r", 0); w.front.setAttribute("width", 0);
+    if (mode === "mid" || mode === "sides") {
+      var rMax = Math.hypot(W, H) * (mode === "mid" ? Math.max(F.origin / 100, 1 - F.origin / 100) * 1 + .1 : .55);
+      if (mode === "mid") { w.dropA.setAttribute("cx", W * F.origin / 100); w.dropA.setAttribute("cy", H / 2); w.dropA.setAttribute("r", rMax * e); }
+      else {
+        w.dropA.setAttribute("cx", 0); w.dropA.setAttribute("cy", H / 2); w.dropA.setAttribute("r", (W / 2 + H) * e);
+        w.dropB.setAttribute("cx", W); w.dropB.setAttribute("cy", H / 2); w.dropB.setAttribute("r", (W / 2 + H) * e);
+      }
+      return;
+    }
+    var deg = mode === "custom" ? F.angle : ANGLES[mode], rad = deg * Math.PI / 180, dx = Math.cos(rad), dy = Math.sin(rad);
+    var proj = [[0, 0], [W, 0], [0, H], [W, H]].map(function (c) { return c[0] * dx + c[1] * dy; });
+    var lo = Math.min.apply(null, proj), hi = Math.max.apply(null, proj), s = lo + (hi - lo) * e + (t >= 1 ? 2 : 0);
+    w.front.setAttribute("width", 4 * (W + H));
+    w.front.setAttribute("transform", "translate(" + dx * s + " " + dy * s + ") rotate(" + deg + ")");
+  }
+
+  function animate(duration, step) { /* rAF with the page's speed; the last step is exactly 1 */
+    return new Promise(function (resolve) {
+      var t0 = performance.now(), d = ms(duration);
+      function tick(now) { var t = Math.min(1, (now - t0) / d); step(t); if (t < 1) requestAnimationFrame(tick); else resolve(); }
+      requestAnimationFrame(tick);
     });
   }
-  var FILL_STYLES = [["wipe", "Wipe (follows the aim)"], ["liquid", "Liquid rise (vertical)"], ["ink", "Ink drop (from the middle)"]];
-  FILL_STYLES.forEach(function (v) {
-    ["completed", "bought"].forEach(function (kind) {
-      card("fill", v[0] + "-" + kind, v[1] + " - " + (kind === "completed" ? "Completed" : "Bought"), function (list) {
-        var cls = kind === "completed" ? "row-complete" : "row-bought";
-        var text = kind === "completed" ? "Completed" : "Bought";
-        var li = row(list, "Celeste", '<label><input type="checkbox" checked><span class="game-name">{name}</span></label><button type="button" class="' + cls + ' fxbtn" aria-pressed="false"><span class="fill"></span><span class="word"></span><span class="label">' + text + '</span></button>');
-        var btn = li.querySelector(".fxbtn"), busy = false;
-        function play() {
-          if (busy) return; busy = true;
-          var on = kind === "completed" && btn.getAttribute("aria-pressed") === "true";
-          if (on) { btn.classList.remove("done"); btn.setAttribute("aria-pressed", "false"); busy = false; return; }
-          runFill(btn, v[0], kind).then(function () {
-            if (kind === "completed") { btn.classList.add("done"); btn.setAttribute("aria-pressed", "true"); busy = false; return; }
-            /* Bought: the row collapses away, then comes back so the demo can be replayed */
-            var h = li.offsetHeight;
-            var a = li.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], opts(300, { easing: "ease-in" }));
-            li.style.overflow = "hidden";
-            a.onfinish = function () { setTimeout(function () { a.cancel(); li.style.overflow = ""; busy = false; }, ms(700)); };
-          });
-        }
-        btn.addEventListener("click", play);
-        return play;
+
+  function runSequence(li, kind) {
+    var rowc = li.querySelector(".rowc"), W = li.clientWidth, H = li.clientHeight;
+    var mode = F.sweep === "random" ? RANDOM_POOL[Math.floor(Math.random() * RANDOM_POOL.length)] : F.sweep;
+    var w, h = li.offsetHeight;
+    var step1 = F.collapse === "off" || S.reduce ? Promise.resolve(rowc.style.opacity = "0") :
+      F.collapse === "clip" ? rowc.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 50% 0 50%)" }], opts(220, { easing: "cubic-bezier(.6,0,.9,.4)" })).finished.then(function () { rowc.style.opacity = "0"; }) :
+      rowc.animate([{ transform: "scaleX(1)", opacity: 1 }, { transform: "scaleX(0)", opacity: 0 }], opts(220, { easing: "ease-in" })).finished.then(function () { rowc.style.opacity = "0"; });
+    return step1.then(function () {
+      w = buildWord(li, pickWord(kind), W, H);
+      w.flood.style.opacity = "1";
+      setFront(w, mode, 0, W, H);
+      var keyframes = S.reduce || F.appear === "fade" ? [{ opacity: 0 }, { opacity: 1 }] :
+        F.appear === "pop" ? [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1.06)", offset: .6 }, { opacity: 1, transform: "scale(1)" }] :
+        null;
+      w.group.style.transformOrigin = "50% 50%"; w.group.style.transformBox = "fill-box";
+      if (keyframes) return w.group.animate(keyframes, opts(380)).finished;
+      /* wipe: a rectangle that opens from the left reveals the outlines */
+      var mid = "m" + runId, m = el("clipPath", { id: mid }), r = el("rect", { x: 0, y: 0, width: 0, height: H });
+      m.appendChild(r); w.svg.querySelector("defs").appendChild(m); w.group.setAttribute("clip-path", "url(#" + mid + ")");
+      return animate(420, function (t) { r.setAttribute("width", W * ease(t)); });
+    }).then(function () { return sleep(ms(F.hold1)); })
+      .then(function () {
+        if (S.reduce) { w.dropA.setAttribute("cx", W / 2); w.dropA.setAttribute("cy", H / 2); w.dropA.setAttribute("r", W + H); return w.flood.animate([{ opacity: 0 }, { opacity: 1 }], opts(200)).finished; }
+        return animate(800, function (t) { setFront(w, mode, t, W, H); });
+      }).then(function () { return sleep(ms(F.hold2)); })
+      .then(function () {
+        li.style.overflow = "hidden";
+        return li.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], opts(320, { easing: "ease-in" })).finished;
+      }).then(function () { return sleep(ms(800)); })
+      .then(function () { /* back to the start so the demo can be replayed */
+        li.getAnimations().forEach(function (a) { a.cancel(); });
+        rowc.getAnimations().forEach(function (a) { a.cancel(); });
+        rowc.style.opacity = ""; rowc.style.transform = "";
+        li.querySelector(".wordsvg").classList.remove("on");
+        li.querySelector(".wordsvg").replaceChildren();
       });
-    });
+  }
+
+  var CHECK = '<span class="hw hw-marker"><input type="checkbox" checked><svg viewBox="0 0 24 24" aria-hidden="true">' + CHECK_SHAPES.marker + '</svg></span>';
+  var busy = { completed: false, bought: false }, plays = {};
+  [["completed", "Celeste", '<button type="button" class="row-complete">Completed</button>'], ["bought", "Hades", '<span class="wishlist-price">24,99 EUR</span><button type="button" class="row-bought">Bought</button>']].forEach(function (v) {
+    var kind = v[0], list = $("row-" + kind);
+    var li = document.createElement("li");
+    li.innerHTML = '<div class="rowc"><label>' + CHECK + '<span class="game-name">' + v[1] + '</span></label>' + v[2] + '</div><svg class="wordsvg" aria-hidden="true"></svg>';
+    list.appendChild(li);
+    plays[kind] = function () {
+      if (busy[kind]) return Promise.resolve();
+      busy[kind] = true;
+      return runSequence(li, kind).then(function () { busy[kind] = false; }, function () { busy[kind] = false; });
+    };
+    li.querySelector("button").addEventListener("click", plays[kind]);
+    $("play-" + kind).addEventListener("click", plays[kind]);
+    replays.push(plays[kind]);
   });
+  function playBoth() { return Promise.all([plays.completed(), plays.bought()]).then(function () { if ($("f-loop").checked) return sleep(500).then(playBoth); }); }
+  $("play-both").addEventListener("click", playBoth);
 
   /* ---- 5. refusal ---- */
   function shake(li, amp, style) {
@@ -465,7 +595,8 @@ Shelf-ready</textarea></label>
   /* ---- summary ---- */
   function summary() {
     var lines = ["Theme: " + $("theme").value, "Speed: " + S.speed + "x   Intensity: " + S.intensity + "x   Aim: " + $("aim").selectedOptions[0].textContent + "   Reduce motion: " + (S.reduce ? "on" : "off")];
-    ["checkbox", "counter", "folder", "fill", "refuse"].forEach(function (k) { lines.push(k + ": " + (picks[k] || "(nothing picked)")); });
+    ["checkbox", "counter", "folder", "refuse"].forEach(function (k) { lines.push(k + ": " + (picks[k] || "(nothing picked)")); });
+    if (typeof F === "object" && F.font) lines.push("fill sequence: collapse=" + F.collapse + ", word=" + F.appear + ", sweep=" + F.sweep + (F.sweep === "custom" ? " " + F.angle + "deg" : "") + (/mid/.test(F.sweep) ? " origin " + F.origin : "") + ", hold " + F.hold1 + "/" + F.hold2 + " ms, font=" + F.font + ", stretch=" + F.stretch + ", letter height " + F.height + "%, outline " + F.stroke + "px " + F.outline + ", fill " + F.flood + ", row " + F.row + "px");
     $("summary").textContent = lines.join("\n");
   }
   $("theme").addEventListener("change", summary);
