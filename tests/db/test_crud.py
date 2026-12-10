@@ -307,3 +307,27 @@ def test_timestamp_defaults_are_naive_utc(column):
     value = default.arg(None)
     assert value.tzinfo is None
     assert abs(value - datetime.now(timezone.utc).replace(tzinfo=None)) < timedelta(seconds=5)
+
+def test_a_stored_copy_names_their_page_only_when_every_row_agrees(db):
+    """The card links to the game's page on DoesTheDogDie.com from this id, so rows that disagree
+    (they are written together, so this would be a bug elsewhere) read as "unlisted", never as one of the ids."""
+    import datetime
+
+    from app.db.models import Game, GameContentFlag
+
+    db.add(Game(appid=10, name="A"))
+    db.commit()
+    crud.save_content_flags(db, 10, {165: (1, 0), 214: (0, 1)}, 731148)
+    never = datetime.datetime(2000, 1, 1)
+    stored = crud.get_content_flags(db, 10, never)
+    assert stored is not None and stored.item_id == 731148 and stored.listed is True
+
+    row = db.query(GameContentFlag).filter_by(appid=10, topic_id=214).one()
+    row.ddd_item_id = 5
+    db.commit()
+    mixed = crud.get_content_flags(db, 10, never)
+    assert mixed is not None and mixed.item_id is None and mixed.listed is False
+
+    crud.save_content_flags(db, 10, {165: (0, 0), 214: (0, 0)}, None)
+    unlisted = crud.get_content_flags(db, 10, never)
+    assert unlisted is not None and unlisted.item_id is None and unlisted.listed is False

@@ -578,6 +578,23 @@ def test_the_other_badge_is_a_button_that_opens_a_badge_per_creature():
     assert has("if (creatureDialog.open) {\n creatureDialog.close();")  # another game's card never keeps this one's list open
 
 
+def test_the_creature_badges_link_to_the_games_page_there_only_when_it_is_known():
+    """"Check yourself": the game's own page on DoesTheDogDie.com can hold topics we do not read (The Long Dark has only a general "does an animal die").
+    The address is built from the answer's `item` (a whole positive number), and the base address is the template's, not the script's."""
+    assert 'data-ddd-page="https://www.doesthedogdie.com/media/"' in INDEX
+    for attribute in ("data-warn-check-link", "data-warn-check"):
+        assert f'{attribute}="' in INDEX, attribute
+    for element in ("game-card-phobia-link", "game-card-creatures-link"):
+        assert re.search(rf'<a class="gc-ddd-link" id="{element}" target="_blank" rel="noopener noreferrer" hidden></a>', INDEX), element
+        assert f'getElementById("{element}")' in GAME_CARD_JS, element
+    assert has_in(GAME_CARD_JS, "return Number.isInteger(item) && item > 0 ? text.dddPage + item : null;")  # nothing but a number can end up in the address
+    assert has_in(GAME_CARD_JS, "dddUrl = pageUrl(flags.item);")
+    assert has_in(GAME_CARD_JS, 'link.target = "_blank";', 'link.rel = "noopener noreferrer";')
+    assert has_in(GAME_CARD_JS, "if (dddUrl) {\n linksToPage(item, caption);")  # no page known, no link: no dead ends
+    assert has_in(GAME_CARD_JS, "dddUrl = null;\n showPageLinks();")  # another game's card never keeps this game's page
+    assert not has_in(GAME_CARD_JS, "linksToPage(item, text[warning.label])")  # the "other" badge stays the pop-up's button
+
+
 def test_a_long_game_name_never_runs_under_the_row_buttons():
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
 

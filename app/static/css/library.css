@@ -159,6 +159,10 @@
 .gc-badge-btn { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .gc-badge-btn:hover, .gc-badge-btn:focus-visible { border-color: var(--color-accent); }
 .gc-badge-btn .gc-cap { text-decoration: underline dotted; text-underline-offset: 0.2em; }
+/* The same box as a link ("check yourself" on DoesTheDogDie.com): no underline on the whole badge, the icon and the name keep the badge's colours. */
+a.gc-badge-btn { text-decoration: none; }
+.gc-ddd-link { display: inline-block; margin-top: 0.4rem; color: var(--color-muted); font-size: 0.8rem; }
+.gc-ddd-link[hidden] { display: none; }
 /* The pop-up's badges are the card's own; four to a row keeps its seven creatures to two rows. */
 .gc-creatures { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
 .dialog .gc-credit { margin-bottom: 1rem; }

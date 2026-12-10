@@ -968,10 +968,12 @@ def get_game_details(db: Session, appid: int) -> GameDetails | None:
 
 class StoredFlags(NamedTuple):
     """A game's stored DoesTheDogDie copy:
-    the counts as topic id -> (yes, no), and whether an item of theirs was found for the game at all (`ddd_item_id` is NULL when not)."""
+    the counts as topic id -> (yes, no), and whether an item of theirs was found for the game at all (`ddd_item_id` is NULL when not).
+    `item_id` is that item's id, which the card turns into a link to the game's page there, so a person can read the votes and comments themselves (None when unlisted)."""
 
     votes: dict[int, tuple[int, int]]
     listed: bool
+    item_id: int | None = None
 
 
 def get_content_flags(db: Session, appid: int, newer_than: datetime.datetime) -> StoredFlags | None:
@@ -979,7 +981,10 @@ def get_content_flags(db: Session, appid: int, newer_than: datetime.datetime) ->
     rows = list(db.scalars(select(GameContentFlag).where(GameContentFlag.appid == appid)))
     if not rows or min(row.fetched_at for row in rows) < newer_than:
         return None
-    return StoredFlags({row.topic_id: (row.yes, row.no) for row in rows}, listed=all(row.ddd_item_id is not None for row in rows))
+    item_ids = {row.ddd_item_id for row in rows}
+    # The rows of a game are written together with one item id, so a set of one is the normal case; anything else is read as "unlisted" rather than guessed at.
+    item_id = next(iter(item_ids)) if len(item_ids) == 1 else None
+    return StoredFlags({row.topic_id: (row.yes, row.no) for row in rows}, listed=item_id is not None, item_id=item_id)
 
 
 def save_content_flags(db: Session, appid: int, votes: dict[int, tuple[int, int]], item_id: int | None) -> None:

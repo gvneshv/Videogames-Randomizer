@@ -403,6 +403,7 @@
                 data-warn-disputed="{topic}: users disagree" data-warn-nodata="{topic}: the votes do not say, so nothing is known"
                 data-warn-unlisted="{topic}: the game was not found on DoesTheDogDie.com, so nothing is known"
                 data-warn-checking="Checking DoesTheDogDie.com..." data-warn-failed="DoesTheDogDie.com could not be checked. Try again in a moment."
+                data-ddd-page="https://www.doesthedogdie.com/media/" data-warn-check-link="Check it yourself on DoesTheDogDie.com" data-warn-check="{topic}: open the game's page on DoesTheDogDie.com to read the votes yourself (new tab)"
                 data-warn-checked="Reports by DoesTheDogDie.com visitors. A missing report does not mean the game is free of it."
                 data-pick-play="You&rsquo;re playing&hellip;" data-pick-buy="Next I&rsquo;m buying"
                 data-shots-label="Screenshots" data-shot-open="Open screenshot {n} of {total} larger" data-shot-label="Screenshot {n} of {total}"
@@ -426,6 +427,10 @@
                         <div class="gc-matrix" id="game-card-phobia-loader" aria-hidden="true" hidden></div>
                         <ul class="gc-badges gc-phobia-badges" id="game-card-phobia-badges" hidden></ul>
                         <p class="gc-legend" id="game-card-phobia-legend" hidden></p>
+                        {# The game's page on DoesTheDogDie.com:
+                        a game may have a topic there that we do not read (The Long Dark only has a general "does an animal die").
+                        Shown only when a page is known to exist. #}
+                        <a class="gc-ddd-link" id="game-card-phobia-link" target="_blank" rel="noopener noreferrer" hidden></a>
                         <p class="gc-note gc-phobia-note" id="game-card-phobia-note" role="status" hidden></p>
                         <p class="gc-credit">Powered by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a></p>
                     </section>
@@ -459,6 +464,7 @@
             <h2 id="game-card-creatures-title">Other creatures</h2>
             <ul class="gc-badges gc-creatures" id="game-card-creatures-list"></ul>
             <p class="gc-legend" id="game-card-creatures-legend"></p>
+            <a class="gc-ddd-link" id="game-card-creatures-link" target="_blank" rel="noopener noreferrer" hidden></a>
             <p class="gc-credit">Reports by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a> visitors. A missing report does not mean the game is free of it.</p>
             <div class="dialog-actions">
                 <button type="button" class="btn btn-primary" id="game-card-creatures-close">Close</button>

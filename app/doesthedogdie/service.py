@@ -27,8 +27,11 @@ def stored_copy(db: Session, appid: int) -> crud.StoredFlags | None:
 
 
 def answer(stored: crud.StoredFlags | None) -> dict:
-    """What the page gets: `{"enabled": bool, "topics": {...} or null}`; null means "never checked" (the button is shown)."""
-    return {"enabled": client.enabled(), "topics": logic.summarise(stored.votes, stored.listed) if stored is not None else None}
+    """What the page gets: `{"enabled": bool, "topics": {...} or null, "item": int or null}`; null topics mean "never checked" (the button is shown).
+    `item` is the id of the game's page on DoesTheDogDie.com, null when no page was found: the card links to a page only when one is known to exist."""
+    if stored is None:
+        return {"enabled": client.enabled(), "topics": None, "item": None}
+    return {"enabled": client.enabled(), "topics": logic.summarise(stored.votes, stored.listed), "item": stored.item_id}
 
 
 async def flags_for_details(db: Session, appid: int) -> dict:

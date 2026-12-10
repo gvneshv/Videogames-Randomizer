@@ -85,6 +85,10 @@
   var creatureList = document.getElementById("game-card-creatures-list");
   var creatureClose = document.getElementById("game-card-creatures-close");
   var creatureLegend = document.getElementById("game-card-creatures-legend");
+  var phobiaLink = document.getElementById("game-card-phobia-link");
+  var creatureLink = document.getElementById("game-card-creatures-link");
+  /* The game's page on DoesTheDogDie.com, or null when the answer has no item (not found there, or not checked yet): a link is shown only when its page exists. */
+  var dddUrl = null;
   var lightbox = document.getElementById("game-card-lightbox");
   var lightboxImg = document.getElementById("game-card-lightbox-img");
   var lightboxCount = document.getElementById("game-card-lightbox-count");
@@ -583,11 +587,31 @@
     return entry && WARN_STATES[entry.state] ? entry.state : "nodata";
   }
 
-  /* One warning badge: spiders, snakes, or one creature of the pop-up. */
+  /* The page's address from the answer's `item`; only a whole positive number counts, so nothing else can end up in a link. */
+  function pageUrl(item) {
+    return Number.isInteger(item) && item > 0 ? text.dddPage + item : null;
+  }
+
+  /* The badge's content moves into a link to the game's page on DoesTheDogDie.com ("check yourself").
+   * The words (title and hidden text) become the link's name, so a screen reader hears where it goes. */
+  function linksToPage(item, caption) {
+    var link = document.createElement("a");
+    link.className = "gc-badge-btn";
+    link.href = dddUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = fill(text.warnCheck, { topic: caption });
+    while (item.firstChild) {
+      link.appendChild(item.firstChild);
+    }
+    item.appendChild(link);
+  }
+
+  /* One warning badge: spiders, snakes, or one creature of the pop-up. Returns its list item. */
   function warningBadge(warning, entry, into) {
     var state = stateOf(entry);
     var caption = text[warning.label];
-    badge(
+    var item = badge(
       warning.symbol,
       caption,
       fill(text[WARN_STATES[state].label], { topic: caption }),
@@ -595,6 +619,19 @@
       WARN_STATES[state].mark,
       into,
     );
+    if (dddUrl) {
+      linksToPage(item, caption);
+    }
+    return item;
+  }
+
+  /* The plain link under the badges, the same one for the card and for the pop-up. */
+  function showPageLinks() {
+    [phobiaLink, creatureLink].forEach(function (link) {
+      link.hidden = !dddUrl;
+      link.href = dddUrl || "";
+      link.textContent = dddUrl ? text.warnCheckLink : "";
+    });
   }
 
   function fillCreatures(creatures) {
@@ -631,6 +668,8 @@
     phobiaBadges.hidden = true;
     phobiaBadges.replaceChildren();
     phobiaLegend.hidden = true;
+    dddUrl = null;
+    showPageLinks();
     phobiaNote.hidden = true;
     phobiaNote.textContent = "";
   }
@@ -640,7 +679,7 @@
     phobiaNote.textContent = message || "";
   }
 
-  /* `flags` is the `content_flags` part of an answer: {enabled, topics: null | {spiders: {state, yes, no}, ...}}. */
+  /* `flags` is the `content_flags` part of an answer: {enabled, topics: null | {spiders: {state, yes, no}, ...}, item: null | the game's id on DoesTheDogDie.com}. */
   function showPhobia(flags) {
     hidePhobia();
     if (!flags || flags.enabled !== true) {
@@ -652,6 +691,8 @@
       phobiaCheck.hidden = false;
       return;
     }
+    dddUrl = pageUrl(flags.item);
+    showPageLinks();
     WARNINGS.forEach(function (warning) {
       var entry = topics[warning.key] || {};
       if (warning.key !== "other") {

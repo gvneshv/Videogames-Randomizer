@@ -139,6 +139,22 @@ def test_a_press_also_deletes_other_games_copies_that_are_past_the_limit(client,
     assert {row.appid for row in db.scalars(select(GameContentFlag))} == {10}
 
 
+def test_the_answer_names_their_page_only_when_one_was_found(client, ddd_stub):
+    """The card links to the game's page on DoesTheDogDie.com ("check yourself"), so a game with no page there must not get an id to link to."""
+    first = client.post("/games/10/content-flags").json()
+    assert first["item"] == 77
+    assert client.post("/games/10/content-flags").json()["item"] == 77  # and from the stored copy
+
+
+
+def test_an_unlisted_game_gets_no_page_to_link_to(client, ddd_stub):
+    ddd_stub["item_id"] = None
+
+    assert client.post("/games/10/content-flags").json()["item"] is None
+    assert client.post("/games/10/content-flags").json()["item"] is None  # the stored copy
+    assert client.get("/games/10/details").json()["content_flags"]["item"] is None
+
+
 def test_a_game_that_was_found_but_has_no_votes_is_nodata_not_unlisted(client, ddd_stub):
     ddd_stub["votes"] = {topic: (0, 0) for topic in logic.ALL_TOPIC_IDS}  # item_id stays 77: their page exists, nobody has voted
 
@@ -209,8 +225,9 @@ def test_the_details_answer_has_the_button_state_then_the_stored_badges_and_neve
     client.post("/games/10/content-flags")
     after = client.get("/games/10/details").json()["content_flags"]
 
-    assert before == {"enabled": True, "topics": None}
+    assert before == {"enabled": True, "topics": None, "item": None}
     assert after["enabled"] is True and after["topics"]["spiders"]["state"] == "reported"
+    assert after["item"] == 77  # the stored copy keeps the page's id, so the details answer can link to it too
     assert len(ddd_stub["calls"]) == 1  # only the press asked
 
 
