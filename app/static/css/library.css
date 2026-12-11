@@ -65,7 +65,8 @@
 .library-list li.completed label span { text-decoration: line-through; opacity: 0.6; }
 .library-list li.completed label { cursor: default; }
 /* The tick of a completed game is saved but not shown: the box is drawn empty and dimmed (and disabled), because the game is out of the pool whatever it says. */
-.library-list li.completed input { appearance: none; -webkit-appearance: none; border: 2px solid var(--color-border); border-radius: 4px; background: none; opacity: 0.5; }
+.library-list li.completed input { opacity: 0.5; }
+.library-list li.completed input::after { display: none; }
 /* The line that starts the completed games.
  * Hidden by script when there are none to show. */
 .library-list li.completed-divider { display: block; padding: 0.35rem 0.8rem; border-top: 2px solid var(--color-accent); background: var(--color-bg); color: var(--color-accent); font: 700 0.75rem var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -225,7 +226,19 @@ a.gc-badge-btn { text-decoration: none; }
   .gc-main { overflow: visible; }
   .gc-thumb img { height: 6rem; }
 }
-.library-list input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--color-accent); }
+/* The tick boxes of the library and the wishlist are drawn by hand:
+   a slightly crooked box (icons/check-box.svg) and a marker tick (icons/check-tick.svg)
+   that is written left to right when the box is ticked and wiped out quicker when it is not.
+   Both are masks, so the colours are the theme's.
+   The box is still a real checkbox: keyboard, label and form behave as before. */
+.library-list input { appearance: none; -webkit-appearance: none; position: relative; width: 1.4rem; height: 1.4rem; flex: none; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.library-list input::before, .library-list input::after { content: ""; position: absolute; inset: 0; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.library-list input::before { background: var(--color-border); -webkit-mask-image: url("../icons/check-box.svg"); mask-image: url("../icons/check-box.svg"); }
+.library-list input::after { background: var(--color-accent); -webkit-mask-image: url("../icons/check-tick.svg"); mask-image: url("../icons/check-tick.svg"); clip-path: inset(0 100% 0 0); transition: clip-path 0.05s ease-in; }
+.library-list input:checked::after { clip-path: inset(0 0 0 0); transition-duration: 0.1s; transition-timing-function: ease-out; }
+.library-list input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+.library-list input:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .library-list input::after { transition: none; } }
 /* Unticked games look struck-through so the excluded ones stand out at a glance. */
 .library-list input:not(:checked) + span { color: var(--color-muted); text-decoration: line-through; }
 
@@ -249,3 +262,20 @@ a.gc-badge-btn { text-decoration: none; }
 }
 
 /* The modal dialogs themselves (`.dialog`) are styled in app.css: pages without the library panel have them too. */
+
+/* A counter whose digits roll (js/motion.js): each digit is a window one line high over a strip of 0-9, so the box needs no size of its own. */
+.odo { white-space: pre; }
+.odo-d { display: inline-block; height: 1.4em; height: 1lh; overflow: hidden; vertical-align: top; }
+.odo-strip { display: block; will-change: transform; }
+.odo-strip > span { display: block; height: 1.4em; height: 1lh; }
+/* The sequence of a game that was just completed or bought (js/motion.js):
+the row's content is squeezed into the middle, a word of empty letters takes its place and a fill runs around it. */
+.library-list li.fx-playing { position: relative; overflow: hidden; pointer-events: none; }
+.fx-content { display: flex; flex: 1; align-items: center; min-width: 0; }
+.fx-content.fx-gone { opacity: 0; }
+.fx-word { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fx-word text { font-family: "Rubik Glitch", "Exo 2", sans-serif; paint-order: stroke; transform-box: fill-box; transform-origin: 50% 50%; }
+/* A refused "Bought" (Steam says the game is not bought yet): the row goes red for a moment and tilts (js/motion.js); with less motion asked for it only gets an outline. */
+.library-list li.fx-refused { background-color: color-mix(in srgb, var(--color-error) 22%, transparent); }
+.library-list li.fx-refused .row-bought { border-color: var(--color-error); color: var(--color-error); }
+@media (prefers-reduced-motion: reduce) { .library-list li.fx-refused { outline: 2px solid var(--color-error); outline-offset: -2px; } }
