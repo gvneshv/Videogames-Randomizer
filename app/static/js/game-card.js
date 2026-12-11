@@ -535,10 +535,10 @@
    * Every tick the row shifts one place right and a new random character enters on the left; the stylesheet makes the newest-on-the-right the brightest.
    * It is decoration (aria-hidden); the status line says what is happening.
    * With prefers-reduced-motion the row is filled once and never moves. */
-  /* Katakana, digits and a few signs, the mix of the film.
+  /* Katakana only: the digits and signs that the film also mixes in were dropped, because next to the katakana they read as ordinary text, not as the effect.
    * All of it is in static/fonts/m-plus-1-code-matrix.woff2 (a subset of M PLUS 1 Code, OFL), and no letter or sign outside it is ever drawn. */
   var MATRIX_CHARS =
-    "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789+-=*<>:;";
+    "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
   var MATRIX_CELLS = 14;
   var MATRIX_TICK_MS = 90;
   var matrixTimer = null;

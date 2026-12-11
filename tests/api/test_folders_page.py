@@ -707,5 +707,6 @@ def test_the_loader_draws_with_the_shipped_subset_font_and_every_character_is_in
     match = re.search(r'var MATRIX_CHARS =\s*"([^"]+)";', GAME_CARD_JS)  # \s*: a formatter moves a string this long onto its own line
     assert match is not None
     for char in match.group(1):
-        assert ord(char) in (0x2B, 0x2D, 0x2A) or 0x30 <= ord(char) <= 0x39 or 0x3A <= ord(char) <= 0x3E or 0x30A2 <= ord(char) <= 0x30F3, char  # the unicode-range of the @font-face
+        assert 0x30A2 <= ord(char) <= 0x30F3, char  # katakana only, inside the unicode-range of the @font-face:
+        # no digit or sign (they read as plain text next to the katakana)
     assert "https://" not in css.split("M PLUS 1 Code")[-1]  # self-hosted: no Google Fonts request
