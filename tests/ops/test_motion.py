@@ -1,0 +1,100 @@
+"""The page's animations (static/js/motion.js, the tick boxes in library.css, the two word lists).
+
+What they look like is checked in a real browser and tried in docs/animation-preview.html; pinned here is what must not drift unseen:
+the script's place on the page, the rules it keeps (no colours of its own, nothing that travels with less motion asked for), what its callers do when it is missing,
+and the word lists, whose rules (capitals, no digits or signs) exist because the font draws the letters as empty outlines.
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+STATIC = ROOT / "app" / "static"
+MOTION = (STATIC / "js" / "motion.js").read_text(encoding="utf-8")
+INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+LIBRARY_JS = (STATIC / "js" / "library.js").read_text(encoding="utf-8")
+WISHLIST_JS = (STATIC / "js" / "wishlist.js").read_text(encoding="utf-8")
+FOLDERS_JS = (STATIC / "js" / "folders.js").read_text(encoding="utf-8")
+LIBRARY_CSS = (STATIC / "css" / "library.css").read_text(encoding="utf-8")
+FONTS_CSS = (STATIC / "css" / "fonts.css").read_text(encoding="utf-8")
+
+
+def squash(source: str) -> str:
+    return re.sub(r",(?=[\]\)}])", "", "".join(source.split()))
+
+
+def has_in(source: str, *pieces: str) -> bool:
+    return all(squash(piece) in squash(source) for piece in pieces)
+
+
+def test_the_script_is_loaded_before_the_scripts_that_use_it():
+    tag = re.search(r'<script src="/static/js/motion.js" defer ([^>]*)></script>', INDEX)
+    assert tag is not None
+    for name in ("wishlist", "library", "folders"):
+        assert INDEX.index("/static/js/motion.js") < INDEX.index(f"/static/js/{name}.js"), name  # deferred scripts run in page order
+    for kind in ("completed", "bought"):
+        assert f'data-words-{kind}="/static/words/{kind}.txt"' in tag.group(1)
+        assert re.search(rf'data-fallback-{kind}="[A-Z]+"', tag.group(1))  # what a row shows if the file cannot be read
+        assert (STATIC / "words" / f"{kind}.txt").is_file()
+
+
+def test_the_word_lists_hold_only_capitals_and_spaces():
+    """The letters are drawn as empty outlines in Rubik Glitch (latin and cyrillic): a digit or a sign would look out of place or fall back to another face."""
+    for kind in ("completed", "bought"):
+        lines = (STATIC / "words" / f"{kind}.txt").read_text(encoding="utf-8").splitlines()
+        words = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+        assert len(words) >= 5, kind  # a short list repeats too soon
+        for word in words:
+            assert re.fullmatch(r"[A-ZА-ЯІЇЄҐ]+(?: [A-ZА-ЯІЇЄҐ]+)*", word), f"{kind}: {word!r}"
+            assert len(word) >= 8, f"{kind}: {word!r} is too short to fill a row"
+
+
+def test_the_word_font_is_self_hosted_for_latin_and_cyrillic_and_its_licence_ships():
+    fonts = STATIC / "fonts"
+    for subset in ("latin", "cyrillic"):
+        name = f"rubik-glitch-{subset}-400-normal.woff2"
+        assert (fonts / name).is_file() and f'url("../fonts/{name}")' in FONTS_CSS, subset
+    assert "SIL Open Font License" in (fonts / "OFL-rubik-glitch.txt").read_text(encoding="utf-8")
+    assert "https://" not in FONTS_CSS.split('font-family: "Rubik Glitch"')[-1].split("M PLUS 1 Code")[0]  # no request to Google Fonts
+
+
+def test_the_script_keeps_its_rules():
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", MOTION)  # no hex colour: the shapes take the theme's variables
+    for token in ("var(--color-accent)", "var(--color-text)", "var(--color-error)"):
+        assert token in MOTION, token
+    assert 'setAttribute("style"' not in MOTION and "innerHTML" not in MOTION  # the page's Content-Security-Policy; and nothing is parsed as markup
+    assert has_in(MOTION, '"(prefers-reduced-motion: reduce)"')
+    assert has_in(MOTION, "var SPEED = 3;")  # the preview's "Speed" slider, as chosen
+    assert has_in(MOTION, "window.Motion = {", "odometer: odometer,", "completeSequence: completeSequence,", "refuse: refuse")
+
+
+def test_a_counter_reads_the_same_to_a_screen_reader_and_keeps_its_text_when_motion_is_reduced():
+    assert has_in(MOTION, 'visual.setAttribute("aria-hidden", "true");', 'hidden.className = "visually-hidden";')  # the strips of digits are never read out
+    assert has_in(MOTION, "if (reduced()) {", "el.textContent = text;")
+    assert has_in(MOTION, "shape(state.text) !== shape(text)")  # a text whose digits changed in number (99 to 100) is written at once, not rolled into a wrong shape
+
+
+def test_with_less_motion_the_sequence_is_still_and_the_refusal_only_turns_red():
+    assert has_in(MOTION, "var quick = reduced();")
+    assert has_in(MOTION, "if (reduced()) {", "return Promise.resolve();")  # refuse: no tilt
+    assert "@media (prefers-reduced-motion: reduce) { .library-list li.fx-refused { outline:" in LIBRARY_CSS  # but the row still shows it was refused
+    assert "@media (prefers-reduced-motion: reduce) { .library-list input::after { transition: none; } }" in LIBRARY_CSS
+
+
+def test_the_callers_work_without_the_script_and_wait_for_the_server_first():
+    for source in (LIBRARY_JS, WISHLIST_JS, FOLDERS_JS):
+        assert "window.Motion" in source
+    assert has_in(LIBRARY_JS, 'if (done && window.Motion) {', 'window.Motion.completeSequence(li, "completed").then(settle);', "} else {", "settle();")
+    assert has_in(LIBRARY_JS, "window.Motion.odometer(element, value);", "element.textContent = value;")
+    assert has_in(WISHLIST_JS, 'await window.Motion.completeSequence(li, "bought");', "li.remove();")  # the row goes after its sequence, inside the "bought" answer
+    assert has_in(WISHLIST_JS, "await window.Motion.refuse(li);", "say(text.titleNotYet")  # the dialog explains after the tilt
+    assert has_in(FOLDERS_JS, "window.Motion.odometer(poolCount, pooled);", "window.Motion.odometer(gameCount, scope.size);")
+
+
+def test_the_tick_boxes_are_hand_drawn_masks_in_theme_colours():
+    for name in ("check-box.svg", "check-tick.svg"):
+        assert (STATIC / "icons" / name).is_file() and f'url("../icons/{name}")' in LIBRARY_CSS, name
+    assert re.search(r"\.library-list input::before \{ background: var\(--color-border\);", LIBRARY_CSS)
+    assert re.search(r"\.library-list input::after \{ background: var\(--color-accent\);", LIBRARY_CSS)
+    assert re.search(r"\.library-list input:checked::after \{ clip-path: inset\(0 0 0 0\);", LIBRARY_CSS)  # written left to right when ticked
+    assert ".library-list li.completed input::after { display: none; }" in LIBRARY_CSS  # a completed game's box is drawn empty

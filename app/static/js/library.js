@@ -89,6 +89,15 @@
   );
   var query = "";
 
+  /* A number on the page changes: its digits roll when js/motion.js is there, else the text is simply replaced. */
+  function showCount(element, value) {
+    if (window.Motion) {
+      window.Motion.odometer(element, value);
+    } else {
+      element.textContent = value;
+    }
+  }
+
   function visibleRows() {
     return rows.filter(function (row) {
       return !row.li.hidden;
@@ -170,9 +179,12 @@
     var selected = rows.filter(function (row) {
       return row.box.checked && !row.done;
     }).length;
-    selectedCount.textContent = section.dataset.selectedFormat
-      .replace("{selected}", selected)
-      .replace("{total}", rows.length);
+    showCount(
+      selectedCount,
+      section.dataset.selectedFormat
+        .replace("{selected}", selected)
+        .replace("{total}", rows.length),
+    );
     renderStatus();
   }
 
@@ -253,7 +265,7 @@
         box.defaultChecked = box.checked;
       });
       if (poolCount) {
-        poolCount.textContent = data.pool_size;
+        showCount(poolCount, data.pool_size);
       }
       setMessage("saved", section.dataset.saved);
     } catch (err) {
@@ -297,7 +309,7 @@
       }
       var data = await response.json();
       if (poolCount) {
-        poolCount.textContent = data.pool_size;
+        showCount(poolCount, data.pool_size);
       }
       onDone(data);
     } catch (err) {
@@ -360,25 +372,43 @@
       done ? { complete: [appid] } : { uncomplete: [appid] },
       section.dataset.completedError,
       function () {
-        var row = rows[index];
-        /* Removing a node from the page drops the keyboard focus, so pass it on before moving:
-         * to the row that takes this one's place, else to the button itself. */
-        var neighbour = nearestShown(index);
-        row.done = done;
-        row.li.classList.toggle("completed", done);
-        row.box.disabled = done;
-        button.setAttribute("aria-pressed", done ? "true" : "false");
-        placeRow(row);
-        renderDivider();
-        var focusTarget =
-          neighbour && neighbour.li.querySelector(".row-complete");
-        (focusTarget || button).focus();
-        setMessage(
-          "saved",
-          done
-            ? section.dataset.completedSaved
-            : section.dataset.uncompletedSaved,
-        );
+        /* The server has said yes.
+         * A game that was just completed first plays the short sequence (js/motion.js: the row's content squeezes away,
+         * a word of empty letters appears, a fill runs around it, the row vanishes), and only then moves to the completed block.
+         * Nothing else on the page waits for it, and the row is found again by its element: the list may have changed meanwhile. */
+        var li = button.closest("li");
+        var settle = function () {
+          var at = rows.findIndex(function (candidate) {
+            return candidate.li === li;
+          });
+          if (at === -1) {
+            return;
+          }
+          var row = rows[at];
+          /* Removing a node from the page drops the keyboard focus, so pass it on before moving:
+           * to the row that takes this one's place, else to the button itself. */
+          var neighbour = nearestShown(at);
+          row.done = done;
+          row.li.classList.toggle("completed", done);
+          row.box.disabled = done;
+          button.setAttribute("aria-pressed", done ? "true" : "false");
+          placeRow(row);
+          renderDivider();
+          var focusTarget =
+            neighbour && neighbour.li.querySelector(".row-complete");
+          (focusTarget || button).focus();
+          setMessage(
+            "saved",
+            done
+              ? section.dataset.completedSaved
+              : section.dataset.uncompletedSaved,
+          );
+        };
+        if (done && window.Motion) {
+          window.Motion.completeSequence(li, "completed").then(settle);
+        } else {
+          settle();
+        }
       },
     );
   }

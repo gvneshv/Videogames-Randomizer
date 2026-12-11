@@ -333,6 +333,10 @@
     var result = await call("POST", "/wishlist/bought", { appid: appid });
     setStatus("");
     if (result.status === 200 && result.body && result.body.bought) {
+      /* The row plays the short sequence of a bought game (js/motion.js) before it goes; the buttons stay disabled meanwhile (setBusy). */
+      if (window.Motion) {
+        await window.Motion.completeSequence(li, "bought");
+      }
       li.remove();
       refreshSummary();
       var message = fill(text.bought, { name: name });
@@ -344,6 +348,10 @@
       reloadOnClose = !pending;
       say(text.titleBought, message);
     } else if (result.status === 200 && result.body) {
+      /* Steam says it is not bought yet: the row tilts and goes red for a moment, then the dialog explains. */
+      if (window.Motion) {
+        await window.Motion.refuse(li);
+      }
       say(text.titleNotYet, fill(text.notYet, { name: name }));
     } else if (result.body && result.body.detail === "not_found") {
       /* Not on the wishlist any more (it was fetched again in another tab, say): the row is stale, so drop it. */

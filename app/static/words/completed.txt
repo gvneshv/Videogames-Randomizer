@@ -1,0 +1,16 @@
+# Words for the animation of a game that was just completed (js/motion.js).
+# One word or phrase per line; empty lines and lines starting with # are ignored.
+# Use capitals, no digits or signs (no ! or ?), and long enough to fill a row: the letters are drawn as empty outlines in the Rubik Glitch font (latin and cyrillic).
+# A word wider than the row is shrunk to fit it, so a very long phrase becomes small on a phone.
+ANOTHER ONE DOWN
+MISSION ACCOMPLISHED
+LEGENDARY RUN
+FLAWLESS FINISH
+CREDITS ROLLED
+FINAL BOSS DOWN
+STORY COMPLETE
+ONE LESS ON THE PILE
+CLEARED FOR GOOD
+ADVENTURE ENDED
+ВСЕ ПРОЙДЕНО
+ІСТОРІЯ ЗАВЕРШЕНА

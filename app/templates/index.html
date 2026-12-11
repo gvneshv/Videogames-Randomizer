@@ -370,6 +370,10 @@
                 <form action="/games/refresh" method="post" id="action-dialog-fetch" hidden><button class="btn" type="submit">Fetch my games</button></form>
             </div>
         </dialog>
+        {# The animations (counters, completed/bought sequence, refusal): see the header of the script.
+            The random words come from the two text files, one per line;
+           the fallback word is what a row shows if a file cannot be read. #}
+        <script src="/static/js/motion.js" defer data-words-completed="/static/words/completed.txt" data-words-bought="/static/words/bought.txt" data-fallback-completed="COMPLETED" data-fallback-bought="BOUGHT"></script>
         <script src="/static/js/wishlist.js" defer></script>
 
         {# The game card: opened by game-card.js when a game's name is clicked, in the library or the wishlist.

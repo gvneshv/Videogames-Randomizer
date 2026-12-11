@@ -402,8 +402,14 @@
         pooled += 1;
       }
     });
-    poolCount.textContent = pooled;
-    gameCount.textContent = scope.size;
+    /* The digits roll when js/motion.js is on the page (it is loaded before this script). */
+    if (window.Motion) {
+      window.Motion.odometer(poolCount, pooled);
+      window.Motion.odometer(gameCount, scope.size);
+    } else {
+      poolCount.textContent = pooled;
+      gameCount.textContent = scope.size;
+    }
   }
 
   /* Ask for the games of every open folder that has none yet, then draw them. */
