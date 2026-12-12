@@ -31,6 +31,8 @@ FOLDERS_CSS = (ROOT / "app" / "static" / "css" / "folders.css").read_text(encodi
 WISHLIST_JS = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
 RESIZER_JS = (ROOT / "app" / "static" / "js" / "column-resizer.js").read_text(encoding="utf-8")
 GAME_CARD_JS = (ROOT / "app" / "static" / "js" / "game-card.js").read_text(encoding="utf-8")
+LIBRARY_JS = (ROOT / "app" / "static" / "js" / "library.js").read_text(encoding="utf-8")
+LIBRARY_CSS = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
 ICONS = (ROOT / "app" / "templates" / "_icons.html").read_text(encoding="utf-8")
 
 
@@ -582,16 +584,13 @@ def test_the_creature_badges_link_to_the_games_page_there_only_when_it_is_known(
     """"Check yourself": the game's own page on DoesTheDogDie.com can hold topics we do not read (The Long Dark has only a general "does an animal die").
     The address is built from the answer's `item` (a whole positive number), and the base address is the template's, not the script's."""
     assert 'data-ddd-page="https://www.doesthedogdie.com/media/"' in INDEX
-    for attribute in ("data-warn-check-link", "data-warn-check"):
-        assert f'{attribute}="' in INDEX, attribute
-    for element in ("game-card-phobia-link", "game-card-creatures-link"):
-        assert re.search(rf'<a class="gc-ddd-link" id="{element}" target="_blank" rel="noopener noreferrer" hidden></a>', INDEX), element
-        assert f'getElementById("{element}")' in GAME_CARD_JS, element
+    assert 'data-warn-check="' in INDEX
+    assert "gc-ddd-link" not in INDEX + GAME_CARD_JS  # the badges are the links: a separate "check it yourself" line was redundant and is gone
     assert has_in(GAME_CARD_JS, "return Number.isInteger(item) && item > 0 ? text.dddPage + item : null;")  # nothing but a number can end up in the address
     assert has_in(GAME_CARD_JS, "dddUrl = pageUrl(flags.item);")
     assert has_in(GAME_CARD_JS, 'link.target = "_blank";', 'link.rel = "noopener noreferrer";')
     assert has_in(GAME_CARD_JS, "if (dddUrl) {\n linksToPage(item, caption);")  # no page known, no link: no dead ends
-    assert has_in(GAME_CARD_JS, "dddUrl = null;\n showPageLinks();")  # another game's card never keeps this game's page
+    assert has_in(GAME_CARD_JS, "dddUrl = null;")  # another game's card never keeps this game's page
     assert not has_in(GAME_CARD_JS, "linksToPage(item, text[warning.label])")  # the "other" badge stays the pop-up's button
 
 
@@ -707,6 +706,48 @@ def test_the_loader_draws_with_the_shipped_subset_font_and_every_character_is_in
     match = re.search(r'var MATRIX_CHARS =\s*"([^"]+)";', GAME_CARD_JS)  # \s*: a formatter moves a string this long onto its own line
     assert match is not None
     for char in match.group(1):
-        assert 0x30A2 <= ord(char) <= 0x30F3, char  # katakana only, inside the unicode-range of the @font-face:
-        # no digit or sign (they read as plain text next to the katakana)
+        assert 0x30A2 <= ord(char) <= 0x30F3, char  # katakana only, inside the unicode-range of the @font-face: no digit or sign (they read as plain text next to the katakana)
     assert "https://" not in css.split("M PLUS 1 Code")[-1]  # self-hosted: no Google Fonts request
+
+
+def test_the_folder_button_is_marked_only_on_the_rows_of_games_that_are_in_a_folder(client, db):
+    make(db, "Mixed", [10, 20])
+
+    html = page(client)
+
+    for appid, marked in ((10, True), (20, True), (30, False)):
+        button = re.search(rf'<button[^>]*class="row-folder"[^>]*data-folder-appid="{appid}"[^>]*>', html)
+        assert button is not None, appid
+        assert (" data-in-folder" in button.group(0)) is marked, appid
+
+
+def test_the_marked_folder_button_has_its_look_and_its_pop_and_the_script_refreshes_it_after_a_change():
+    css = squash(LIBRARY_CSS)
+    assert squash(".row-folder[data-in-folder] {") in css and "color-mix(insrgb,var(--color-accent)" in css
+    assert squash("@keyframes folder-pop") in css and squash(".row-folder.folder-pop { animation: folder-pop 0.2s ease-out; }") in css
+    assert squash("@media (prefers-reduced-motion: reduce) { .row-folder.folder-pop { animation: none; } }") in css
+    js = squash(FOLDERS_JS)
+    assert squash('var result = await api("/games/in-folders");') in js
+    assert squash('if (body !== undefined && response.ok && url.indexOf("/folders") === 0) { refreshBadges(); }') in js
+    assert squash('button.toggleAttribute("data-in-folder", now);') in js
+    assert squash("if (now && !before) {") in js  # the pop is only for a game that just got its first folder
+
+
+def test_the_jump_to_completed_button_is_in_the_library_bar_and_follows_the_divider():
+    assert re.search(r'<button type="button" class="btn" id="jump-completed" hidden>Jump to Completed</button>', INDEX)
+    js = squash(LIBRARY_JS)
+    assert squash("jumpBtn.hidden = divider.hidden;") in js  # no completed games, nothing to jump to
+    assert squash('jumpBtn.addEventListener("click", jumpToCompleted);') in js
+    assert squash("list.scrollTo({") in js  # only the list scrolls, never the page
+
+
+def test_a_click_outside_the_game_card_closes_it_but_a_text_selection_that_ends_outside_does_not():
+    assert has("event.target === dialog", "event.clientX < box.left", "event.clientY > box.bottom")
+    assert has('dialog.addEventListener("pointerdown", function (event) { pressedOutside = outsideCard(event); });')
+    assert has("if (pressedOutside && outsideCard(event)) { dialog.close(); }")  # both the press and the release must be outside
+
+
+def test_the_old_check_it_yourself_link_is_gone_and_the_badges_still_link_to_the_page():
+    assert "gc-ddd-link" not in INDEX + GAME_CARD_JS + LIBRARY_CSS
+    assert "data-warn-check-link" not in INDEX
+    assert has("linksToPage")

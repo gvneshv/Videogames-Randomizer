@@ -70,6 +70,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     """Template context for index.html."""
     library = []
     completed: set[int] = set()
+    in_folders: set[int] = set()
     display_name = None
     account_id = None
     wishlist: list[dict] = []
@@ -87,6 +88,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # The folders panel is server-rendered too (by name, with the number of visible games in each): folders.js takes over from what the page shows.
         folders = await run_db(crud.get_folders, db, steamid)
         completed = await run_db(crud.get_completed_appids, db, steamid)
+        in_folders = await run_db(crud.get_games_in_folders, db, steamid)
         display_name = await run_db(crud.get_persona_name, db, steamid)
         try:
             account_id = await run_db(crud.ensure_account_id, db, steamid)
@@ -113,6 +115,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # The pool is ticked AND not completed (crud.get_user_games), so the counter must say the same.
         "included_count": sum(1 for game, included in library if included and game.appid not in completed),
         "completed_appids": completed,
+        "in_folders": in_folders,
         "wishlist": wishlist,
         "wishlist_fetched": wishlist_fetched,
         "wishlist_ticked_count": sum(1 for game in wishlist if game["ticked"]),

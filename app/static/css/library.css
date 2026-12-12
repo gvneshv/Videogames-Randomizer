@@ -48,12 +48,20 @@
 .library-list label { display: flex; flex: 1; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.5rem 0.6rem; cursor: pointer; }
 .row-complete, .row-hide, .row-bought { flex: none; margin-right: 0.6rem; padding: 0.2rem 0.55rem; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); font: 0.8rem var(--font-body); cursor: pointer; }
 .row-hide:hover, .row-hide:focus-visible, .row-complete:hover, .row-complete:focus-visible, .row-bought:hover:not(:disabled), .row-bought:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
+.row-bought { margin-right: 0.45rem; border-color: var(--color-border); }
 .row-bought:disabled { opacity: 0.45; cursor: not-allowed; }
 /* The folder button at the start of a row's buttons (folders.js): an icon only, so it takes little of the row. */
 .row-folder { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; margin-right: 0.2rem; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-muted); cursor: pointer; }
+/* A game that is in at least one folder: the button is tinted and its icon takes the accent colour
+   (kept up to date by folders.js, which also plays the pop below when a game gets its first folder).
+   Colour is a hint only: the pop-up that opens lists the exact folders ticked. */
+.row-folder[data-in-folder] { border-color: color-mix(in srgb, var(--color-accent) 55%, transparent); background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--color-accent); }
+@keyframes folder-pop { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 70% { transform: scale(0.9); } 100% { transform: scale(1); } }
+.row-folder.folder-pop { animation: folder-pop 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .row-folder.folder-pop { animation: none; } }
 .row-folder:hover, .row-folder:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
 /* The wishlist's rows: the price sits between the name and the button, small and muted, as wide as it needs and never wrapping; the name takes the rest and wraps. */
-.wishlist-price { flex: none; margin-right: 0.4rem; color: var(--color-muted); font-size: 0.85rem; white-space: nowrap; }
+.wishlist-price { flex: none; margin-right: 0.55rem; padding-left: 0.3rem; color: var(--color-muted); font-size: 0.85rem; white-space: nowrap; }
 .wishlist-name { overflow-wrap: anywhere; }
 /* The two empty states under the list ("never fetched" / "your wishlist is empty").
  * They say what the panel is for, so they read as text, not as an error. */
@@ -82,7 +90,8 @@
   .library-list .row-folder { width: 1.7rem; margin: 0; }
   .library-list .row-complete, .library-list .row-hide, .library-list .row-bought { margin: 0 0.1rem 0 0; padding: 0.2rem 0.2rem; }
   .library-list .row-complete { min-width: 4.8rem; margin: 0; }
-  .library-list .wishlist-price { margin-right: 0.2rem; }
+  .library-list .wishlist-price { margin-right: 0.5rem; }
+  .library-list .row-bought { margin-right: 0.3rem; }
 }
 /* The name opens the game card (js/game-card.js): a dotted underline on hover says it is more than text, the rest of the row still ticks. */
 .game-name { cursor: pointer; }
@@ -162,8 +171,7 @@
 .gc-badge-btn .gc-cap { text-decoration: underline dotted; text-underline-offset: 0.2em; }
 /* The same box as a link ("check yourself" on DoesTheDogDie.com): no underline on the whole badge, the icon and the name keep the badge's colours. */
 a.gc-badge-btn { text-decoration: none; }
-.gc-ddd-link { display: inline-block; margin-top: 0.4rem; color: var(--color-muted); font-size: 0.8rem; }
-.gc-ddd-link[hidden] { display: none; }
+
 /* The pop-up's badges are the card's own; four to a row keeps its seven creatures to two rows. */
 .gc-creatures { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
 .dialog .gc-credit { margin-bottom: 1rem; }
@@ -231,7 +239,7 @@ a.gc-badge-btn { text-decoration: none; }
    that is written left to right when the box is ticked and wiped out quicker when it is not.
    Both are masks, so the colours are the theme's.
    The box is still a real checkbox: keyboard, label and form behave as before. */
-.library-list input { appearance: none; -webkit-appearance: none; position: relative; width: 1.4rem; height: 1.4rem; flex: none; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.library-list input { appearance: none; -webkit-appearance: none; position: relative; width: 1.25rem; height: 1.25rem; flex: none; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .library-list input::before, .library-list input::after { content: ""; position: absolute; inset: 0; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 .library-list input::before { background: var(--color-border); -webkit-mask-image: url("../icons/check-box.svg"); mask-image: url("../icons/check-box.svg"); }
 .library-list input::after { background: var(--color-accent); -webkit-mask-image: url("../icons/check-tick.svg"); mask-image: url("../icons/check-tick.svg"); clip-path: inset(0 100% 0 0); transition: clip-path 0.05s ease-in; }
@@ -274,7 +282,7 @@ the row's content is squeezed into the middle, a word of empty letters takes its
 .fx-content { display: flex; flex: 1; align-items: center; min-width: 0; }
 .fx-content.fx-gone { opacity: 0; }
 .fx-word { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.fx-word text { font-family: "Rubik Glitch", "Exo 2", sans-serif; paint-order: stroke; transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-word text { font-family: "Rubik Glitch", "Exo 2", sans-serif; transform-box: fill-box; transform-origin: 50% 50%; }
 /* A refused "Bought" (Steam says the game is not bought yet): the row goes red for a moment and tilts (js/motion.js); with less motion asked for it only gets an outline. */
 .library-list li.fx-refused { background-color: color-mix(in srgb, var(--color-error) 22%, transparent); }
 .library-list li.fx-refused .row-bought { border-color: var(--color-error); color: var(--color-error); }

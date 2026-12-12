@@ -111,6 +111,15 @@ async def folder_games(request: Request, folder_id: int, steamid: CurrentSteamId
     return {"games": [{"appid": game.appid, "name": game.name} for game in games]}
 
 
+@router.get("/games/in-folders")
+@limiter.limit(FOLDERS_LIMIT)
+async def games_in_folders(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """The appids of the person's games that are in at least one folder: what the folder buttons on the library rows are coloured by.
+    folders.js asks again after every change it made, so the buttons follow the folders without a page reload."""
+    owner = _require_login(steamid)
+    return {"appids": sorted(await run_db(crud.get_games_in_folders, db, owner))}
+
+
 @router.get("/games/{appid}/folders")
 @limiter.limit(FOLDERS_LIMIT)
 async def game_folders(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):

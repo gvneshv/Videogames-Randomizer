@@ -58,6 +58,7 @@ def create(client, name="Co-op"):
         ("post", "/folders/1/delete", None),
         ("get", "/folders/1/games", None),
         ("get", "/games/10/folders", None),
+        ("get", "/games/in-folders", None),
         ("post", "/folders/1/games", {"add": [10]}),
     ],
 )
@@ -217,3 +218,25 @@ def test_the_folder_endpoints_have_a_rate_limit(client):
         assert client.get("/folders").status_code == 200
 
     assert client.get("/folders").status_code == 429
+
+
+def test_the_games_in_folders_lists_each_appid_once_and_only_the_persons_own(client, db):
+    first, second = create(client, "A"), create(client, "B")
+    client.post(f"/folders/{first}/games", json={"add": [10, 20]})
+    client.post(f"/folders/{second}/games", json={"add": [20]})
+    other = crud.create_folder(db, OTHER, "Theirs", max_folders=20)
+    crud.set_folder_members(db, OTHER, other.id, [30], True)
+
+    response = client.get("/games/in-folders")
+
+    assert response.status_code == 200
+    assert response.json() == {"appids": [10, 20]}  # 20 is in two folders and still listed once; 30 is in somebody else's folder
+
+
+def test_the_games_in_folders_is_empty_without_folders_and_follows_removal(client):
+    assert client.get("/games/in-folders").json() == {"appids": []}
+    folder = create(client)
+    client.post(f"/folders/{folder}/games", json={"add": [10]})
+    assert client.get("/games/in-folders").json() == {"appids": [10]}
+    client.post(f"/folders/{folder}/delete")
+    assert client.get("/games/in-folders").json() == {"appids": []}

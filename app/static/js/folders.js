@@ -157,6 +157,43 @@
     });
   }
 
+  /* The folder buttons on the library rows are coloured while their game is in a folder (`data-in-folder`, set by the server for the first paint).
+   * Whatever this script changes about folders can change that, so after every successful change the answer is read again:
+   * one small request that lists the appids in any folder, instead of this script tracking, per game, which folder deletions or bulk adds touched.
+   * A button that has just GOT its first folder plays a short pop (the class goes away when it ends, so it can play again).
+   * Several changes in a row (making a folder and filling it) share one refresh.
+   * A failed refresh changes nothing: the colours are only a hint. */
+  var badgeTimer = 0;
+  function refreshBadges() {
+    window.clearTimeout(badgeTimer);
+    badgeTimer = window.setTimeout(async function () {
+      var result = await api("/games/in-folders");
+      if (!result.ok || !result.data || !Array.isArray(result.data.appids)) {
+        return;
+      }
+      var inFolder = new Set(result.data.appids.map(String));
+      document
+        .querySelectorAll(".row-folder[data-folder-appid]")
+        .forEach(function (button) {
+          var now = inFolder.has(button.dataset.folderAppid);
+          var before = button.hasAttribute("data-in-folder");
+          button.toggleAttribute("data-in-folder", now);
+          if (now && !before) {
+            button.classList.remove("folder-pop");
+            void button.offsetWidth; /* restart the animation if it is still on */
+            button.classList.add("folder-pop");
+            button.addEventListener(
+              "animationend",
+              function () {
+                button.classList.remove("folder-pop");
+              },
+              { once: true },
+            );
+          }
+        });
+    }, 120);
+  }
+
   /* One request.
    * Never throws: a network failure is `status: 0`. `body` makes it a POST with a JSON body. */
   async function api(url, body) {
@@ -176,6 +213,9 @@
         data = await response.json();
       } catch (err) {
         data = null;
+      }
+      if (body !== undefined && response.ok && url.indexOf("/folders") === 0) {
+        refreshBadges();
       }
       return {
         ok: response.ok,
