@@ -32,21 +32,35 @@ def test_the_script_is_loaded_before_the_scripts_that_use_it():
     assert tag is not None
     for name in ("wishlist", "library", "folders"):
         assert INDEX.index("/static/js/motion.js") < INDEX.index(f"/static/js/{name}.js"), name  # deferred scripts run in page order
+    assert 'data-words-path="/static/words/{lang}/{kind}.txt"' in tag.group(1)
+    assert 'data-words-default-lang="en"' in tag.group(1)
     for kind in ("completed", "bought"):
-        assert f'data-words-{kind}="/static/words/{kind}.txt"' in tag.group(1)
-        assert re.search(rf'data-fallback-{kind}="[A-Z]+"', tag.group(1))  # what a row shows if the file cannot be read
-        assert (STATIC / "words" / f"{kind}.txt").is_file()
+        assert re.search(rf'data-fallback-{kind}="[A-Z]+"', tag.group(1))  # what a row shows if no file can be read
+        assert (STATIC / "words" / "en" / f"{kind}.txt").is_file()  # the default language must always have its files
 
 
-def test_the_word_lists_hold_only_capitals_and_spaces():
-    """The letters are drawn as empty outlines in Rubik Glitch (latin and cyrillic): a digit or a sign would look out of place or fall back to another face."""
-    for kind in ("completed", "bought"):
-        lines = (STATIC / "words" / f"{kind}.txt").read_text(encoding="utf-8").splitlines()
-        words = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
-        assert len(words) >= 5, kind  # a short list repeats too soon
-        for word in words:
-            assert re.fullmatch(r"[A-ZА-ЯІЇЄҐ]+(?: [A-ZА-ЯІЇЄҐ]+)*", word), f"{kind}: {word!r}"
-            assert len(word) >= 8, f"{kind}: {word!r} is too short to fill a row"
+ALPHABETS = {"en": "A-Z", "uk": "А-ЯІЇЄҐ"}
+
+
+def test_the_word_lists_are_per_language_and_hold_only_capitals_and_spaces():
+    """The letters are drawn as empty outlines in Rubik Glitch (latin and cyrillic): a digit or a sign would look out of place or fall back to another face.
+
+    One folder per UI language (`words/<lang>/<kind>.txt`), the language being what <html lang> says; a new language adds a folder and a line in ALPHABETS."""
+    folders = sorted(path.name for path in (STATIC / "words").iterdir())
+    assert folders == sorted(ALPHABETS), "a language folder without an alphabet here (or the reverse)"
+    for lang, letters in ALPHABETS.items():
+        for kind in ("completed", "bought"):
+            lines = (STATIC / "words" / lang / f"{kind}.txt").read_text(encoding="utf-8").splitlines()
+            words = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+            assert len(words) >= 5, f"{lang}/{kind}"  # a short list repeats too soon
+            for word in words:
+                assert re.fullmatch(rf"[{letters}]+(?: [{letters}]+)*", word), f"{lang}/{kind}: {word!r}"
+                assert len(word) >= 8, f"{lang}/{kind}: {word!r} is too short to fill a row"
+
+
+def test_the_script_picks_the_words_by_the_page_language_with_the_default_as_fallback():
+    assert has_in(MOTION, 'data.wordsPath', 'toLowerCase().split("-")[0]', 'data.wordsDefaultLang')
+    assert not (STATIC / "words" / "completed.txt").exists() and not (STATIC / "words" / "bought.txt").exists()
 
 
 def test_the_word_font_is_self_hosted_for_latin_and_cyrillic_and_its_licence_ships():
@@ -98,3 +112,10 @@ def test_the_tick_boxes_are_hand_drawn_masks_in_theme_colours():
     assert re.search(r"\.library-list input::after \{ background: var\(--color-accent\);", LIBRARY_CSS)
     assert re.search(r"\.library-list input:checked::after \{ clip-path: inset\(0 0 0 0\);", LIBRARY_CSS)  # written left to right when ticked
     assert ".library-list li.completed input::after { display: none; }" in LIBRARY_CSS  # a completed game's box is drawn empty
+
+
+def test_the_outlined_letters_are_filled_with_the_pages_own_background_so_they_look_hollow():
+    """A plain `fill: none` showed the half-opaque panel behind the row, not the wallpaper (the owner's report)."""
+    assert has_in(MOTION, 'outline.setAttribute("fill", "url(#" + id + "p)");', "function hollowFill(svg, id)", 'preserveAspectRatio: "xMidYMid slice"')
+    assert has_in(MOTION, "window.getComputedStyle(document.body)")  # the same background body paints, not a colour of its own
+    assert "paint-order" not in LIBRARY_CSS  # the fill is painted first and the outline over it, or the fill would eat half of the line

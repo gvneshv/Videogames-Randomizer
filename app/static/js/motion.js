@@ -203,38 +203,56 @@
 
   var wordLists = {};
 
-  /* The words of a kind, from the file named on this script's tag (one per line; empty lines and lines starting with # are skipped).
-   * A file that cannot be read gives the one fallback word from the page, so the sequence still has something to show. */
+  /* The words of a kind, from the file of the page's language (one per line; empty lines and lines starting with # are skipped).
+   * The path comes from this script's tag with {lang} and {kind} filled in: <html lang> picks the language ("uk-UA" is "uk"),
+   * and a language without a file (or a file that cannot be read) uses the default language's file, named on the tag as well.
+   * If that fails too, the one fallback word on the tag keeps the sequence alive. */
   function words(kind) {
     if (!wordLists[kind]) {
-      var url = data["words" + kind.charAt(0).toUpperCase() + kind.slice(1)];
-      var fallback = [
-        data["fallback" + kind.charAt(0).toUpperCase() + kind.slice(1)] || "",
-      ];
-      wordLists[kind] = (
-        url
-          ? fetch(url, { credentials: "same-origin" }).then(
-              function (response) {
-                return response.ok ? response.text() : "";
-              },
-            )
-          : Promise.resolve("")
-      ).then(
-        function (body) {
-          var list = body
-            .split("\n")
-            .map(function (line) {
-              return line.trim();
-            })
-            .filter(function (line) {
-              return line && line.charAt(0) !== "#";
-            });
+      var cap = kind.charAt(0).toUpperCase() + kind.slice(1);
+      var template = data.wordsPath;
+      var fallback = [data["fallback" + cap] || ""];
+      var lang =
+        ((document.documentElement.lang || "") + "")
+          .toLowerCase()
+          .split("-")[0] ||
+        data.wordsDefaultLang ||
+        "en";
+      function load(code) {
+        if (!template) {
+          return Promise.resolve("");
+        }
+        return fetch(template.replace("{lang}", code).replace("{kind}", kind), {
+          credentials: "same-origin",
+        }).then(function (response) {
+          return response.ok ? response.text() : "";
+        });
+      }
+      function parse(body) {
+        return body
+          .split("\n")
+          .map(function (line) {
+            return line.trim();
+          })
+          .filter(function (line) {
+            return line && line.charAt(0) !== "#";
+          });
+      }
+      var other = data.wordsDefaultLang || "en";
+      wordLists[kind] = load(lang)
+        .then(function (body) {
+          var list = parse(body);
+          return list.length || lang === other ? list : load(other).then(parse);
+        })
+        .catch(function () {
+          return lang === other ? [] : load(other).then(parse);
+        })
+        .catch(function () {
+          return [];
+        })
+        .then(function (list) {
           return { list: list.length ? list : fallback, last: null };
-        },
-        function () {
-          return { list: fallback, last: null };
-        },
-      );
+        });
     }
     return wordLists[kind];
   }
@@ -279,6 +297,53 @@
 
   /* The word layer: the letters as empty outlines on top, and under them a flood (the whole row in the accent colour)
    * that is clipped by a moving front and has the letters cut out of it, so the fill runs around them and never into them. */
+  /*
+   * The paint inside the outlined letters: the page's own background, so the letters look hollow to the wallpaper.
+   * Plain `fill: none` is not enough: the row sits in a panel that is only 88% opaque (--panel-opacity),
+   * so "empty" letters showed the panel's surface, not the wallpaper behind it.
+   * body paints its background as `cover`, `fixed`, centred, so the pattern repeats that on the viewport:
+   * a userSpaceOnUse pattern placed at minus this svg's viewport offset, with the image sliced to the viewport the way `cover` does.
+   * Only a url() wallpaper is copied (that is all /wallpaper.css ever sets, from our own origin, so CSP allows it);
+   * with none, or a background we cannot copy, the letters get the theme's plain colour, which is what the page shows then.
+   * The offset is measured once, when the word is built: the row does not move while the sequence plays.
+   */
+  function hollowFill(svg, id) {
+    var look = window.getComputedStyle(document.body);
+    var url = /url\((["']?)(.*?)\1\)/.exec(look.backgroundImage || "");
+    var box = svg.getBoundingClientRect();
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var pattern = svgEl("pattern", {
+      id: id,
+      patternUnits: "userSpaceOnUse",
+      x: -box.left,
+      y: -box.top,
+      width: vw,
+      height: vh,
+    });
+    pattern.appendChild(
+      svgEl("rect", {
+        x: 0,
+        y: 0,
+        width: vw,
+        height: vh,
+        fill: look.backgroundColor,
+      }),
+    );
+    if (url) {
+      var image = svgEl("image", {
+        x: 0,
+        y: 0,
+        width: vw,
+        height: vh,
+        preserveAspectRatio: "xMidYMid slice",
+      });
+      image.setAttribute("href", url[2]);
+      pattern.appendChild(image);
+    }
+    return pattern;
+  }
+
   function buildWord(li, word, width, height) {
     var id = "fx" + (runs += 1);
     var svg = svgEl("svg", {
@@ -356,7 +421,7 @@
     var dropA = svgEl("circle", { r: 0 });
     var dropB = svgEl("circle", { r: 0 });
     clip.append(front, dropA, dropB);
-    defs.append(knock, clip);
+    defs.append(knock, clip, hollowFill(svg, id + "p"));
     var flood = svgEl("g", { mask: "url(#" + id + "k)" });
     flood.appendChild(
       svgEl("rect", {
@@ -370,6 +435,7 @@
     );
     svg.insertBefore(defs, outline);
     svg.insertBefore(flood, outline);
+    outline.setAttribute("fill", "url(#" + id + "p)");
     return {
       svg: svg,
       outline: outline,

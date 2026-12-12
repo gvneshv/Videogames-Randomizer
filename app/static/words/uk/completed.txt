@@ -1,0 +1,14 @@
+# Ukrainian words for the same animation, picked for <html lang="uk">.
+# Same rules as en/completed.txt, with Ukrainian capitals (А-Я, І, Ї, Є, Ґ).
+# The font has a cyrillic cut; the words below are examples to extend, the owner writes the final list.
+БЕЗДОГАННО
+ВРАЖАЮЧЕ
+НЕЙМОВІРНО
+ФАНТАСТИКА
+ДИВОВИЖНО
+НАДЗВИЧАЙНО
+НЕРЕАЛЬНО
+ВИНЯТКОВО
+НЕЗРІВНЯНО
+ПРИГОЛОМШЛИВО
+ПРЕКРАСНО

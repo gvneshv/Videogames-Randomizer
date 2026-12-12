@@ -1,0 +1,15 @@
+# English words for the animation of a game that was just bought from the wishlist (js/motion.js).
+# Picked for <html lang="en">; every other language without its own file falls back to this one.
+# One word or phrase per line; empty lines and lines starting with # are ignored.
+# Use capitals A-Z and spaces only (no digits, no signs such as ! or ?), at least 8 letters so it fills a row:
+# the letters are drawn as empty outlines in the Rubik Glitch font.
+# A word wider than the row is shrunk to fit it, so a very long phrase becomes small on a phone.
+IMPRESSIVE
+INCREDIBLE
+SPECTACULAR
+FASCINATING
+STAGGERING
+MIRACULOUS
+SUBLIME
+EARNED IT
+SECURED
