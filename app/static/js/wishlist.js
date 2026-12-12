@@ -145,7 +145,10 @@
     var ticked = list.querySelectorAll("input[type=checkbox]:checked").length;
     /* The two numbers of the sentence roll like the library's counters when js/motion.js is there. */
     var summary = rows.length
-      ? fill(text.countFormat, { total: rows.length, ticked: ticked })
+      ? fill(text.countFormat, {
+          total: rows.length,
+          ticked: String(ticked).padStart(String(rows.length).length, "0"),
+        })
       : "";
     if (window.Motion && summary) {
       window.Motion.odometer(countEl, summary);

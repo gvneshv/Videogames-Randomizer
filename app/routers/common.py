@@ -51,18 +51,26 @@ def price_parts(
     discount_pct: int | None,
     ends_at: datetime.datetime | None,
 ) -> dict[str, str | None]:
-    """The wishlist's price as the page shows it: {"price": "$7.49", "sale": "-50%", "sale_title": "Regular price $14.99"}.
+    """The wishlist's price as the page shows it: {"price": "$7.49", "sale": "-50%", "sale_title": "Regular price $14.99, sale ends 14 Dec 2026",
+    "sale_original": "$14.99", "sale_ends": "14 Dec 2026"}.
 
-    `sale` and `sale_title` are None unless a sale is still running NOW
+    Everything but `price` is None unless a sale is still running NOW
     (steam/pricing.effective_price decides, so a sale that ended since the last fetch shows the regular price and no badge).
     Text comes from format_usd, so every place that shows a price says it the same way.
     """
     effective = effective_price(final_cents, original_cents, discount_pct, ends_at, crud.utcnow())
     sale = effective.discount_pct is not None and effective.original_cents is not None
+    original = format_usd(effective.original_cents) if sale else None
+    # Day, month name, year: a date that reads the same in every country.
+    # The end is stored in UTC, so near midnight it can differ by a day from the visitor's own.
+    ends = f"{ends_at.day} {ends_at:%b %Y}" if sale and ends_at is not None else None
+    title = f"Regular price {original}" + (f", sale ends {ends}" if ends else "") if sale else None
     return {
         "price": format_usd(effective.cents),
         "sale": f"-{effective.discount_pct}%" if sale else None,
-        "sale_title": f"Regular price {format_usd(effective.original_cents)}" if sale else None,
+        "sale_title": title,
+        "sale_original": original,
+        "sale_ends": ends,
     }
 
 

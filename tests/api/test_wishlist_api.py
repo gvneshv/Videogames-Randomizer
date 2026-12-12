@@ -309,8 +309,9 @@ def test_the_panel_shows_a_running_sale_as_a_percent_with_the_regular_price_in_i
 
     html = client.get("/").text
 
-    assert '<span class="wishlist-sale" title="Regular price $14.99">-50%</span>' in html
-    assert '<span class="wishlist-price">$7.49</span>' in html
+    ends = f"{future.day} {future:%b %Y}"
+    assert f'<span class="wishlist-sale" title="Regular price $14.99, sale ends {ends}" data-original="$14.99" data-ends="{ends}">-50%</span>' in html
+    assert '<span class="wishlist-price on-sale">$7.49</span>' in html  # the sale price is marked so that CSS can colour it
     assert html.count('class="wishlist-sale"') == 1  # the other game has no sale
 
 
@@ -332,3 +333,12 @@ def test_the_pick_names_the_price_that_is_true_now(client):
     fetch(client)
 
     assert client.post("/wishlist/pick").json() == {"appid": 10, "name": "Half-Life", "price_usd_cents": 749, "price": "$14.99"}
+
+
+def test_a_sale_without_an_end_date_still_shows_but_names_no_end(client):
+    client.steam["items"][10] = StoreItem(10, "Half-Life", 749, 1499, 50, None)
+    fetch(client)
+
+    html = client.get("/").text
+
+    assert '<span class="wishlist-sale" title="Regular price $14.99" data-original="$14.99" data-ends="">-50%</span>' in html

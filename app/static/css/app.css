@@ -397,12 +397,12 @@ a { color: var(--color-accent); }
 /* The library column's width is the person's to change (js/column-resizer.js sets --library-width on <html>): between 22.5rem and the smaller of 40rem and 40vw.
  * 22.5rem (360px) is the narrowest at which a row still fits: the tick, a name that can wrap, and the three buttons (folders, Completed, Hide) beside it.
  * Narrower, the name's room ran out and the name was drawn under the buttons (it showed at 256px, and at the 328px the default gives at 1024px wide).
- * 40vw is what keeps the centre alive: the wishlist column is at most 25vw, so the centre keeps about a third of the screen even at the widest setting.
+ * 40vw is what keeps the centre alive: the wishlist column is at most 27vw, so the centre keeps about a third of the screen even at the widest setting.
  * With no value set the column is what it always was: 32vw, at most 30rem (the wider 40rem limit only applies to a width the person chose).
  * The library column is the wider one: each of its rows now carries three buttons (folders, Completed, Hide) beside the name, and at 26vw the name was left about 4rem.
- * 32vw / 25vw (the wishlist was 22vw until the tick box and the price began to crowd the Bought button) keeps the centre wide enough for the three-button row
+ * 32vw / 27vw (the wishlist was 22vw until the tick box and the price began to crowd the Bought button) keeps the centre wide enough for the three-button row
  * (it needs about 29rem, the query says 29.5) from 1280px up (measured there: 482px of room for about 459px of buttons). */
-.workspace.has-library.has-wishlist { grid-template-columns: clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw)) minmax(0, 1fr) clamp(16.5rem, 25vw, 26rem); }
+.workspace.has-library.has-wishlist { grid-template-columns: clamp(22.5rem, var(--library-width, min(32vw, 30rem)), min(40rem, 40vw)) minmax(0, 1fr) clamp(18rem, 27vw, 28rem); }
 @media (max-width: 60rem) {
     .shell.with-wishlist { height: auto; min-height: 100dvh; }
     .workspace.has-wishlist, .workspace.has-library.has-wishlist { grid-template-columns: minmax(0, 1fr); }

@@ -192,9 +192,23 @@
     status.textContent = li ? describe(li) : "";
     var priceEl = li ? li.querySelector(".wishlist-price") : null;
     price.hidden = !li || !li.closest("#wishlist-panel");
-    price.textContent = priceEl
-      ? fill(text.price, { price: priceEl.textContent.trim() })
-      : text.noPrice;
+    var saleEl = li ? li.querySelector(".wishlist-sale") : null;
+    if (priceEl && saleEl) {
+      /* A running sale: say what the regular price was and, when Steam told us, when the sale ends. */
+      price.textContent = fill(
+        saleEl.dataset.ends ? text.saleEnds : text.sale,
+        {
+          price: priceEl.textContent.trim(),
+          sale: saleEl.textContent.trim().replace("-", ""),
+          original: saleEl.dataset.original,
+          ends: saleEl.dataset.ends,
+        },
+      );
+    } else {
+      price.textContent = priceEl
+        ? fill(text.price, { price: priceEl.textContent.trim() })
+        : text.noPrice;
+    }
     pickAgain = pick ? pick.again : null;
     pickNote.hidden = !pick;
     pickNote.textContent = pick

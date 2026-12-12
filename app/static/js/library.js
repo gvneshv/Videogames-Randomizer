@@ -90,6 +90,12 @@
   );
   var query = "";
 
+  /* A count written with as many digits as its total has, "007 of 148", so the number keeps one width while it grows or shrinks
+   * (no jump when 99 becomes 100, and a narrow "1" sits in a column of its own like every other digit). */
+  function padded(value, total) {
+    return String(value).padStart(String(total).length, "0");
+  }
+
   /* A number on the page changes: its digits roll when js/motion.js is there, else the text is simply replaced. */
   function showCount(element, value) {
     if (window.Motion) {
@@ -97,6 +103,14 @@
     } else {
       element.textContent = value;
     }
+  }
+
+  /* The size the pool badge is padded to: the game count shown next to it (it is not the number of rows, which hides nothing but also has no hidden games). */
+  function poolTotal() {
+    var shown = document.getElementById("game-count");
+    return shown && shown.textContent.trim()
+      ? shown.textContent.trim()
+      : rows.length;
   }
 
   function visibleRows() {
@@ -246,7 +260,7 @@
     showCount(
       selectedCount,
       section.dataset.selectedFormat
-        .replace("{selected}", selected)
+        .replace("{selected}", padded(selected, rows.length))
         .replace("{total}", rows.length),
     );
     renderStatus();
@@ -329,7 +343,7 @@
         box.defaultChecked = box.checked;
       });
       if (poolCount) {
-        showCount(poolCount, data.pool_size);
+        showCount(poolCount, padded(data.pool_size, poolTotal()));
       }
       setMessage("saved", section.dataset.saved);
     } catch (err) {
@@ -373,7 +387,7 @@
       }
       var data = await response.json();
       if (poolCount) {
-        showCount(poolCount, data.pool_size);
+        showCount(poolCount, padded(data.pool_size, poolTotal()));
       }
       onDone(data);
     } catch (err) {

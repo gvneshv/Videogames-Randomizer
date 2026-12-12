@@ -254,7 +254,7 @@ def test_the_main_panel_count_follows_the_scope_of_the_pick(client):
     html = page(client)
     assert 'id="pool-count"' in html and 'id="game-count"' in html
     assert "box.defaultChecked && !li.classList.contains(\"completed\")" in FOLDERS_JS
-    assert "poolCount.textContent = pooled" in FOLDERS_JS and "gameCount.textContent = scope.size" in FOLDERS_JS
+    assert "poolCount.textContent = padded" in FOLDERS_JS and "gameCount.textContent = scope.size" in FOLDERS_JS
     # every redraw of the folders, and the switch back to the library, brings the numbers up to date
     assert FOLDERS_JS.count("updateCounts();") == 2
 
@@ -767,3 +767,31 @@ def test_the_wishlist_counter_rolls_like_the_library_ones():
     js = squash((ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8"))
     assert squash("window.Motion.odometer(countEl, summary);") in js
     assert squash("countEl._odo = null;") in js  # the empty state must not leave stale rolled digits behind
+
+
+def test_counters_are_padded_with_zeros_to_the_width_of_their_total_so_a_digit_never_changes_the_width():
+    library = squash(LIBRARY_JS)
+    assert squash('return String(value).padStart(String(total).length, "0");') in library
+    assert squash('.replace("{selected}", padded(selected, rows.length))') in library
+    assert library.count(squash("showCount(poolCount, padded(data.pool_size, poolTotal()));")) == 2  # after Apply and after a pick
+    assert squash('var padded = String(pooled).padStart(String(scope.size).length, "0");') in squash(FOLDERS_JS)
+    wishlist = squash((ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8"))
+    assert squash('ticked: String(ticked).padStart(String(rows.length).length, "0")') in wishlist
+    assert '{{ "%0*d"|format(game_count|string|length, included_count) }}' in INDEX  # the first paint, before any script, is padded the same way
+
+
+def test_the_server_renders_the_pool_badge_padded(client, db):
+    make(db, "Mixed", [10, 20])
+    html = page(client)
+    badge = re.search(r'<span class="badge" id="pool-count">(\d+)</span>\s*of <span id="game-count">(\d+)</span>', html)
+    assert badge and len(badge.group(1)) == len(badge.group(2))
+
+
+def test_a_narrow_row_hides_the_end_of_a_long_name_and_the_card_shows_a_sale_with_its_end():
+    css = squash(LIBRARY_CSS)
+    assert squash("@container (max-width: 17rem) { .library-list label { min-width: 0; } .library-list .game-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }") in css
+    assert squash(".wishlist-price.on-sale { color: var(--color-accent); font-weight: 600; }") in css
+    assert 'data-sale="Store price: {price}, {sale} off the regular {original}"' in INDEX
+    assert 'data-sale-ends="Store price: {price}, {sale} off the regular {original}, sale ends {ends}"' in INDEX
+    card = squash(GAME_CARD_JS)
+    assert squash("fill(saleEl.dataset.ends ? text.saleEnds : text.sale, {") in card

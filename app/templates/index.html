@@ -49,8 +49,10 @@
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
             <span class="wishlist-name game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
         </label>
-        {% if game.sale %}<span class="wishlist-sale" title="{{ game.sale_title }}">{{ game.sale }}</span>{% endif %}
-        {% if game.price %}<span class="wishlist-price">{{ game.price }}</span>{% endif %}
+        {# A running sale: the pill names the percent, the price (already the sale price) is drawn in the accent colour so it is not mistaken for a regular one.
+           The data attributes feed the game card's price line (game-card.js); `data-ends` is empty when Steam gave no end date. #}
+        {% if game.sale %}<span class="wishlist-sale" title="{{ game.sale_title }}" data-original="{{ game.sale_original }}" data-ends="{{ game.sale_ends or '' }}">{{ game.sale }}</span>{% endif %}
+        {% if game.price %}<span class="wishlist-price{% if game.sale %} on-sale{% endif %}">{{ game.price }}</span>{% endif %}
         <button type="button" class="row-bought" data-bought-appid="{{ game.appid }}" title="I bought this game">Bought<span class="visually-hidden"> {{ game.name }}</span></button>
     </li>
 {% endmacro %}
@@ -215,7 +217,7 @@
             </div>
         {% endif %}
         <p>
-            <span class="badge" id="pool-count">{{ included_count }}</span>
+            <span class="badge" id="pool-count">{{ "%0*d"|format(game_count|string|length, included_count) }}</span>
             of <span id="game-count">{{ game_count }}</span> game(s) are in the random pool.
         </p>
 
@@ -392,7 +394,7 @@
                 data-status-pool="In the random pool." data-status-unticked="Not in the random pool, because it is unticked."
                 data-status-completed="Completed, so it is not picked at random."
                 data-wishlist-ticked="On your wishlist, a candidate for Next I'm buying." data-wishlist-unticked="On your wishlist, not a candidate for Next I'm buying."
-                data-price="Store price: {price}" data-no-price="No store price is known."
+                data-price="Store price: {price}" data-sale="Store price: {price}, {sale} off the regular {original}" data-sale-ends="Store price: {price}, {sale} off the regular {original}, sale ends {ends}" data-no-price="No store price is known."
                 data-link-store="Steam store" data-link-steamdb="SteamDB" data-link-pcgw="PCGamingWiki" data-link-protondb="ProtonDB"
                 data-loading="Loading details..." data-failed="The details could not be loaded." data-unavailable="Steam did not answer, so the details could not be loaded. Try again in a moment."
                 data-no-description="Steam has no description for this game." data-released="Released {year}" data-no-cover="No cover available"

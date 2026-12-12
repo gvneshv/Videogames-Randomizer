@@ -104,7 +104,7 @@ def test_the_callers_work_without_the_script_and_wait_for_the_server_first():
     assert has_in(LIBRARY_JS, "window.Motion.odometer(element, value);", "element.textContent = value;")
     assert has_in(WISHLIST_JS, 'await window.Motion.completeSequence(li, "bought");', "li.remove();")  # the row goes after its sequence, inside the "bought" answer
     assert has_in(WISHLIST_JS, "await window.Motion.refuse(li);", "say(text.titleNotYet")  # the dialog explains after the tilt
-    assert has_in(FOLDERS_JS, "window.Motion.odometer(poolCount, pooled);", "window.Motion.odometer(gameCount, scope.size);")
+    assert has_in(FOLDERS_JS, "window.Motion.odometer(poolCount, padded);", "window.Motion.odometer(gameCount, scope.size);")
 
 
 def test_the_tick_boxes_are_hand_drawn_masks_in_theme_colours():

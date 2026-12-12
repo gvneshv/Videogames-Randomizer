@@ -62,6 +62,8 @@
 .row-folder:hover, .row-folder:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
 /* The wishlist's rows: the price sits between the name and the button, small and muted, as wide as it needs and never wrapping; the name takes the rest and wraps. */
 /* A sale that is still running (see steam/pricing.py): the percent in a small accent pill left of the price; its title holds the regular price. */
+/* The price of a game on sale is the sale price, so it is drawn in the accent colour and heavier: it must not read as a regular price. */
+.wishlist-price.on-sale { color: var(--color-accent); font-weight: 600; }
 .wishlist-sale { flex: none; margin-left: 0.3rem; padding: 0 0.3rem; border-radius: 0.6rem; background: color-mix(in srgb, var(--color-accent) 22%, transparent); color: var(--color-accent); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .wishlist-price { flex: none; margin-right: 0.55rem; padding-left: 0.3rem; color: var(--color-muted); font-size: 0.85rem; white-space: nowrap; }
 .wishlist-name { overflow-wrap: anywhere; }
@@ -95,6 +97,12 @@
   .library-list .wishlist-price { margin-right: 0.5rem; }
   .library-list .wishlist-sale { margin-left: 0.15rem; padding: 0 0.25rem; }
   .library-list .row-bought { margin-right: 0.3rem; }
+}
+/* Too narrow for a name next to the buttons (a phone at 320px): the end of a long name is hidden instead of the name breaking inside a word and the row growing.
+   The game card shows the whole name. */
+@container (max-width: 17rem) {
+  .library-list label { min-width: 0; }
+  .library-list .game-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* The name opens the game card (js/game-card.js): a dotted underline on hover says it is more than text, the rest of the row still ticks. */
 .game-name { cursor: pointer; }

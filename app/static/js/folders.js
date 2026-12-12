@@ -442,12 +442,14 @@
         pooled += 1;
       }
     });
+    /* Padded with zeros to the width of the total ("007 of 148"), like the library's counters, so the number never changes width. */
+    var padded = String(pooled).padStart(String(scope.size).length, "0");
     /* The digits roll when js/motion.js is on the page (it is loaded before this script). */
     if (window.Motion) {
-      window.Motion.odometer(poolCount, pooled);
+      window.Motion.odometer(poolCount, padded);
       window.Motion.odometer(gameCount, scope.size);
     } else {
-      poolCount.textContent = pooled;
+      poolCount.textContent = padded;
       gameCount.textContent = scope.size;
     }
   }
