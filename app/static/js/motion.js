@@ -41,6 +41,7 @@
   /* Extra states of the sequence that are not durations. */
   var WORD_HEIGHT = 0.9; /* the letters are this share of the row's height */
   var OUTLINE_PX = 1;
+  var SPACING_MAX_EM = 0.6; /* a word narrower than the row is spaced out to the row, but no gap grows past this many font sizes */
   var SWEEPS = ["br", "bl", "tr", "tl", "rl", "lr", "bt", "tb", "mid", "sides"];
   /* The front of a straight or diagonal fill travels in this direction, in degrees on the screen (0 = right, 90 = down). */
   var ANGLES = {
@@ -390,6 +391,18 @@
       size = (size * maxWidth) / natural;
       outline.setAttribute("font-size", size);
       cut.setAttribute("font-size", size);
+    } else if (natural > 0 && word.length > 1) {
+      /* A word that is narrower than the row gets room between its letters instead of empty margins:
+       * the same total length on both copies of the text (outline and knock-out), letters unchanged, only the gaps.
+       * The cap keeps a short word from turning into scattered letters on a wide row. */
+      var target = Math.min(
+        maxWidth,
+        natural + (word.length - 1) * size * SPACING_MAX_EM,
+      );
+      [outline, cut].forEach(function (node) {
+        node.setAttribute("textLength", target);
+        node.setAttribute("lengthAdjust", "spacing");
+      });
     }
     var defs = svgEl("defs");
     var knock = svgEl("mask", {

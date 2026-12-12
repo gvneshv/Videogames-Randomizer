@@ -734,7 +734,7 @@ def test_the_marked_folder_button_has_its_look_and_its_pop_and_the_script_refres
 
 
 def test_the_jump_to_completed_button_is_in_the_library_bar_and_follows_the_divider():
-    assert re.search(r'<button type="button" class="btn" id="jump-completed" hidden>Jump to Completed</button>', INDEX)
+    assert re.search(r'<button type="button" class="btn" id="jump-completed" data-label-completed="Jump to Completed" data-label-top="Jump to top" hidden>Jump to Completed</button>', INDEX)
     js = squash(LIBRARY_JS)
     assert squash("jumpBtn.hidden = divider.hidden;") in js  # no completed games, nothing to jump to
     assert squash('jumpBtn.addEventListener("click", jumpToCompleted);') in js
@@ -751,3 +751,19 @@ def test_the_old_check_it_yourself_link_is_gone_and_the_badges_still_link_to_the
     assert "gc-ddd-link" not in INDEX + GAME_CARD_JS + LIBRARY_CSS
     assert "data-warn-check-link" not in INDEX
     assert has("linksToPage")
+
+
+def test_the_jump_button_switches_between_completed_and_top_by_what_is_on_screen():
+    assert 'data-label-completed="Jump to Completed" data-label-top="Jump to top"' in INDEX
+    js = squash(LIBRARY_JS)
+    assert squash("jumpsToTop = done > open;") in js  # more completed rows in view than open ones: offer the top
+    assert squash('jumpBtn.textContent = jumpBtn.dataset[jumpsToTop ? "labelTop" : "labelCompleted"];') in js
+    assert squash("var gap = jumpsToTop ? -list.scrollTop :") in js
+    assert squash('list.addEventListener("scroll", function () {') in js  # the label follows the scrolling
+    assert squash("if (row.li.hidden) { return; }") in js  # rows a search hid are not "on screen"
+
+
+def test_the_wishlist_counter_rolls_like_the_library_ones():
+    js = squash((ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8"))
+    assert squash("window.Motion.odometer(countEl, summary);") in js
+    assert squash("countEl._odo = null;") in js  # the empty state must not leave stale rolled digits behind

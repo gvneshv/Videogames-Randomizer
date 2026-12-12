@@ -143,9 +143,17 @@
   function refreshSummary(fetched) {
     var rows = list.querySelectorAll("li[data-appid]");
     var ticked = list.querySelectorAll("input[type=checkbox]:checked").length;
-    countEl.textContent = rows.length
+    /* The two numbers of the sentence roll like the library's counters when js/motion.js is there. */
+    var summary = rows.length
       ? fill(text.countFormat, { total: rows.length, ticked: ticked })
       : "";
+    if (window.Motion && summary) {
+      window.Motion.odometer(countEl, summary);
+    } else {
+      countEl._odo =
+        null; /* forget the rolled digits: the next number starts from a fresh render */
+      countEl.textContent = summary;
+    }
     list.hidden = rows.length === 0;
     applySearch();
     if (fetched !== undefined) {

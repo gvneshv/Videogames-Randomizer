@@ -135,18 +135,61 @@
       });
       if (jumpBtn) {
         jumpBtn.hidden = divider.hidden;
+        refreshJump();
       }
     }
   }
 
-  /* "Jump to Completed": the list scrolls so that the divider is at its top (smoothly, unless less motion was asked for).
+  /* The jump button is a two-way switch: it goes where most of the list is NOT.
+   * Looking at more completed rows than open ones, it offers "Jump to top"; otherwise "Jump to Completed".
+   * "Looking at" means the rows that are inside the list's own box right now (search-hidden rows do not count).
+   * `jumpsToTop` is what the click does, so the label and the action can never disagree. */
+  var jumpsToTop = false;
+  function refreshJump() {
+    if (!jumpBtn || jumpBtn.hidden) {
+      return;
+    }
+    var box = list.getBoundingClientRect();
+    var done = 0;
+    var open = 0;
+    rows.forEach(function (row) {
+      if (row.li.hidden) {
+        return;
+      }
+      var at = row.li.getBoundingClientRect();
+      if (at.bottom <= box.top || at.top >= box.bottom) {
+        return;
+      }
+      if (row.done) {
+        done += 1;
+      } else {
+        open += 1;
+      }
+    });
+    jumpsToTop = done > open;
+    jumpBtn.textContent =
+      jumpBtn.dataset[jumpsToTop ? "labelTop" : "labelCompleted"];
+  }
+  var jumpFrame = 0;
+  list.addEventListener("scroll", function () {
+    if (!jumpFrame) {
+      jumpFrame = window.requestAnimationFrame(function () {
+        jumpFrame = 0;
+        refreshJump();
+      });
+    }
+  });
+
+  /* The jump button's click: "Jump to Completed" scrolls the list so that the divider is at its top,
+  "Jump to top" scrolls to the start (smoothly, unless less motion was asked for).
    * Only the list scrolls, never the page: the divider's place is measured against the list's own box. */
   function jumpToCompleted() {
     if (!divider || divider.hidden) {
       return;
     }
-    var gap =
-      divider.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    var gap = jumpsToTop
+      ? -list.scrollTop
+      : divider.getBoundingClientRect().top - list.getBoundingClientRect().top;
     var calm =
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
