@@ -268,3 +268,19 @@ def test_the_migration_builds_the_table_the_model_describes_and_undoes_it(tmp_pa
 
 def test_the_new_revision_follows_the_last_seen_one():
     assert _migration().down_revision == "b6e3a9d14c58"
+
+
+def test_revoking_the_other_sessions_keeps_the_given_one_and_other_users(db):
+    other = "76561198000000009"
+    crud.get_or_create_user(db, other)
+    keep = crud.create_session(db, ME, "Firefox on Linux", datetime.timedelta(days=30))
+    crud.create_session(db, ME, "Chrome on Windows", datetime.timedelta(days=30))
+    crud.create_session(db, ME, "Safari on iPhone", datetime.timedelta(days=30))
+    theirs = crud.create_session(db, other, "Edge on Windows", datetime.timedelta(days=30))
+
+    assert crud.revoke_other_sessions(db, ME, keep or "") == 2
+
+    assert [row.id for row in crud.list_sessions(db, ME)] == [keep]
+    assert [row.id for row in crud.list_sessions(db, other)] == [theirs]
+    assert crud.revoke_other_sessions(db, ME, keep or "") == 0  # nothing left to sign out
+    assert crud.revoke_other_sessions(db, ME, theirs or "") == 1  # an id that is not the user's keeps nothing of theirs

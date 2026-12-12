@@ -255,7 +255,7 @@ class UserSession(Base):
 
     The login cookie carries this row's `id` (key "sid", see routers/common.py), and the cookie is accepted only while the row exists.
     Deleting the row is therefore how a device is signed out, which a signed cookie alone cannot do: one row for one device,
-    all of the user's rows for "Log out on all devices".
+    all of the user's rows for "Log out other devices".
     These rows are the ONLY server-side login state: there is no separate per-user counter to keep in step with them.
 
     Deliberately small: no IP address and no raw User-Agent string, only a short label made from the latter (app/account/device_label.py).

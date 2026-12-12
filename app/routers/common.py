@@ -49,7 +49,7 @@ async def current_steamid(request: Request, db: Session = Depends(get_db)) -> st
 
     The cookie is signed, so it cannot be forged without SESSION_SECRET_KEY, but a signature alone cannot be *revoked*: a copied cookie stays valid until it expires.
     So the cookie names its own sign-in (`UserSession`, key "sid") and is accepted only while that row exists and is this user's.
-    Deleting the row signs out that one device (the settings list, or "Log out"); deleting all of the user's rows is "Log out on all devices".
+    Deleting the row signs out that one device (the settings list, or "Log out"); deleting all of the user's other rows is "Log out other devices".
     The row is read in the same query as the user (one join per request), so this costs no extra round trip.
     A cookie without a "sid" (issued before the devices list existed) is not accepted: its owner signs in once more.
     Together this means a user who no longer exists (deleted, or never created) is simply not logged in,

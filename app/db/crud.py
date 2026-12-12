@@ -52,7 +52,7 @@ class SessionState(NamedTuple):
 
     `last_seen` and `session_last_used` decide on the daily refreshes.
     `session_last_used` is None when the cookie's session id matches no row of this user
-    (signed out from the list, "Log out on all devices", or an old cookie that has none):
+    (signed out from the list, "Log out other devices", or an old cookie that has none):
     that cookie is not a login.
     """
 
@@ -133,8 +133,20 @@ def delete_session(db: Session, steamid: str, session_id: str) -> bool:
     return result.rowcount == 1
 
 
+def revoke_other_sessions(db: Session, steamid: str, keep_session_id: str) -> int:
+    """Sign every device of the user out EXCEPT the one with `keep_session_id` (the caller's own): delete their other sign-in rows, return how many went.
+
+    That ends those logins, including a stolen or forgotten cookie, because a cookie is accepted only while its row exists (`get_session_state`).
+    Another user's rows are never touched, and a `keep_session_id` that is not the user's own keeps nothing of theirs: every row goes.
+    """
+    result = cast(CursorResult, db.execute(delete(UserSession).where(UserSession.steamid == steamid, UserSession.id != keep_session_id)))
+    db.commit()
+    return result.rowcount
+
+
 def revoke_all_sessions(db: Session, steamid: str) -> None:
     """Sign the user out everywhere: delete every one of their sign-in rows.
+    Not offered on the page any more ("Log out other devices" keeps the current one, `revoke_other_sessions`); kept as the one call that ends every login of a user.
 
     That alone ends every login, including a stolen or forgotten cookie, because a cookie is accepted only while its row exists (`get_session_state`).
     A device that signs in again afterwards simply gets a new row.
@@ -766,6 +778,15 @@ def get_folder_games(db: Session, steamid: str, folder_id: int) -> list[Game] | 
         .where(FolderGame.folder_id == folder_id, FolderGame.steamid == steamid, UserGame.hidden.is_(False))
     )
     return sorted(db.scalars(stmt), key=lambda game: game.name.casefold())
+
+
+def get_games_in_folders(db: Session, steamid: str) -> set[int]:
+    """Appids of the user's games that are in at least one folder.
+
+    It feeds the folder button's "in a folder" look on every library row (one query for the whole list, not one per row).
+    Hidden games are included, like in `get_game_folder_ids`: they keep their folders, and a row of theirs is not on the page anyway.
+    """
+    return set(db.scalars(select(FolderGame.appid).where(FolderGame.steamid == steamid).distinct()))
 
 
 def get_game_folder_ids(db: Session, steamid: str, appid: int) -> list[int]:

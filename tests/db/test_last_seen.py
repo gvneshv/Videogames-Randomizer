@@ -180,7 +180,7 @@ def test_a_request_within_a_day_changes_nothing_and_does_not_even_try(db, db_cli
 
 
 def test_a_rejected_cookie_is_not_a_visit(db, db_client, login_as):
-    """A cookie from before "log out on all devices" must not keep an abandoned account alive."""
+    """A cookie from before "log out other devices" must not keep an abandoned account alive."""
     crud.get_or_create_user(db, STEAMID)
     old = crud.utcnow() - 3 * DAY
     _set_seen(db, old)

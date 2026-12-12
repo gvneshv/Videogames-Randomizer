@@ -3,7 +3,7 @@
 The name and the account ID are not here: the main page already shows them, and a second copy would only be a second place to keep secret.
 Everything here is about the signed-in person's own account, so a visitor who is not signed in is sent to the main page, and nothing on this page is cached.
 Deleting is the one destructive action: it needs the confirmation word typed (not just a click), is rate limited, and ends the session.
-Signing out on every device (`POST /logout/all`) and fetching the library (`POST /games/refresh`) are the existing endpoints (routers/auth.py, routers/library.py);
+Logging out the other devices (`POST /logout/others`) and fetching the library (`POST /games/refresh`) are the existing endpoints (routers/auth.py, routers/library.py);
 this page only gives them a home.
 The wallpaper card is shown here; making, switching and downloading it are in routers/wallpaper.py.
 Bringing back a hidden game (`POST /settings/hidden/unhide`) is here, next to the list it belongs to; hiding one is `POST /games/hidden` (routers/library.py).

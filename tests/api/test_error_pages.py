@@ -111,7 +111,7 @@ def test_the_rejected_key_page_is_still_its_own_page():
 # --- 405 ---
 
 
-@pytest.mark.parametrize("path", ["/logout", "/logout/all", "/randomize", "/games/refresh"])
+@pytest.mark.parametrize("path", ["/logout", "/logout/others", "/randomize", "/games/refresh"])
 def test_opening_a_buttons_address_shows_the_themed_405(client, path):
     response = client.get(path, headers=BROWSER)
 

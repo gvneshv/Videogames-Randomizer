@@ -1,11 +1,21 @@
 # Words for the animation of a wishlist game that was just bought (js/motion.js).
 # Same rules as completed.txt.
-NEW ON THE SHELF
-FRESH FROM THE SALE
-ADDED TO THE LIBRARY
-WISHLIST GRANTED
-FINALLY MINE
-ANOTHER ONE FOR THE PILE
-PURCHASE COMPLETE
-ПОКУПКА ЗАВЕРШЕНА
-НАРЕШТІ МОЯ
+IMPRESSIVE
+INCREDIBLE
+SPECTACULAR
+FASCINATING
+STAGGERING
+MIRACULOUS
+SUBLIME
+EARNED IT
+SECURED
+
+СУПЕРВИБІР
+ОФОРМЛЕНО
+ЗАПАМОРОЧНО
+НАДПРИРОДНЬО
+БЕЗУМНО
+БЕЗМЕЖНО
+ПОТУЖНО
+НЕДОСЯЖНО
+НЕПЕРЕВЕРШЕНО

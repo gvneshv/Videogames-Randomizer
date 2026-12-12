@@ -73,7 +73,7 @@ def test_the_page_offers_the_library_the_sessions_and_the_deletion(db, client, l
 
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert '<form action="/games/refresh" method="post"' in html
-    assert '<form action="/logout/all" method="post"' in html
+    assert '<form action="/logout/others" method="post"' in html
     assert '<form action="/settings/delete" method="post"' in html
     assert "Type <strong>delete</strong> to confirm" in html
     assert 'name="confirmation"' in html and "required" in html
@@ -107,9 +107,9 @@ def test_log_out_on_all_devices_is_in_the_pop_up_on_the_row_of_the_close_button(
     dialog = html[html.index('<dialog id="sessions-dialog"') : html.index("</dialog>", html.index('<dialog id="sessions-dialog"'))]
     outside = html.replace(dialog, "")
     row = dialog[dialog.index('<div class="dialog-actions">') :]
-    assert '<form action="/logout/all" method="post">' in row and "Close" in row
-    assert row.index("/logout/all") < row.index("Close")  # Close is the last button
-    assert "/logout/all" not in outside
+    assert '<form action="/logout/others" method="post">' in row and "Close" in row
+    assert row.index("/logout/others") < row.index("Close")  # Close is the last button
+    assert "/logout/others" not in outside
 
 
 def test_the_library_text_does_not_promise_a_fetch_rate(db, client, login_as):
@@ -406,7 +406,7 @@ def test_log_out_everywhere_is_still_on_the_page(db, client, login_as):
     member(db, ME)
     login_as(client, ME)
 
-    assert '<form action="/logout/all" method="post"' in client.get("/settings", headers=BROWSER).text
+    assert '<form action="/logout/others" method="post"' in client.get("/settings", headers=BROWSER).text
 
 
 def test_the_account_deletion_removes_the_devices_too(db, client, login_as):

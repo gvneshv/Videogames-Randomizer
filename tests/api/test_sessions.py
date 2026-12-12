@@ -197,57 +197,59 @@ def test_plain_logout_also_kills_a_copy_of_that_same_cookie(device, login_as):
     assert not is_signed_in(stolen_copy)
 
 
-def test_logging_out_on_all_devices_ends_every_login_of_that_user(device, login_as, db):
-    laptop, phone = device(), device()
-    login_as(laptop, STEAMID)
+def test_logging_out_other_devices_ends_every_other_login_and_keeps_this_one(device, login_as, db):
+    laptop, phone, tablet = device(), device(), device()
+    mine = login_as(laptop, STEAMID)
     login_as(phone, STEAMID)
+    login_as(tablet, STEAMID)
 
-    response = laptop.post("/logout/all")
+    response = laptop.post("/logout/others")
 
-    assert response.status_code == 303 and response.headers["location"] == "/"
-    assert crud.list_sessions(db, STEAMID) == []
-    assert not is_signed_in(laptop)
+    assert response.status_code == 303 and response.headers["location"] == "/settings"  # still signed in, so back to the page with the list
+    assert [row.id for row in crud.list_sessions(db, STEAMID)] == [mine]
+    assert is_signed_in(laptop)
     assert not is_signed_in(phone)
+    assert not is_signed_in(tablet)
 
 
-def test_logging_out_everywhere_does_not_touch_other_users(device, login_as, db):
+def test_logging_out_other_devices_does_not_touch_other_users(device, login_as, db):
     other = "76561198000000001"
     crud.get_or_create_user(db, other)
     mine, theirs = device(), device()
     login_as(mine, STEAMID)
     login_as(theirs, other)
 
-    mine.post("/logout/all")
+    mine.post("/logout/others")
 
-    assert crud.list_sessions(db, STEAMID) == []
+    assert len(crud.list_sessions(db, STEAMID)) == 1
     assert len(crud.list_sessions(db, other)) == 1
-    assert is_signed_in(theirs)
+    assert is_signed_in(mine) and is_signed_in(theirs)
 
 
-def test_logging_out_everywhere_while_logged_out_changes_nothing(device, db):
+def test_logging_out_other_devices_while_logged_out_changes_nothing(device, db):
     sid = crud.create_session(db, STEAMID, "Firefox on Linux", datetime.timedelta(days=30))
     client = device()  # a visitor with no cookie at all
 
-    response = client.post("/logout/all")
+    response = client.post("/logout/others")
 
     assert response.headers["location"] == "/"
-    assert [row.id for row in crud.list_sessions(db, STEAMID)] == [sid]
+    assert [row.id for row in crud.list_sessions(db, STEAMID)] == [sid]  # a visitor without a login of their own cannot sign anyone out
 
 
 def test_a_revoked_cookie_cannot_sign_the_real_owner_out_again(device, login_as, db):
-    """Someone holding an already-revoked cookie is not logged in, so "Log out on all devices" from it does nothing (and must not hit the owner's NEW sign-ins)."""
+    """Someone holding an already-revoked cookie is not logged in, so "Log out other devices" from it does nothing (and must not hit the owner's NEW sign-ins)."""
     stolen = device()
     login_as(stolen, STEAMID)
     crud.revoke_all_sessions(db, STEAMID)
     owner = device()
     login_as(owner, STEAMID)  # the owner signs in again
 
-    stolen.post("/logout/all")
+    stolen.post("/logout/others")
 
     assert is_signed_in(owner)
 
 
-@pytest.mark.parametrize("path", ["/logout", "/logout/all"])
+@pytest.mark.parametrize("path", ["/logout", "/logout/others"])
 def test_logging_out_is_not_available_through_a_link(device, login_as, path):
     """A GET that signs people out can be triggered by any page that embeds an image or a link."""
     client = device()
@@ -257,8 +259,8 @@ def test_logging_out_is_not_available_through_a_link(device, login_as, path):
     assert is_signed_in(client)
 
 
-def test_log_out_is_on_the_main_page_and_log_out_everywhere_only_in_the_settings(device, login_as):
-    """"Log out" (this browser) is on the main page; "Log out on all devices" is only on the settings page (templates/settings.html).
+def test_log_out_is_on_the_main_page_and_log_out_other_devices_only_in_the_settings(device, login_as):
+    """"Log out" (this browser) is on the main page; "Log out other devices" is only on the settings page (templates/settings.html).
     Both are POST forms, never links."""
     client = device()
     login_as(client, STEAMID)
@@ -267,9 +269,9 @@ def test_log_out_is_on_the_main_page_and_log_out_everywhere_only_in_the_settings
     settings_html = client.get("/settings", headers=BROWSER).text
 
     assert '<form action="/logout" method="post"' in index
-    assert "/logout/all" not in index
-    assert '<form action="/logout/all" method="post"' in settings_html
-    assert 'href="/logout"' not in index + settings_html and 'href="/logout/all"' not in index + settings_html
+    assert "/logout/others" not in index
+    assert '<form action="/logout/others" method="post"' in settings_html
+    assert 'href="/logout"' not in index + settings_html and 'href="/logout/others"' not in index + settings_html
 
 
 # ---- signing in ----------------------------------------------------------------------------------------------------------------------
@@ -313,10 +315,10 @@ def test_signing_in_after_having_logged_out_everywhere_twice_works(device, steam
     assert is_signed_in(client)
 
 
-def test_signing_in_after_logging_out_everywhere_works_again(device, steam_says_valid):
+def test_signing_in_after_logging_out_works_again(device, steam_says_valid):
     client = device()
     client.get(CALLBACK_PATH, params=genuine_callback())
-    client.post("/logout/all")
+    client.post("/logout")
     assert not is_signed_in(client)
     client.post("/auth/steam/login", data={"accept": "1"})  # signing in again starts from the form again: the box is ticked every time
 

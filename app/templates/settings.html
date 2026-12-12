@@ -30,9 +30,9 @@
             <h2 id="settings-sessions">Sessions</h2>
             <p>
                 {{ devices|length }} {{ "browser is" if devices|length == 1 else "browsers are" }} logged in to your account.
-                If you see one you don't know, open Active sessions to sign it out, or to log out everywhere.
+                If you see one you don't know, open Active sessions to sign it out, or to log out all the other devices at once.
             </p>
-            {# The list, and "Log out on all devices" beside it, are in a pop-up (a native <dialog>) so the page stays short.
+            {# The list, and "Log out other devices" beside it, are in a pop-up (a native <dialog>) so the page stays short.
                The button needs script (js/open-dialog.js). #}
             <div class="settings-actions">
                 <button type="button" class="btn" data-opens-dialog="sessions-dialog" aria-haspopup="dialog">Active sessions</button>
@@ -145,10 +145,10 @@
                 </li>
             {% endfor %}
         </ul>
-        {# "Log out on all devices" is the other thing you do with this list, so it sits with it: same row as Close, Close last (the main action). #}
+        {# "Log out other devices" is the other thing you do with this list, so it sits with it: same row as Close, Close last (the main action). #}
         <div class="dialog-actions">
-            <form action="/logout/all" method="post">
-                <button class="btn" type="submit" title="Signs you out on every browser and device where you are logged in, this one included">Log out on all devices</button>
+            <form action="/logout/others" method="post">
+                <button class="btn" type="submit" title="Signs out every other browser and device where you are logged in, and this one stays signed in">Log out other devices</button>
             </form>
             <form method="dialog"><button class="btn btn-primary">Close</button></form>
         </div>

@@ -96,11 +96,14 @@ async def logout(request: Request, db: Session = Depends(get_db)):
     return RedirectResponse("/", status_code=303)
 
 
-@router.post("/logout/all")
-async def logout_everywhere(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
-    """Sign out on every device and browser, this one included: every sign-in row of the user goes, so every cookie issued so far is invalid.
-    A visitor who is not signed in (or whose cookie is already dead) changes nothing."""
-    if steamid is not None:
-        await run_db(crud.revoke_all_sessions, db, steamid)
-    request.session.clear()
-    return RedirectResponse("/", status_code=303)
+@router.post("/logout/others")
+async def logout_other_devices(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """Sign out every OTHER device and browser: the user's other sign-in rows go, so every other cookie issued so far is invalid, and this browser stays signed in.
+    It used to sign this one out too; that is what "Log out" is for, and a person cleaning up an unknown device should not have to sign in again at once.
+    A visitor who is not signed in (or whose cookie is already dead) changes nothing and is sent to the front page.
+    The person lands back on the settings page, where the list of sessions now shows only this browser."""
+    session_id = request.session.get(SESSION_ID_KEY)
+    if steamid is None or not isinstance(session_id, str):
+        return RedirectResponse("/", status_code=303)
+    await run_db(crud.revoke_other_sessions, db, steamid, session_id)
+    return RedirectResponse("/settings", status_code=303)
