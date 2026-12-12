@@ -5,8 +5,8 @@ Games are persisted in PostgreSQL (behind PgBouncer), in development as well as 
 
 ## What this does NOT do yet
 
-No cover art/trailers/ratings, no franchise-order logic, no Ukrainian translation yet. Those are separate
-slices to build next.
+What is not built yet (a landing page, more game info, franchise order, a Ukrainian UI, wishlist sorting) is listed once, in order, in
+`docs/ROADMAP.md`.
 
 ## Setup
 
@@ -253,7 +253,7 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
-- `docs/animation-preview.html` is a standalone page (not served by the app) for trying the planned row and counter animations (speed, intensity, direction, reduced motion) in the real themes.
+- `docs/animation-preview.html` is a standalone page (not served by the app) that was used to choose the row and counter animations (speed, intensity, direction, reduced motion) in the real themes; the chosen ones live in `app/static/js/motion.js`.
 
 When the app sits behind Nginx, `/static/` can be served directly by Nginx from `app/static/`.
 
