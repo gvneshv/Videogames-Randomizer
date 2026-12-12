@@ -53,9 +53,11 @@ def test_the_word_lists_are_per_language_and_hold_only_capitals_and_spaces():
             lines = (STATIC / "words" / lang / f"{kind}.txt").read_text(encoding="utf-8").splitlines()
             words = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
             assert len(words) >= 5, f"{lang}/{kind}"  # a short list repeats too soon
-            for word in words:
-                assert re.fullmatch(rf"[{letters}]+(?: [{letters}]+)*", word), f"{lang}/{kind}: {word!r}"
-                assert len(word) >= 8, f"{lang}/{kind}: {word!r} is too short to fill a row"
+            bad = [word for word in words if not re.fullmatch(rf"[{letters}]+(?: [{letters}]+)*", word)]
+            assert not bad, f"{lang}/{kind}: not capitals and single spaces only: {bad}"
+            # A word narrower than the row is spaced out to it (js/motion.js, SPACING_MAX_EM), so 6 letters is enough; fewer look lost on a wide row.
+            short = [word for word in words if len(word) < 6]
+            assert not short, f"{lang}/{kind}: too short for a row: {short}"
 
 
 def test_the_script_picks_the_words_by_the_page_language_with_the_default_as_fallback():
@@ -119,3 +121,9 @@ def test_the_outlined_letters_are_filled_with_the_pages_own_background_so_they_l
     assert has_in(MOTION, 'outline.setAttribute("fill", "url(#" + id + "p)");', "function hollowFill(svg, id)", 'preserveAspectRatio: "xMidYMid slice"')
     assert has_in(MOTION, "window.getComputedStyle(document.body)")  # the same background body paints, not a colour of its own
     assert "paint-order" not in LIBRARY_CSS  # the fill is painted first and the outline over it, or the fill would eat half of the line
+
+
+def test_a_word_narrower_than_the_row_is_spaced_out_with_a_capped_gap_on_both_copies_of_the_text():
+    """The outline and the knock-out copy must get the same textLength, or the fill would leak between the two."""
+    assert has_in(MOTION, "var SPACING_MAX_EM = 0.6;", "(word.length - 1) * size * SPACING_MAX_EM", 'node.setAttribute("textLength", target);', 'node.setAttribute("lengthAdjust", "spacing");')
+    assert has_in(MOTION, "[outline, cut].forEach(function (node) {")
