@@ -61,6 +61,8 @@
 @media (prefers-reduced-motion: reduce) { .row-folder.folder-pop { animation: none; } }
 .row-folder:hover, .row-folder:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
 /* The wishlist's rows: the price sits between the name and the button, small and muted, as wide as it needs and never wrapping; the name takes the rest and wraps. */
+/* A sale that is still running (see steam/pricing.py): the percent in a small accent pill left of the price; its title holds the regular price. */
+.wishlist-sale { flex: none; margin-left: 0.3rem; padding: 0 0.3rem; border-radius: 0.6rem; background: color-mix(in srgb, var(--color-accent) 22%, transparent); color: var(--color-accent); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .wishlist-price { flex: none; margin-right: 0.55rem; padding-left: 0.3rem; color: var(--color-muted); font-size: 0.85rem; white-space: nowrap; }
 .wishlist-name { overflow-wrap: anywhere; }
 /* The two empty states under the list ("never fetched" / "your wishlist is empty").
@@ -91,6 +93,7 @@
   .library-list .row-complete, .library-list .row-hide, .library-list .row-bought { margin: 0 0.1rem 0 0; padding: 0.2rem 0.2rem; }
   .library-list .row-complete { min-width: 4.8rem; margin: 0; }
   .library-list .wishlist-price { margin-right: 0.5rem; }
+  .library-list .wishlist-sale { margin-left: 0.15rem; padding: 0 0.25rem; }
   .library-list .row-bought { margin-right: 0.3rem; }
 }
 /* The name opens the game card (js/game-card.js): a dotted underline on hover says it is more than text, the rest of the row still ticks. */

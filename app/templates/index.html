@@ -49,6 +49,7 @@
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
             <span class="wishlist-name game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
         </label>
+        {% if game.sale %}<span class="wishlist-sale" title="{{ game.sale_title }}">{{ game.sale }}</span>{% endif %}
         {% if game.price %}<span class="wishlist-price">{{ game.price }}</span>{% endif %}
         <button type="button" class="row-bought" data-bought-appid="{{ game.appid }}" title="I bought this game">Bought<span class="visually-hidden"> {{ game.name }}</span></button>
     </li>
@@ -114,7 +115,7 @@
                         <button type="button" class="btn" id="select-none">Deselect all</button>
                         <button type="button" class="btn btn-primary" id="apply-btn" disabled>Apply</button>
                         {# Scrolls the list to the "Completed" divider; shown (library.js) only while that divider is. #}
-                        <button type="button" class="btn" id="jump-completed" hidden>Jump to Completed</button>
+                        <button type="button" class="btn" id="jump-completed" data-label-completed="Jump to Completed" data-label-top="Jump to top" hidden>Jump to Completed</button>
                     </div>
                     <p class="library-meta">
                         {# Live count of ticked games (saved or not), filled in by library.js from data-selected-format. #}

@@ -300,3 +300,35 @@ def test_deleting_the_account_takes_the_wishlist_with_it(client, db):
     fetch(client)
     crud.delete_user(db, ME)
     assert db.scalar(select(func.count()).select_from(WishlistGame).where(WishlistGame.steamid == ME)) == 0
+
+
+def test_the_panel_shows_a_running_sale_as_a_percent_with_the_regular_price_in_its_title(client):
+    future = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(days=3)
+    client.steam["items"][10] = StoreItem(10, "Half-Life", 749, 1499, 50, future)
+    fetch(client)
+
+    html = client.get("/").text
+
+    assert '<span class="wishlist-sale" title="Regular price $14.99">-50%</span>' in html
+    assert '<span class="wishlist-price">$7.49</span>' in html
+    assert html.count('class="wishlist-sale"') == 1  # the other game has no sale
+
+
+def test_a_sale_that_ended_since_the_fetch_shows_the_regular_price_and_no_badge(client):
+    past = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=1)
+    client.steam["items"][10] = StoreItem(10, "Half-Life", 749, 1499, 50, past)
+    fetch(client)
+
+    html = client.get("/").text
+
+    assert '<span class="wishlist-price">$14.99</span>' in html
+    assert "wishlist-sale" not in html.replace(".wishlist-sale", "")  # no badge element in the page
+
+
+def test_the_pick_names_the_price_that_is_true_now(client):
+    past = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(minutes=1)
+    client.steam["items"][10] = StoreItem(10, "Half-Life", 749, 1499, 50, past)
+    client.steam["wishlist"] = [WishlistEntry(10, 0, when(1))]
+    fetch(client)
+
+    assert client.post("/wishlist/pick").json() == {"appid": 10, "name": "Half-Life", "price_usd_cents": 749, "price": "$14.99"}

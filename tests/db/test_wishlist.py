@@ -361,3 +361,22 @@ def test_deleting_an_account_removes_its_wishlist_and_nobody_elses(db):
 
     assert stored(db) == {} and set(stored(db, OTHER)) == {10}
     assert db.get(Game, 10) is not None  # the shared table stays
+
+
+def test_a_fetch_stores_the_sale_and_a_later_fetch_without_one_clears_it(db):
+    ends = day(5)
+    sync(db, [entry(10)], [StoreItem(10, "Game 10", 749, 1499, 50, ends)])
+    game = db.get(Game, 10)
+    assert (game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at) == (749, 1499, 50, ends)
+
+    sync(db, [entry(10)], [StoreItem(10, "Game 10", 1499)])  # the sale is over: Steam sends the plain price
+    db.refresh(game)
+    assert (game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at) == (1499, None, None, None)
+
+
+def test_the_wishlist_listing_carries_the_stored_sale(db):
+    sync(db, [entry(10)], [StoreItem(10, "Game 10", 749, 1499, 50, day(5))])
+
+    (listed,) = crud.get_wishlist_games(db, ME)
+
+    assert (listed.price_usd_cents, listed.price_original_usd_cents, listed.price_discount_pct, listed.price_discount_ends_at) == (749, 1499, 50, day(5))

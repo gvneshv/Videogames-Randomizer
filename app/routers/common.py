@@ -3,6 +3,7 @@
 Kept out of main.py so routers can import them without importing the app itself (main imports the routers, so the reverse would be a circular import).
 """
 
+import datetime
 from typing import Annotated
 from urllib.parse import parse_qs
 
@@ -14,6 +15,7 @@ from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.steam.client import get_persona_name
+from app.steam.pricing import effective_price
 
 # Keys of the signed session cookie: who the login is for, and which sign-in row (UserSession) it belongs to (see current_steamid).
 # Cookies issued before the per-user counter was dropped also carry an "sv" key; it is simply ignored.
@@ -41,6 +43,27 @@ def format_usd(cents: int | None) -> str | None:
     if cents is None or cents < 0:
         return None
     return f"${cents // 100:,}.{cents % 100:02d}"
+
+
+def price_parts(
+    final_cents: int | None,
+    original_cents: int | None,
+    discount_pct: int | None,
+    ends_at: datetime.datetime | None,
+) -> dict[str, str | None]:
+    """The wishlist's price as the page shows it: {"price": "$7.49", "sale": "-50%", "sale_title": "Regular price $14.99"}.
+
+    `sale` and `sale_title` are None unless a sale is still running NOW
+    (steam/pricing.effective_price decides, so a sale that ended since the last fetch shows the regular price and no badge).
+    Text comes from format_usd, so every place that shows a price says it the same way.
+    """
+    effective = effective_price(final_cents, original_cents, discount_pct, ends_at, crud.utcnow())
+    sale = effective.discount_pct is not None and effective.original_cents is not None
+    return {
+        "price": format_usd(effective.cents),
+        "sale": f"-{effective.discount_pct}%" if sale else None,
+        "sale_title": f"Regular price {format_usd(effective.original_cents)}" if sale else None,
+    }
 
 
 async def current_steamid(request: Request, db: Session = Depends(get_db)) -> str | None:

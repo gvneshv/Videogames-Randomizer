@@ -100,7 +100,7 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     # `id` is left out on purpose (it is the secret half of a login) and `steamid` is the account itself.
     assert set(data_export.SESSION_FIELDS) | {"id", "steamid"} == {c.name for c in UserSession.__table__.columns}
     # appid and name are in the copy for each game; the price columns are the store's, shared by everyone, and are not about the person.
-    assert {c.name for c in Game.__table__.columns} == {"appid", "name", "price_usd_cents", "price_fetched_at"}
+    assert {c.name for c in Game.__table__.columns} == {"appid", "name", "price_usd_cents", "price_fetched_at", "price_original_usd_cents", "price_discount_pct", "price_discount_ends_at"}
     assert set(data_export.WISHLIST_FIELDS) | {"steamid"} == {c.name for c in WishlistGame.__table__.columns}
     # `id` and `folder_id` only mean something inside our database; `steamid` is the account itself.
     assert set(data_export.FOLDER_FIELDS) | {"id", "steamid"} == {c.name for c in Folder.__table__.columns}

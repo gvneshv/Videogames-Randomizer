@@ -17,7 +17,7 @@ from app.db import crud
 from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import RANDOMIZE_LIMIT, limiter
-from app.routers.common import CurrentSteamId, format_usd, templates
+from app.routers.common import CurrentSteamId, price_parts, templates
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -80,7 +80,12 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # The wishlist panel is server-rendered like the library (it lists the games before any script runs); wishlist.js only adds the buttons.
         # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
         wishlist = [
-            {"appid": game.appid, "name": game.name, "ticked": game.included_in_pick, "price": format_usd(game.price_usd_cents)}
+            {
+                "appid": game.appid,
+                "name": game.name,
+                "ticked": game.included_in_pick,
+                **price_parts(game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at),
+            }
             for game in await run_db(crud.get_wishlist_games, db, steamid)
         ]
         wishlist_fetched = await run_db(crud.get_wishlist_fetched_at, db, steamid) is not None

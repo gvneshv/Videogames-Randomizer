@@ -838,6 +838,10 @@ class WishlistItem(NamedTuple):
     date_added: datetime.datetime | None
     included_in_pick: bool
     price_usd_cents: int | None
+    # The stored sale (None = not on sale as far as the last fetch knew); steam/pricing.py decides what is still true now.
+    price_original_usd_cents: int | None = None
+    price_discount_pct: int | None = None
+    price_discount_ends_at: datetime.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -899,7 +903,18 @@ def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], i
     for chunk in _chunks(placeholders, _UPSERT_CHUNK):
         db.execute(insert(Game).values(list(chunk)).on_conflict_do_nothing(index_elements=["appid"]))
 
-    priced = [{"appid": entry.appid, "price_usd_cents": info[entry.appid].price_usd_cents, "price_fetched_at": now} for entry in kept if entry.appid in info]
+    priced = [
+        {
+            "appid": entry.appid,
+            "price_usd_cents": info[entry.appid].price_usd_cents,
+            "price_original_usd_cents": info[entry.appid].price_original_usd_cents,
+            "price_discount_pct": info[entry.appid].price_discount_pct,
+            "price_discount_ends_at": info[entry.appid].price_discount_ends_at,
+            "price_fetched_at": now,
+        }
+        for entry in kept
+        if entry.appid in info
+    ]
     if priced:
         db.execute(update(Game), priced)  # ORM bulk UPDATE by primary key: one executemany
 
@@ -931,7 +946,8 @@ def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], i
 def get_wishlist_games(db: Session, steamid: str) -> list[WishlistItem]:
     """The person's wishlist, sorted by name (casefold, then appid; Python's sort for the same reason as get_user_library)."""
     rows = db.execute(
-        select(Game.appid, Game.name, WishlistGame.priority, WishlistGame.date_added, WishlistGame.included_in_pick, Game.price_usd_cents)
+        select(Game.appid, Game.name, WishlistGame.priority, WishlistGame.date_added, WishlistGame.included_in_pick, Game.price_usd_cents,
+               Game.price_original_usd_cents, Game.price_discount_pct, Game.price_discount_ends_at)
         .join(WishlistGame, WishlistGame.appid == Game.appid)
         .where(WishlistGame.steamid == steamid)
     ).all()

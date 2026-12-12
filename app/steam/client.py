@@ -177,6 +177,11 @@ class StoreItem(NamedTuple):
     appid: int
     name: str | None
     price_usd_cents: int | None
+    # The sale part of the price; all None when the game is not discounted (see _sale_of).
+    # `price_usd_cents` is the sale price when these are set.
+    price_original_usd_cents: int | None = None
+    price_discount_pct: int | None = None
+    price_discount_ends_at: datetime.datetime | None = None
 
 
 def _from_steam_seconds(value: Any) -> datetime.datetime | None:
@@ -250,6 +255,40 @@ async def get_wishlist(steamid: str, api_key: str) -> list[WishlistEntry]:
     return list(entries.values())
 
 
+def _digits(value: Any) -> int | None:
+    """Steam sends prices as strings of digits ("749"); anything else is "unknown"."""
+    return int(value) if isinstance(value, str) and value.isdigit() else None
+
+
+def _sale_of(option: Any, final_cents: int | None) -> tuple[int | None, int | None, datetime.datetime | None]:
+    """(original price in cents, percent off, when it ends) from a `best_purchase_option`, or three Nones when the game is not on sale.
+
+    Recorded (scripts/probe_prices.py): a discounted option carries `original_price_in_cents` (string),
+    `discount_pct` (int) and `active_discounts[].discount_end_date` (Unix seconds); an option at full price carries none of them.
+    A sale is only believed when it makes sense: a positive percent, an original price above the final one,
+    and Steam not asking to hide the percent (`hide_discount_pct_for_compliance`, `price_cannot_be_displayed_as_discount`: some regions must not show a discount). Anything else counts as "no sale", so a field Steam changes can only make the page show the plain price, never a wrong sale.
+    The end is the EARLIEST end among the active discounts, because after that one the price is no longer the one we hold.
+    """
+    if not isinstance(option, dict) or final_cents is None:
+        return None, None, None
+    percent = option.get("discount_pct")
+    original = _digits(option.get("original_price_in_cents"))
+    if isinstance(percent, bool) or not isinstance(percent, int) or not 0 < percent < 100:
+        return None, None, None
+    if original is None or original <= final_cents:
+        return None, None, None
+    if option.get("hide_discount_pct_for_compliance") is True or option.get("price_cannot_be_displayed_as_discount") is True:
+        return None, None, None
+    ends = [
+        moment
+        for discount in (option.get("active_discounts") or [])
+        if isinstance(discount, dict)
+        for moment in [_from_steam_seconds(discount.get("discount_end_date"))]
+        if moment is not None
+    ]
+    return original, percent, min(ends) if ends else None
+
+
 async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
     """Names and US prices for the given app ids, in batches of STORE_ITEMS_PER_REQUEST.
     No API key is needed (recorded: the answer is the same with and without).
@@ -257,6 +296,7 @@ async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
     The request is the one the probe recorded (`include_basic_info`), because the answer's shape is only known for that request.
     An app Steam does not answer for is simply absent from the result; one it answers for with `success` other than 1 comes back with `name` None.
     A price is read from `best_purchase_option.final_price_in_cents`, which Steam sends as a string of digits; anything else means "no price".
+    The sale (original price, percent, end) comes from the same option, see _sale_of.
     Raises SteamUnavailableError / SteamRequestError like get_owned_games.
     """
     found: dict[int, StoreItem] = {}
@@ -277,11 +317,15 @@ async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
                 continue
             known = item.get("success") == 1 and isinstance(item.get("name"), str) and item["name"].strip() != ""
             option = item.get("best_purchase_option")
-            cents = option.get("final_price_in_cents") if isinstance(option, dict) else None
+            cents = _digits(option.get("final_price_in_cents")) if isinstance(option, dict) else None
+            original, percent, ends = _sale_of(option, cents)
             found[appid] = StoreItem(
                 appid=appid,
                 name=item["name"].strip() if known else None,
-                price_usd_cents=int(cents) if isinstance(cents, str) and cents.isdigit() else None,
+                price_usd_cents=cents,
+                price_original_usd_cents=original,
+                price_discount_pct=percent,
+                price_discount_ends_at=ends,
             )
     return list(found.values())
 

@@ -227,3 +227,72 @@ def test_a_failed_batch_fails_the_whole_call(monkeypatch):
     stub_steam(monkeypatch, status=503, payload={})
     with pytest.raises(SteamUnavailableError):
         items([1])
+
+
+# ---- the sale part of a price (recorded by scripts/probe_prices.py on 2026-12-12) ---------------------------------------------------
+
+
+def option_with_sale(**changes) -> dict:
+    """The shape the probe recorded for Hollow Knight on sale: 50% off, $14.99 -> $7.49, ending at Unix 1797271200."""
+    option = {
+        "final_price_in_cents": "749",
+        "formatted_final_price": "$7.49",
+        "formatted_original_price": "$14.99",
+        "original_price_in_cents": "1499",
+        "discount_pct": 50,
+        "active_discounts": [{"discount_amount": "750", "discount_description": "#discount_desc_preset_weeklong", "discount_end_date": 1797271200}],
+        "hide_discount_pct_for_compliance": False,
+        "price_cannot_be_displayed_as_discount": False,
+    }
+    option.update(changes)
+    return option
+
+
+def read_sale(monkeypatch, option):
+    item = store_item(367520, "Hollow Knight", None)
+    item["best_purchase_option"] = option
+    stub_steam(monkeypatch, payload={"response": {"store_items": [item]}})
+    (result,) = items([367520])
+    return result
+
+
+def test_a_sale_is_read_from_the_recorded_shape(monkeypatch):
+    result = read_sale(monkeypatch, option_with_sale())
+    assert result.price_usd_cents == 749
+    assert (result.price_original_usd_cents, result.price_discount_pct) == (1499, 50)
+    assert result.price_discount_ends_at == datetime.datetime(2026, 12, 14, 18, 0)  # 1797271200 in naive UTC
+
+
+def test_a_game_at_full_price_has_no_sale(monkeypatch):
+    result = read_sale(monkeypatch, {"final_price_in_cents": "5999", "formatted_final_price": "$59.99", "hide_discount_pct_for_compliance": False})
+    assert (result.price_usd_cents, result.price_original_usd_cents, result.price_discount_pct, result.price_discount_ends_at) == (5999, None, None, None)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"hide_discount_pct_for_compliance": True},
+        {"price_cannot_be_displayed_as_discount": True},
+        {"discount_pct": 0},
+        {"discount_pct": 100},
+        {"discount_pct": True},
+        {"discount_pct": "50"},
+        {"original_price_in_cents": "749"},  # not above the final price: not a sale
+        {"original_price_in_cents": 1499},  # not a string of digits
+    ],
+)
+def test_a_sale_that_does_not_make_sense_counts_as_no_sale_but_keeps_the_price(monkeypatch, changes):
+    result = read_sale(monkeypatch, option_with_sale(**changes))
+    assert result.price_usd_cents == 749
+    assert (result.price_original_usd_cents, result.price_discount_pct, result.price_discount_ends_at) == (None, None, None)
+
+
+def test_the_earliest_end_of_several_discounts_is_the_sales_end(monkeypatch):
+    discounts = [{"discount_end_date": 1797271200}, {"discount_end_date": 1797184800}, {"discount_end_date": "soon"}, "junk"]
+    result = read_sale(monkeypatch, option_with_sale(active_discounts=discounts))
+    assert result.price_discount_ends_at == datetime.datetime(2026, 12, 13, 18, 0)
+
+
+def test_a_sale_without_an_end_date_is_kept_with_no_end(monkeypatch):
+    result = read_sale(monkeypatch, option_with_sale(active_discounts=None))
+    assert (result.price_discount_pct, result.price_discount_ends_at) == (50, None)

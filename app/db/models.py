@@ -89,6 +89,16 @@ class Game(Base):
     price_usd_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # When `price_usd_cents` was written (naive UTC); NULL = never.
     price_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    # The sale, when Steam reported one with the price (`original_price_in_cents`, `discount_pct`, `active_discounts[].discount_end_date`;
+    # all three are absent for a game that is not discounted, recorded by scripts/probe_prices.py).
+    # `price_usd_cents` is already the SALE price then.
+    # They are stored so that the page can tell a sale from a normal price and can stop showing a sale that has ended since the fetch (steam/pricing.py).
+    # All NULL = not on sale as far as we know.
+    # Same fixed country and the same age (`price_fetched_at`) as `price_usd_cents`.
+    price_original_usd_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price_discount_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Naive UTC. NULL with a percent set = Steam gave no end date, so the sale is shown until the next fetch replaces it.
+    price_discount_ends_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class GameDetails(Base):
