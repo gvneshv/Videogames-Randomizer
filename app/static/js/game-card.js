@@ -85,8 +85,6 @@
   var creatureList = document.getElementById("game-card-creatures-list");
   var creatureClose = document.getElementById("game-card-creatures-close");
   var creatureLegend = document.getElementById("game-card-creatures-legend");
-  var phobiaLink = document.getElementById("game-card-phobia-link");
-  var creatureLink = document.getElementById("game-card-creatures-link");
   /* The game's page on DoesTheDogDie.com, or null when the answer has no item (not found there, or not checked yet): a link is shown only when its page exists. */
   var dddUrl = null;
   var lightbox = document.getElementById("game-card-lightbox");
@@ -625,15 +623,6 @@
     return item;
   }
 
-  /* The plain link under the badges, the same one for the card and for the pop-up. */
-  function showPageLinks() {
-    [phobiaLink, creatureLink].forEach(function (link) {
-      link.hidden = !dddUrl;
-      link.href = dddUrl || "";
-      link.textContent = dddUrl ? text.warnCheckLink : "";
-    });
-  }
-
   function fillCreatures(creatures) {
     creatureList.replaceChildren();
     CREATURES.forEach(function (creature) {
@@ -669,7 +658,6 @@
     phobiaBadges.replaceChildren();
     phobiaLegend.hidden = true;
     dddUrl = null;
-    showPageLinks();
     phobiaNote.hidden = true;
     phobiaNote.textContent = "";
   }
@@ -692,7 +680,6 @@
       return;
     }
     dddUrl = pageUrl(flags.item);
-    showPageLinks();
     WARNINGS.forEach(function (warning) {
       var entry = topics[warning.key] || {};
       if (warning.key !== "other") {
@@ -979,5 +966,31 @@
   /* Whatever closes the card (button, Escape), an answer still on its way is for a card nobody is looking at. */
   dialog.addEventListener("close", function () {
     generation += 1;
+  });
+
+  /* A click on the dimmed page around the card closes it, like the Close button.
+   * The dialog element itself is the click's target there (the backdrop belongs to it), but also when the click lands on the card's own padding,
+   * so the point is compared with the card's box.
+   * Both the press and the release must be outside: selecting text and letting go outside the card must not close it.
+   * The pop-up and the larger view are separate dialogs on top of this one, so a click on their backdrops never reaches here. */
+  function outsideCard(event) {
+    var box = dialog.getBoundingClientRect();
+    return (
+      event.target === dialog &&
+      (event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom)
+    );
+  }
+  var pressedOutside = false;
+  dialog.addEventListener("pointerdown", function (event) {
+    pressedOutside = outsideCard(event);
+  });
+  dialog.addEventListener("click", function (event) {
+    if (pressedOutside && outsideCard(event)) {
+      dialog.close();
+    }
+    pressedOutside = false;
   });
 })();

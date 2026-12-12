@@ -74,6 +74,7 @@
 
   /* Rows and their lowercased names, computed once: filtering then needs no DOM reads, which keeps typing smooth with thousands of games. */
   var divider = document.getElementById("completed-divider");
+  var jumpBtn = document.getElementById("jump-completed");
   var rows = Array.prototype.map.call(
     list.querySelectorAll("li[data-rank]"),
     function (li) {
@@ -132,7 +133,27 @@
       divider.hidden = !rows.some(function (row) {
         return row.done && !row.li.hidden;
       });
+      if (jumpBtn) {
+        jumpBtn.hidden = divider.hidden;
+      }
     }
+  }
+
+  /* "Jump to Completed": the list scrolls so that the divider is at its top (smoothly, unless less motion was asked for).
+   * Only the list scrolls, never the page: the divider's place is measured against the list's own box. */
+  function jumpToCompleted() {
+    if (!divider || divider.hidden) {
+      return;
+    }
+    var gap =
+      divider.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    var calm =
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo({
+      top: list.scrollTop + gap,
+      behavior: calm ? "auto" : "smooth",
+    });
   }
 
   function pendingBoxes() {
@@ -441,6 +462,9 @@
     refreshButton();
   });
   applyBtn.addEventListener("click", apply);
+  if (jumpBtn) {
+    jumpBtn.addEventListener("click", jumpToCompleted);
+  }
   search.addEventListener("input", applyFilter);
   selectAllBtn.addEventListener("click", function () {
     setVisible(true);
