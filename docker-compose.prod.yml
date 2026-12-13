@@ -42,7 +42,7 @@ x-app-environment: &app-environment
   APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL (https://...) in .env.production}
   CONTACT_EMAIL: ${CONTACT_EMAIL:?set CONTACT_EMAIL in .env.production (the privacy policy tells people to write there)}
   SITE_NAME: ${SITE_NAME:-Videogames Randomizer}
-  RELEASE_STAGE: ${RELEASE_STAGE-Private Beta}
+  RELEASE_STAGE: ${RELEASE_STAGE-Beta}
   # The URL carries the password, so it must be URL-safe (docs/DEPLOYMENT.md: generate it with `openssl rand -hex 24`).
   DATABASE_URL: postgresql+psycopg://gamepicker:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@pgbouncer:6432/gamepicker
   # Migrations and the operator commands that need locks go to PostgreSQL itself, not through PgBouncer (see Settings.migration_database_url).

@@ -220,7 +220,7 @@ Their output is personal data: do not paste it into tickets or chats.
 
 `/privacy` and `/tos` are linked from the footer of every page. The text is in `app/templates/privacy.html` and `tos.html`; change the date in `app/routers/legal.py` when you change it in a way a reader would care about.
 `tests/api/test_legal.py` fails when the stored data, the cookie or the browser storage change without the policy being reread. The pages are a draft written from how the code behaves, not legal advice:
-see `docs/ARCHITECTURE.md`, section 9, for the promises they make that the deployment must keep and for the points that are still open. `RELEASE_STAGE` (default "Private Beta") is the label in the footer.
+see `docs/ARCHITECTURE.md`, section 9, for the promises they make that the deployment must keep and for the points that are still open. `RELEASE_STAGE` (default "Beta") is the label in the footer.
 
 ## Site name
 

@@ -118,7 +118,7 @@ def test_every_page_has_the_footer_with_both_links_opening_in_a_new_tab(client, 
     for href, label in (("/tos", "Terms of Service"), ("/privacy", "Privacy Policy")):
         assert f'<a href="{href}" target="_blank" rel="noopener">{label}<span class="visually-hidden"> (opens in a new tab)</span></a>' in html
     assert "Videogames Randomizer &copy; 2026" in html
-    assert "<span>Private Beta</span>" in html
+    assert "<span>Beta</span>" in html
 
 
 def test_the_author_link_in_the_footer_opens_safely(client):
@@ -131,7 +131,7 @@ def test_clearing_the_release_stage_removes_it_and_its_separator(client, monkeyp
 
     without = _text(client, "/")
 
-    assert "Private Beta" in with_stage and "Private Beta" not in without
+    assert "Beta" in with_stage and "Beta" not in without
     assert with_stage.count('class="site-footer-sep"') == 3 and without.count('class="site-footer-sep"') == 2
 
 

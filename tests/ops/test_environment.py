@@ -23,7 +23,7 @@ def test_settings_use_the_forced_test_environment():
     assert settings.app_base_url == "http://localhost:8000"
     assert settings.site_name == "Videogames Randomizer"
     assert settings.contact_email == "privacy@example.test"
-    assert settings.release_stage == "Private Beta"
+    assert settings.release_stage == "Beta"
     assert settings.export_dir == "exports-test-unused" and settings.export_retention_days == 7
     assert settings.smtp_host == "" and settings.smtp_security == "starttls" and settings.smtp_from == ""
     assert settings.sync_cooldown_seconds == 600
@@ -117,3 +117,8 @@ def test_the_message_never_contains_a_secret_value(tmp_path, monkeypatch):
 
     assert secret not in str(raised.value)
     assert "USER_ID_ENCRYPTION_KEY" in str(raised.value)
+
+
+def test_the_stage_label_is_plain_beta_by_default():
+    """The suite pins RELEASE_STAGE (conftest.py), so the default a real server gets is checked on the class itself."""
+    assert type(settings).model_fields["release_stage"].default == "Beta"

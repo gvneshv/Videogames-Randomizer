@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # Empty means the two pages point to the author's GitHub profile instead, which is a fallback, not a good contact channel for private requests.
     contact_email: str = ""
     # The release stage shown in the footer; empty hides it. Change it (or clear it) in .env when the beta ends.
-    release_stage: str = "Private Beta"
+    release_stage: str = "Beta"
     # Minimum time between two "Fetch my games" calls to Steam for the same user.
     # Re-fetching only matters right after buying something, so 10 minutes costs users nothing but caps what one person (or a script pressing the button) can make us do.
     # One clock for the library and the wishlist: the button fetches both.

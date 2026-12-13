@@ -31,7 +31,7 @@ TEST_ENVIRONMENT = {
     "APP_BASE_URL": "http://localhost:8000",
     "SITE_NAME": "Videogames Randomizer",
     "CONTACT_EMAIL": "privacy@example.test",
-    "RELEASE_STAGE": "Private Beta",
+    "RELEASE_STAGE": "Beta",
     # Mail must never leave the test run, whatever the developer's .env holds: SMTP_HOST empty means "mail is not set up".
     # The export folder is a name only; tests that write copies point it into tmp_path.
     "EXPORT_DIR": "exports-test-unused",
