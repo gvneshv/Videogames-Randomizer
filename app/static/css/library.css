@@ -166,6 +166,8 @@
  * and the slash has a ring of the dialog's own colour so it stays clear of the shapes under it. */
 .gc-disc { fill: currentColor; stroke: var(--color-surface); stroke-width: 10; }
 .gc-ink { fill: none; stroke: var(--color-surface); stroke-width: 14; }
+/* Three peaks in the width the tick has for one stroke: a thinner line keeps them apart at badge size. */
+.gc-ink.gc-wave { stroke-width: 10; }
 .gc-knockout { stroke: var(--color-surface); stroke-width: 36; }
 .gc-pill { grid-column: 1 / -1; text-align: center; }
 .gc-pill a { display: inline-block; padding: 0.25rem 0.8rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-muted); font-size: 0.85rem; text-decoration: none; }

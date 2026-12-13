@@ -72,6 +72,7 @@ def test_the_icons_are_credited_and_their_licence_text_ships_with_them():
     notice = _text("NOTICE")
     assert "Lucide, https://lucide.dev" in notice and "ISC" in notice and "Feather" in notice
     assert "app/static/icons/LICENSE-lucide.txt" in notice
+    assert "zodiac-aquarius" in notice  # the "partly" wave is one of its two lines
     licence = (ROOT / "app" / "static" / "icons" / "LICENSE-lucide.txt").read_text(encoding="utf-8")
     assert "ISC License" in licence and "MIT License" in licence
 

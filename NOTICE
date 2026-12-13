@@ -42,7 +42,7 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
      Brush Stroke PNGs by Vecteezy - https://www.vecteezy.com/free-png/brush-stroke
    (brush-toggle.png was resized and reduced to its alpha channel to keep it small.) The licence terms on Vecteezy are the authority.
    The small icons (folder, plus, chevrons, pencil, check, trash) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
-   app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
+   app/templates/_icons.html. The wave that marks "partly" in the game card is one of the two lines of Lucide's "zodiac-aquarius", rescaled. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
    One icon in the game card, the penguin that stands for Linux, is Phosphor's "linux-logo" (https://phosphoricons.com), copied unchanged into the sprite at the end of
    app/templates/_icons.html. Phosphor Icons is MIT licensed; its licence text is in app/static/icons/LICENSE-phosphor.txt, which ships with the site.
