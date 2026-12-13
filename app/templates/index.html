@@ -177,80 +177,62 @@
     <h1 class="brand-title">{{ site_name }}</h1>
 
     {# Messages (failed login, "nothing to pick from", fetch outcomes) are dialogs, rendered in the scripts block at the end of this page. #}
-    {% if not steamid %}
-        <p>Log in with Steam to fetch your library.</p>
-        {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this image.
-           Put Valve's approved file at app/static/img/sits_01.png.
-           Until it exists, the alt text is shown as the link text. #}
-        {# Pressing the button is the acceptance: the box is required (the browser refuses to submit without it, and routers/auth.py checks again),
-           and the time of the first acceptance is stored with the account (users.terms_accepted_at).
-           The button's wrapper has no styling of its own (css: .steam-signin). #}
-        <form action="/auth/steam/login" method="post" class="signin-form">
-            <label class="terms-check">
-                <input type="checkbox" name="accept" value="1" required>
-                <span>I&rsquo;ve read &amp; accept the
-                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and
-                    <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>.</span>
-            </label>
-            <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></button>
-        </form>
-    {% else %}
-        <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
+    <p>Logged in as <strong>{{ display_name or ("SteamID " ~ steamid) }}</strong>.</p>
 
-        {# The account ID (app/account/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
-           A <button> so the keyboard and screen readers can use it.
-           account-id.js copies it on click and, for two seconds, shows the word from data-copied in place of the ID
-           (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
-           If copying fails, the note under the ID is replaced by data-copy-failed instead.
-           The wording is in data-* attributes so the text stays in the template (translatable). Without script the ID is still readable and selectable. #}
-        {% if account_id %}
-            <div class="account-id">
-                <span id="account-id-label" class="account-id-label">Account ID</span>
-                <span class="account-id-wrap">
-                    <button type="button" id="account-id" class="account-id-value" aria-labelledby="account-id-label account-id"
-                            aria-describedby="account-id-note" title="Click to copy"
-                            data-copied="Copied!" data-copy-failed="Couldn't copy. Select the ID and copy it by hand.">{{ account_id }}</button>
-                    <span id="account-id-flash" class="account-id-flash" aria-hidden="true"></span>
-                </span>
-                <span id="account-id-status" class="visually-hidden" role="status" aria-live="polite"></span>
-                <p id="account-id-note" class="account-id-note">Keep it private. You need it to delete your account if you can't log in.</p>
-            </div>
-        {% endif %}
-        <p>
-            <span class="badge" id="pool-count">{{ "%0*d"|format(game_count|string|length, included_count) }}</span>
-            of <span id="game-count">{{ game_count }}</span> game(s) are in the random pool.
-        </p>
-
-        {# The buttons: a game to play on the left, the one fetch in the middle, a game to buy on the right, and the account buttons below (css: .actions).
-           "Fetch my games" is a plain form: it fetches the library AND the wishlist from Steam (routers/library.py), under one cooldown, and reloads the page.
-           The two pick buttons work through script (wishlist.js, JSON answers shown in a dialog), like the library's Apply: without script they do nothing.
-           Every string the script shows for them is a data-* attribute here, and the wishlist's are on its own panel
-           (a test keeps both lists equal to what the script reads). #}
-        <div class="actions" id="main-actions"
-             data-title-playing="You&rsquo;re playing&hellip;"
-             data-title-none-included="Nothing to pick from" data-none-included="Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply."
-             data-title-no-games="No games fetched yet" data-no-games="Your library is empty, so there is nothing to pick from. Press &quot;Fetch my games&quot; to load it from Steam. If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings."
-             data-none-in-folders="Every game in the open folder(s) is unticked or marked completed, so there is nothing to pick from. Close the folders to pick from your whole library, or tick a game and press Apply."
-             data-folder-gone="A folder you had open does not exist any more, so nothing was picked. Your folders have been read again, so try once more."
-             data-title-apply-first="Changes not applied" data-apply-first="You changed the ticks in your library but haven't pressed Apply yet. Press Apply first, so the pick uses your latest choices.">
-            <div class="actions-row">
-                <button class="btn btn-primary action-pick" type="button" id="library-pick">Pick a game for me</button>
-                <form action="/games/refresh" method="post" class="inline-form action-fetch">
-                    <button class="btn" type="submit">Fetch my games</button>
-                </form>
-                <button class="btn btn-primary action-buy" type="button" id="wishlist-pick">Next I&rsquo;m buying</button>
-            </div>
-
-            {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login only;
-               ending every login of the account ("Log out other devices") lives in the settings, next to the list of sessions it affects. #}
-            <div class="actions-account">
-                <a class="btn" href="/settings">Settings</a>
-                <form action="/logout" method="post" class="inline-form">
-                    <button class="btn" type="submit">Log out</button>
-                </form>
-            </div>
+    {# The account ID (app/account/account_id.py): shown only to its owner, and what a deletion request has to quote when someone can no longer sign in.
+       A <button> so the keyboard and screen readers can use it.
+       account-id.js copies it on click and, for two seconds, shows the word from data-copied in place of the ID
+       (#account-id-flash, one <span> per letter so CSS can spread them out); a hidden live region (#account-id-status) says it aloud.
+       If copying fails, the note under the ID is replaced by data-copy-failed instead.
+       The wording is in data-* attributes so the text stays in the template (translatable).
+       Without script the ID is still readable and selectable. #}
+    {% if account_id %}
+        <div class="account-id">
+            <span id="account-id-label" class="account-id-label">Account ID</span>
+            <span class="account-id-wrap">
+                <button type="button" id="account-id" class="account-id-value" aria-labelledby="account-id-label account-id"
+                        aria-describedby="account-id-note" title="Click to copy"
+                        data-copied="Copied!" data-copy-failed="Couldn't copy. Select the ID and copy it by hand.">{{ account_id }}</button>
+                <span id="account-id-flash" class="account-id-flash" aria-hidden="true"></span>
+            </span>
+            <span id="account-id-status" class="visually-hidden" role="status" aria-live="polite"></span>
+            <p id="account-id-note" class="account-id-note">Keep it private. You need it to delete your account if you can't log in.</p>
         </div>
     {% endif %}
+    <p>
+        <span class="badge" id="pool-count">{{ "%0*d"|format(game_count|string|length, included_count) }}</span>
+        of <span id="game-count">{{ game_count }}</span> game(s) are in the random pool.
+    </p>
+
+    {# The buttons: a game to play on the left, the one fetch in the middle, a game to buy on the right, and the account buttons below (css: .actions).
+       "Fetch my games" is a plain form: it fetches the library AND the wishlist from Steam (routers/library.py), under one cooldown, and reloads the page.
+       The two pick buttons work through script (wishlist.js, JSON answers shown in a dialog), like the library's Apply: without script they do nothing.
+       Every string the script shows for them is a data-* attribute here, and the wishlist's are on its own panel
+       (a test keeps both lists equal to what the script reads). #}
+    <div class="actions" id="main-actions"
+         data-title-playing="You&rsquo;re playing&hellip;"
+         data-title-none-included="Nothing to pick from" data-none-included="Every game is unticked or marked completed, so there is nothing to pick from. Tick a game (or un-complete one) in your library and press Apply."
+         data-title-no-games="No games fetched yet" data-no-games="Your library is empty, so there is nothing to pick from. Press &quot;Fetch my games&quot; to load it from Steam. If it stays empty, check that your Steam profile's game details are set to public. If you hid every game, you can bring them back in Settings."
+         data-none-in-folders="Every game in the open folder(s) is unticked or marked completed, so there is nothing to pick from. Close the folders to pick from your whole library, or tick a game and press Apply."
+         data-folder-gone="A folder you had open does not exist any more, so nothing was picked. Your folders have been read again, so try once more."
+         data-title-apply-first="Changes not applied" data-apply-first="You changed the ticks in your library but haven't pressed Apply yet. Press Apply first, so the pick uses your latest choices.">
+        <div class="actions-row">
+            <button class="btn btn-primary action-pick" type="button" id="library-pick">Pick a game for me</button>
+            <form action="/games/refresh" method="post" class="inline-form action-fetch">
+                <button class="btn" type="submit">Fetch my games</button>
+            </form>
+            <button class="btn btn-primary action-buy" type="button" id="wishlist-pick">Next I&rsquo;m buying</button>
+        </div>
+
+        {# Logout changes state, so it is a POST (a link would be a GET). "Log out" ends this browser's login only;
+           ending every login of the account ("Log out other devices") lives in the settings, next to the list of sessions it affects. #}
+        <div class="actions-account">
+            <a class="btn" href="/settings">Settings</a>
+            <form action="/logout" method="post" class="inline-form">
+                <button class="btn" type="submit">Log out</button>
+            </form>
+        </div>
+    </div>
 {% endblock %}
 {% block wishlist %}
     {% if steamid %}
@@ -304,25 +286,8 @@
        At most one is rendered per page: `notice` and `wishlist_outcome` come from a redirect (`?notice=` and `?wishlist=`, whitelisted in routers/pages.py),
        and when both are there the wishlist's outcome is a sentence inside the notice's dialog.
        The pick buttons' dialog is not one of these: it is opened by script.
-       A logged-out visitor can only see the failed-login message; the others describe the library, which they don't have. #}
-    {% if not steamid %}
-        {# Set by the login callback when Steam's answer could not be verified (?notice=login_failed). #}
-        {% if notice == "terms_required" %}
-            {# Set by POST /auth/steam/login (and the callback) when the box was not ticked (?notice=terms_required). #}
-            {% call alert("terms-required-dialog", "Please accept the terms") %}
-                To sign in, please tick the box to accept the Terms of Service and the Privacy Policy, then press &ldquo;Sign in through Steam&rdquo; again.
-            {% endcall %}
-        {% elif notice == "login_failed" %}
-            {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
-        {# Set by POST /settings/delete after it has erased the account and cleared the cookie (?notice=account_deleted);
-           the person is signed out by now, hence this branch. #}
-        {% elif notice == "account_deleted" %}
-            {% call alert("account-deleted-dialog", "Your account was deleted") %}
-                Your library, your choices, your account ID and your wallpaper were removed, and you were signed out on every device.
-                You can sign in through Steam again at any time to start over with a fresh account.
-            {% endcall %}
-        {% endif %}
-    {% elif notice == "sync_cooldown" %}
+       A logged-out visitor never gets this page (routers/pages.py renders landing.html, with its own sign-in messages). #}
+    {% if notice == "sync_cooldown" %}
         {# Outcome of "Fetch my games", set by /games/refresh via ?notice=. #}
         {% call alert("sync-cooldown-dialog", "Too soon to fetch again") %}
             You fetched your library and wishlist a moment ago. You can fetch them again in about {{ wait_minutes }} min.
@@ -445,7 +410,7 @@
                     <p id="game-card-pick" class="gc-pick" hidden></p>
                     <h2 id="game-card-title"></h2>
                     <p id="game-card-status"></p>
-                    <p id="game-card-price" hidden></p>
+                    <p id="game-card-price" class="gc-price" hidden></p>
                     <p id="game-card-released" class="gc-released" hidden></p>
                     <p id="game-card-note" class="gc-note" role="status" hidden></p>
                     <p id="game-card-description" class="gc-description" tabindex="0" hidden></p>

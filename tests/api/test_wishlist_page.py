@@ -124,7 +124,8 @@ def test_a_visitor_who_is_not_signed_in_sees_no_wishlist_at_all(db):
     finally:
         app.dependency_overrides.clear()
 
-    assert "wishlist" not in html.lower()
+    # The landing page talks about the wishlist; what must be absent is the panel and its data.
+    assert 'id="wishlist-panel"' not in html and 'id="wishlist"' not in html
 
 
 def test_the_layout_classes_follow_who_is_looking_and_whether_there_is_a_library(client, db):
@@ -292,3 +293,12 @@ def test_the_limit_is_shown_under_the_count_from_the_setting_with_or_without_gam
 )
 def test_prices_are_formatted_in_one_place(cents, expected):
     assert format_usd(cents) == expected
+
+def test_the_cards_price_row_is_ruled_off_and_highlighted_on_sale(client):
+    assert '<p id="game-card-price" class="gc-price" hidden></p>' in page(client)
+    script = client.get("/static/js/game-card.js").text
+    css = client.get("/static/css/library.css").text
+
+    assert 'price.classList.toggle("on-sale", !!(priceEl && saleEl))' in script
+    assert re.search(r"\.dialog \.gc-price \{[^}]*border-bottom: 1px solid var\(--color-border\)", css)
+    assert re.search(r"\.dialog \.gc-price\.on-sale \{[^}]*border-left: 4px solid var\(--color-accent\)", css)

@@ -193,6 +193,8 @@
     var priceEl = li ? li.querySelector(".wishlist-price") : null;
     price.hidden = !li || !li.closest("#wishlist-panel");
     var saleEl = li ? li.querySelector(".wishlist-sale") : null;
+    /* A running sale also gets the row drawn as a highlight (library.css: .gc-price.on-sale). */
+    price.classList.toggle("on-sale", !!(priceEl && saleEl));
     if (priceEl && saleEl) {
       /* A running sale: say what the regular price was and, when Steam told us, when the sale ends. */
       price.textContent = fill(
