@@ -135,8 +135,7 @@ def test_the_copy_script_is_served_and_has_the_fallbacks(client):
         assert needle in response.text
 
 
-def test_the_main_title_uses_the_pixel_font_class_with_and_without_a_login(db, client, login_as):
-    assert '<h1 class="brand-title">Videogames Randomizer</h1>' in client.get("/", headers=BROWSER).text
+def test_the_main_title_uses_the_pixel_font_class_for_a_signed_in_person(db, client, login_as):
     _member(db, client, login_as, "1")
     assert '<h1 class="brand-title">Videogames Randomizer</h1>' in client.get("/", headers=BROWSER).text
 
@@ -145,4 +144,3 @@ def test_every_theme_sets_the_glow_and_the_light_one_turns_it_off(client):
     css = client.get("/static/css/themes.css").text
     assert css.count("--glow:") == 3
     assert re.search(r'\[data-theme="console"\] \{[^}]*--glow: 0%;', css)
-

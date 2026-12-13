@@ -1,10 +1,12 @@
-"""The pages a person looks at: the index (library and folders panels, main panel, wishlist panel), and the library's random pick (JSON, shown in a dialog).
+"""The pages a person looks at: `/` (the landing page for a visitor, the index with its library, folders, main and wishlist panels for a signed-in person),
+and the library's random pick (JSON, shown in a dialog).
 
 Slice 4 made the index a panel layout: the library list beside the main panel, with search and select/deselect all,
 and the user's Steam display name instead of the raw SteamID.
 """
 
 import logging
+from pathlib import Path
 
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -22,7 +24,19 @@ from app.routers.common import CurrentSteamId, price_parts, templates
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# Messages shown as a dialog on the index page (templates/index.html),
+# The landing page's screenshots are real captures the owner makes, so they are plain files that can be added or replaced without touching code.
+# Each name is one feature row of templates/landing.html, served as /static/landing/<name>.png.
+LANDING_IMAGE_DIR = Path(__file__).resolve().parent.parent / "static" / "landing"
+LANDING_SHOTS = ("pick", "pool", "wishlist")
+
+
+def landing_screenshots() -> dict[str, str | None]:
+    """URL of each landing screenshot, or None while its file does not exist, so the page never shows a broken image.
+    Checked on every request (three `stat` calls), so a file dropped in shows up without a restart."""
+    return {name: f"/static/landing/{name}.png" if (LANDING_IMAGE_DIR / f"{name}.png").is_file() else None for name in LANDING_SHOTS}
+
+
+# Messages shown as a dialog on the index or the landing page (templates/index.html, landing.html),
 # selected by the `?notice=` query parameter that /games/refresh and the login callback redirect with
 # (see routers/library.py and routers/auth.py).
 # A whitelist (never echoing the parameter back) so a crafted link can only ever show one of our own messages.
@@ -146,6 +160,9 @@ def render_index(request: Request, context: dict):
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    if steamid is None:
+        context = {"screenshots": landing_screenshots(), **notice_from_query(request)}
+        return templates.TemplateResponse(request, "landing.html", context)
     context = await index_context(db, steamid)
     return render_index(request, {**context, **notice_from_query(request)})
 

@@ -1,0 +1,47 @@
+/*
+ * The page for signed-out visitors (templates/landing.html).
+ * No literal colors: tokens only (themes.css).
+ *
+ * Unlike the app's own pages this one is read top to bottom, so it drops the fixed-height shell (app.css) and lets the document scroll:
+ * that is also what makes the "#login" and "#features" anchors work without script.
+ */
+@media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+}
+
+.shell.landing { height: auto; min-height: 100dvh; }
+/* More specific than app.css's `.workspace:not(.has-library) .main-panel`, which would center a 44rem card and scroll inside it. */
+.workspace.landing-page .main-panel { width: min(100%, 60rem); max-height: none; overflow: visible; align-self: start; }
+
+.landing .theme-control { display: flex; align-items: center; gap: 1rem; }
+.header-login { color: var(--on-bg-text); text-shadow: var(--on-bg-shadow); font-family: var(--font-head); font-weight: 700; white-space: nowrap; }
+
+/* The "Log in" link is one more thing in the header row: the narrowest phones need the gaps tighter to fit it beside the title and the theme switch. */
+@media (max-width: 23rem) {
+    .landing .site-header, .landing .theme-control { gap: 0.5rem; }
+}
+
+.hero { padding: 2rem 0 2.5rem; }
+.hero h1 { max-width: 22ch; margin-inline: auto; text-wrap: balance; }
+.hero-lead { max-width: 34rem; margin: 0 auto 1.5rem; color: var(--color-muted); font-size: 1.1rem; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.5rem; margin: 0; }
+
+.landing-section { padding: 2rem 0; border-top: 1px solid var(--color-border); }
+/* A little air above a heading reached by an anchor. */
+.landing-section { scroll-margin-top: 0.5rem; }
+.landing-section h3 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+.landing-section p { margin: 0 0 0.5rem; }
+
+/* A feature is text beside its screenshot, the sides swapping from row to row; without a screenshot the text stands alone, centered. */
+.feature { display: flex; align-items: center; justify-content: center; gap: 2rem; margin-top: 2rem; }
+.feature:nth-of-type(even) { flex-direction: row-reverse; }
+.feature-text { flex: 1 1 0; max-width: 28rem; }
+.feature-shot { flex: 0 1 auto; max-width: 55%; max-height: 32rem; border: 1px solid var(--color-border); border-radius: 10px; }
+@media (max-width: 40rem) {
+    .feature, .feature:nth-of-type(even) { flex-direction: column; gap: 1rem; }
+    .feature-text { flex-basis: auto; }
+    .feature-shot { max-width: 100%; }
+}
+
+.steps, .trust { max-width: 34rem; margin: 0 auto 1rem; padding-left: 1.4rem; text-align: left; }
+.steps li, .trust li { margin-bottom: 0.6rem; }

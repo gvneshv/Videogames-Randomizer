@@ -26,6 +26,7 @@
     <header class="site-header">
         <a class="site-title" href="/">{{ site_name }}</a>
         <div class="theme-control">
+            {% block header_actions %}{% endblock %}
             {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over.
                Which label shows and where the knob sits is decided purely by CSS from <html data-theme>,
                so it is correct from the first paint (no flash) and can never get out of sync with the theme.

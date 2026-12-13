@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{# The page for a visitor who is not signed in (routers/pages.py): one scroll that says what the site does before it asks for a sign-in.
+   Every "Log in" link is a plain anchor to the ONE form at the end, so there is one terms checkbox and the page needs no script.
+   Screenshots are optional files (see routers/pages.py: LANDING_SHOTS): a feature whose file is missing is shown as text only. #}
+{% block head %}
+    <link rel="stylesheet" href="/static/css/landing.css">
+{% endblock %}
+{% block shell_class %} landing{% endblock %}
+{% block workspace_class %} landing-page{% endblock %}
+{% block header_actions %}<a class="header-login" href="#login">Log in</a>{% endblock %}
+
+{% macro feature(shot, alt, title) %}
+    <article class="feature">
+        <div class="feature-text">
+            <h3>{{ title }}</h3>
+            {{ caller() }}
+        </div>
+        {% if screenshots[shot] %}<img class="feature-shot" src="{{ screenshots[shot] }}" alt="{{ alt }}">{% endif %}
+    </article>
+{% endmacro %}
+
+{% block content %}
+    <section class="hero">
+        <h1>Stop scrolling your library. Start playing it.</h1>
+        <p class="hero-lead">{{ site_name }} picks your next game from your Steam library, out of the games you choose.</p>
+        <p class="hero-actions">
+            <a class="btn btn-primary" href="#login">Log in with Steam</a>
+            <a class="hero-more" href="#features">See how it works</a>
+        </p>
+    </section>
+
+    <section class="landing-section" id="features" aria-labelledby="features-title">
+        <h2 id="features-title">What you can do</h2>
+        {% call feature("pick", "A game card showing a randomly picked game", "Let it pick for you") %}
+            <p>One press chooses a game and shows its cover, screenshots, Steam Deck and ProtonDB ratings.</p>
+            <p>Not in the mood? Press &ldquo;Pick again&rdquo;.</p>
+        {% endcall %}
+        {% call feature("pool", "A game library with ticked and completed games, and folders", "Decide what is in the pool") %}
+            <p>Untick games you don&rsquo;t want, mark the finished ones completed, or hide them.</p>
+            <p>Group games into folders and pick only from the folders you open.</p>
+        {% endcall %}
+        {% call feature("wishlist", "A wishlist with prices and a game on sale", "Know what to buy next") %}
+            <p>Your Steam wishlist sits beside your library, with US store prices and running sales.</p>
+            <p>&ldquo;Next I&rsquo;m buying&rdquo; chooses among the games you tick.</p>
+        {% endcall %}
+    </section>
+
+    <section class="landing-section" aria-labelledby="steps-title">
+        <h2 id="steps-title">How it works</h2>
+        <ol class="steps">
+            <li><strong>Log in through Steam.</strong> You type your password on Steam&rsquo;s own page only, never here.</li>
+            <li><strong>Fetch your games.</strong> Your Steam profile&rsquo;s game details have to be public, so Steam can list them.</li>
+            <li><strong>Pick.</strong> Press one button and go play.</li>
+        </ol>
+    </section>
+
+    {# Everything here must stay true to the privacy policy (templates/privacy.html), which is the full list. #}
+    <section class="landing-section" aria-labelledby="trust-title">
+        <h2 id="trust-title">What we keep</h2>
+        <ul class="trust">
+            <li>Your SteamID and display name, your library and wishlist, the choices you make about them, and an account ID we generate.</li>
+            <li>A few technical details, such as your signed-in devices.</li>
+            <li>No Steam password, no email address, no ads, no analytics or tracking.</li>
+            <li>You can delete your account yourself in Settings.</li>
+        </ul>
+        <p>The <a href="/privacy">Privacy Policy</a> lists everything, and how long it is kept.</p>
+    </section>
+
+    <section class="landing-section" id="login" aria-labelledby="login-title">
+        <h2 id="login-title">Log in with Steam</h2>
+        <p>Open to anyone with a Steam account.</p>
+        {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this image.
+           Put Valve's approved file at app/static/img/sits_01.png.
+           Until it exists, the alt text is shown as the link text. #}
+        {# Pressing the button is the acceptance: the box is required (the browser refuses to submit without it, and routers/auth.py checks again),
+           and the time of the first acceptance is stored with the account (users.terms_accepted_at).
+           The button's wrapper has no styling of its own (css: .steam-signin). #}
+        <form action="/auth/steam/login" method="post" class="signin-form">
+            <label class="terms-check">
+                <input type="checkbox" name="accept" value="1" required>
+                <span>I&rsquo;ve read &amp; accept the
+                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and
+                    <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>.</span>
+            </label>
+            <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></button>
+        </form>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    {% from "_dialogs.html" import alert %}
+    {# The messages a signed-out visitor can be redirected here with (`?notice=`, whitelisted in routers/pages.py). The others describe a library they don't have. #}
+    {% if notice == "terms_required" %}
+        {# Set by POST /auth/steam/login (and the callback) when the box was not ticked. #}
+        {% call alert("terms-required-dialog", "Please accept the terms") %}
+            To sign in, please tick the box to accept the Terms of Service and the Privacy Policy, then press &ldquo;Sign in through Steam&rdquo; again.
+        {% endcall %}
+    {% elif notice == "login_failed" %}
+        {# Set by the login callback when Steam's answer could not be verified. #}
+        {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
+    {% elif notice == "account_deleted" %}
+        {# Set by POST /settings/delete after it has erased the account and cleared the cookie. #}
+        {% call alert("account-deleted-dialog", "Your account was deleted") %}
+            Your library, your choices, your account ID and your wallpaper were removed, and you were signed out on every device.
+            You can sign in through Steam again at any time to start over with a fresh account.
+        {% endcall %}
+    {% endif %}
+    {% if notice %}<script src="/static/js/auto-open-dialog.js" defer></script>{% endif %}
+{% endblock %}
