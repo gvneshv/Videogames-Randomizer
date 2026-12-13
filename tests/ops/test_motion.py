@@ -127,3 +127,10 @@ def test_a_word_narrower_than_the_row_is_spaced_out_with_a_capped_gap_on_both_co
     """The outline and the knock-out copy must get the same textLength, or the fill would leak between the two."""
     assert has_in(MOTION, "var SPACING_MAX_EM = 0.6;", "(word.length - 1) * size * SPACING_MAX_EM", 'node.setAttribute("textLength", target);', 'node.setAttribute("lengthAdjust", "spacing");')
     assert has_in(MOTION, "[outline, cut].forEach(function (node) {")
+
+
+def test_a_counter_digit_is_only_as_wide_as_itself():
+    """A column as wide as the widest digit left a gap beside every "1"."""
+    assert has_in(LIBRARY_CSS, '.odo-d::before { content: attr(data-digit); visibility: hidden; }')
+    assert has_in(LIBRARY_CSS, '.odo-strip { display: block; position: absolute;', 'overflow-x: visible; overflow-y: clip;')
+    assert has_in(MOTION, 'box.dataset.digit = String(digit);', 'settle(box, to);', 'settle(box, digit);')

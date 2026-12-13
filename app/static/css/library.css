@@ -292,10 +292,13 @@ a.gc-badge-btn { text-decoration: none; }
 
 /* The modal dialogs themselves (`.dialog`) are styled in app.css: pages without the library panel have them too. */
 
-/* A counter whose digits roll (js/motion.js): each digit is a window one line high over a strip of 0-9, so the box needs no size of its own. */
+/* A counter whose digits roll (js/motion.js): each digit is a window one line high over a strip of 0-9.
+   The window is as wide as the digit it shows (the hidden ::before, from data-digit), not as the widest one, or a "1" would sit in a gap.
+   Only the top and bottom are cut off, so a wider digit passing by during a roll is not sliced. */
 .odo { white-space: pre; }
-.odo-d { display: inline-block; height: 1.4em; height: 1lh; overflow: hidden; vertical-align: top; }
-.odo-strip { display: block; will-change: transform; }
+.odo-d { display: inline-block; position: relative; height: 1.4em; height: 1lh; overflow-x: visible; overflow-y: clip; vertical-align: top; }
+.odo-d::before { content: attr(data-digit); visibility: hidden; }
+.odo-strip { display: block; position: absolute; top: 0; right: 0; left: 0; text-align: center; will-change: transform; }
 .odo-strip > span { display: block; height: 1.4em; height: 1lh; }
 /* The sequence of a game that was just completed or bought (js/motion.js):
 the row's content is squeezed into the middle, a word of empty letters takes its place and a fill runs around it. */

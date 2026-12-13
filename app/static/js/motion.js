@@ -111,8 +111,14 @@
     return box;
   }
 
-  function place(box, digit) {
+  /* Which digit the column stands on; `data-digit` also gives the column that digit's width (library.css). */
+  function settle(box, digit) {
     box._digit = digit;
+    box.dataset.digit = String(digit);
+  }
+
+  function place(box, digit) {
+    settle(box, digit);
     box._strip.style.transform = at(STRIP_BASE + digit);
   }
 
@@ -157,7 +163,7 @@
     box._strip.getAnimations().forEach(function (a) {
       a.cancel();
     });
-    box._digit = to;
+    settle(box, to);
     var animation = box._strip.animate(
       [{ transform: at(start) }, { transform: at(end) }],
       { duration: ms(T.odometer), easing: "cubic-bezier(.3,.7,.3,1)" },
