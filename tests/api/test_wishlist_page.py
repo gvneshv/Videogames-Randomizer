@@ -164,7 +164,7 @@ def test_the_rows_are_alphabetical_with_ticks_prices_and_a_bought_button_each(cl
 
     html = panel(page(client))
 
-    rows = re.findall(r'<li data-appid="(\d+)">(.*?)</li>', html, flags=re.S)
+    rows = re.findall(r'<li data-appid="(\d+)"[^>]*>(.*?)</li>', html, flags=re.S)
     assert [appid for appid, _ in rows] == ["1", "3", "2"]  # Apple, banana, Cherry
     by_appid = dict(rows)
     assert "checked" in by_appid["1"] and "checked" in by_appid["3"] and "checked" not in by_appid["2"]
@@ -262,7 +262,7 @@ def test_every_code_the_routers_can_answer_with_is_handled_by_the_script():
 
 def test_the_row_has_what_the_script_looks_for():
     """The script only reads the rows (it builds none): the classes and attributes it queries must stay in the template's row."""
-    macro = INDEX.split("{% macro wishlist_row(game) %}")[1].split("{% endmacro %}")[0]
+    macro = INDEX.split("{% macro wishlist_row(game, order) %}")[1].split("{% endmacro %}")[0]
     for token in ("wishlist-name", "wishlist-price", "row-bought", "data-bought-appid", "data-appid", "autocomplete"):
         assert token in macro, f"the template row lost {token}"
     for token in (".wishlist-name", ".row-bought", "boughtAppid", "data-appid"):
@@ -301,4 +301,52 @@ def test_the_cards_price_row_is_ruled_off_and_highlighted_on_sale(client):
 
     assert 'price.classList.toggle("on-sale", !!(priceEl && saleEl))' in script
     assert re.search(r"\.dialog \.gc-price \{[^}]*border-bottom: 1px solid var\(--color-border\)", css)
-    assert re.search(r"\.dialog \.gc-price\.on-sale \{[^}]*border-left: 4px solid var\(--color-accent\)", css)
+    on_sale = re.search(r"\.dialog \.gc-price\.on-sale \{([^}]*)\}", css)
+    assert on_sale and "var(--color-accent)" in on_sale[1] and "font-weight: 600" in on_sale[1]
+
+# ---- sorting (the order itself is wishlist.js's, checked in a browser; here: what it is given, and that it has something to press) ------------
+
+
+def rows_data(html: str) -> dict[str, tuple[str, str, str]]:
+    found = re.findall(r'<li data-appid="(\d+)" data-order="(\d+)" data-cents="(\d*)" data-off="(\d*)">', html)
+    return {appid: (order, cents, off) for appid, order, cents, off in found}
+
+
+def test_each_row_carries_its_alphabetical_place_price_and_running_discount(client, db):
+    add_wishlist(db, [(3, "banana", 500), (1, "Apple", None), (4, "Free", 0)])
+    ends = crud.utcnow() + datetime.timedelta(days=3)
+    entries = [WishlistEntry(appid, 0, None) for appid in (1, 3, 4, 5, 6)]
+    items = [StoreItem(1, "Apple", None), StoreItem(3, "banana", 500), StoreItem(4, "Free", 0),
+             StoreItem(5, "On sale", 750, 1500, 50, ends), StoreItem(6, "Sale over", 750, 1500, 50, crud.utcnow() - datetime.timedelta(days=1))]
+    crud.sync_wishlist(db, ME, entries, items, cap=1000)
+
+    assert rows_data(panel(page(client))) == {
+        "1": ("0", "", ""),  # no price known
+        "3": ("1", "500", ""),
+        "4": ("2", "0", ""),  # free is a price, not a missing one
+        "5": ("3", "750", "50"),
+        "6": ("4", "1500", ""),  # an ended sale sorts at the regular price and is no sale
+    }
+
+
+def test_the_sort_buttons_wait_for_the_script_and_name_their_directions(client, db):
+    add_wishlist(db, [(1, "Wanted", 100)])
+    html = panel(page(client))
+    bar = html.split('id="wishlist-sort"')[1].split("</div>")[0]
+
+    assert " hidden>" in bar.split("\n")[0]
+    assert re.findall(r'data-sort="(\w+)" data-first="(\w+)"', bar) == [("name", "asc"), ("cents", "asc"), ("off", "desc")]
+    assert bar.count("data-label-asc=") == 3 and bar.count("data-label-desc=") == 3 and bar.count("data-unavailable=") == 2
+    assert "refreshSortButtons();\n    applySearch();" in WISHLIST_JS.replace("\r\n", "\n")
+
+
+def test_the_sort_direction_is_shown_with_the_panels_own_chevrons(client, db):
+    add_wishlist(db, [(1, "Wanted", 100)])
+    bar = panel(page(client)).split('id="wishlist-sort"')[1].split("</div>")[0]
+    css = client.get("/static/css/library.css").text
+
+    for button in bar.split("<button")[1:]:
+        up, down = button.split('class="sort-up"')[1], button.split('class="sort-down"')[1]
+        assert 'd="m18 15-6-6-6 6"' in up.split("</span>")[0] and 'd="m6 9 6 6 6-6"' in down.split("</span>")[0]
+    assert ".wishlist-sort .sort-up, .wishlist-sort .sort-down { display: none;" in css
+    assert '[aria-pressed="true"][data-direction="asc"] .sort-up' in css and '[aria-pressed="true"][data-direction="desc"] .sort-down' in css
