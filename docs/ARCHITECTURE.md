@@ -95,6 +95,10 @@ The `user_sessions` table is small (at most 20 rows per person, see below) and i
   **Other places that log URLs:** Nginx (use `$uri` instead of `$request_uri` in the `log_format`, or `access_log off` for this
   location), and any server that replaces uvicorn's access logger (gunicorn has its own). Part of the Nginx work, section 10, item 6.
 
+**What a visitor sees.** `GET /` without a valid session renders `templates/landing.html`, not the app: what the site does, what it keeps, and at the end the one sign-in form
+(every "Log in" link is an anchor to it, so there is one terms checkbox and no script is needed). It reads nothing from the database.
+Its screenshots are optional files in `app/static/landing/` (`routers/pages.py: landing_screenshots`). The claims on it must stay true to the privacy policy.
+
 ## 3. What a request costs
 
 | Action | What happens | Cost |

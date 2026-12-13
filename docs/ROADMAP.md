@@ -5,12 +5,9 @@ Order inside a section is the owner's order unless said otherwise.
 
 ## Next
 
-1. **Landing page for logged-out visitors** (`GET /` today shows only "Log in with Steam"): option A, one scroll, chosen by the owner on 2026-12-12.
-   A visitor who sees only a login button has no reason to trust it, so the page says what the site does first and shows it: a hero with a one-sentence promise and two buttons
-   (the Steam login, and "See how it works"), three feature rows with the app's own screenshots (pick a game, filter the pool, wishlist), a three-step "how it works",
-   and the Steam login again at the end. What the owner provides, and the rules the page keeps, are in the project's `landing-page-brief` doc.
-   Constraints: no inline script or style (CSP), UI text in `data-*` attributes where a script needs it, the real login form (POST `/auth/steam/login` with the terms checkbox) stays
-   one form that every login button reaches, screenshots come from a seeded demo account (never a real person's library), and the page works without JavaScript.
+1. **Landing page: the owner's parts** (the page itself is built: `templates/landing.html`).
+   Still to come: the three screenshots (`app/static/landing/pick.png`, `pool.png`, `wishlist.png`; a row without its file is shown as text only)
+   and the owner's own wording for the hero sentence. Later, once the domain is known: a page description and a social preview image.
 2. **Prices: a sale that started after the last fetch.** Today the page knows a sale's END (stored from Steam) but not a sale's START.
    Idea: when the wishlist is rendered and `games.price_fetched_at` is older than a few hours, the page asks one `GetItems` batch for the wishlist's ids
    (the same call `get_store_items` already makes, one fixed US country) and updates the rows, with a per-user cooldown so a page reload cannot hammer Steam.
