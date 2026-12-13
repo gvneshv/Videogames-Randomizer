@@ -455,6 +455,7 @@ It is derived data: if the volume is lost, users regenerate it.
       The wishlist column is at most 27vw, so 40vw keeps about a third of the screen for the centre at the widest setting. Drag, or Left/Right (16px, Shift 64px), Home/End, Enter and double click to reset.
       The width is kept in localStorage as `libraryWidth` (pixels; listed in the privacy policy, a test checks that) and is applied by a non-deferred script in the `<head>`, so it never flashes at the old width.
       The handle only exists while the columns are side by side (above 60rem); stacked, the property has no effect. A stored value is clamped when read, so an old or hand-edited one cannot break the layout.
+    - **Sorting** (name, price, biggest sale) reorders the rows in the browser, from `data-order`, `data-cents` and `data-off` on each row, so it costs no request. It is not saved.
     - **Two states, no hide.** "Never fetched" (`users.wishlist_fetched_at` is NULL) and "fetched but empty" are different messages; the panel always lists the stored games alphabetically.
     - **Ticks save by themselves** (unlike the library's Apply): changes are collected for 600 ms and sent as ONE `POST /wishlist/ticks`; a fetch or a pick sends them first so the server copy is what the
       person sees, and `pagehide` sends what is left with `keepalive`. A failed save puts the boxes back to what the server holds.

@@ -6,6 +6,9 @@
  * What this script does, and does not:
  * - The wishlist panel is rendered by the server (so it lists the games before any script runs):
  *   this script only changes it after something the person did, a tick or "Bought".
+ * - The sort buttons only reorder the rows already on the page (no request).
+ *   One sort at a time, each press of the active button turns it round, games without a price or a sale stay at the bottom both ways,
+ *   and nothing is remembered: a reload brings the alphabetical list back.
  * - Ticks save BY THEMSELVES: changes are collected for a short moment and sent as one request (POST /wishlist/ticks), so ten quick clicks are one request,
  *   not ten (the endpoint has a per-minute limit).
  *   There is no Apply and no "unsaved" state to guard, unlike the library.
@@ -40,6 +43,7 @@
   var none = document.getElementById("wishlist-none");
   var search = document.getElementById("wishlist-search");
   var noMatches = document.getElementById("wishlist-no-matches");
+  var sortBar = document.getElementById("wishlist-sort");
   if (!panel || !actions || !list || !dialog || !libraryPickBtn || !pickBtn) {
     return;
   }
@@ -139,6 +143,95 @@
     search.addEventListener("input", applySearch);
   }
 
+  /* ---- sorting ---- */
+
+  var sortButtons = sortBar
+    ? Array.prototype.slice.call(sortBar.querySelectorAll("button[data-sort]"))
+    : [];
+
+  /* The number a row is sorted by, or null when it has none (no price, no running sale). */
+  function sortValue(li, key) {
+    if (key === "name") {
+      return Number(li.dataset.order);
+    }
+    return li.dataset[key] ? Number(li.dataset[key]) : null;
+  }
+
+  /* Reorders the rows.
+   * Equal values, and the rows with no value (always last), stay alphabetical. */
+  function sortRows(key, direction) {
+    var sign = direction === "desc" ? -1 : 1;
+    Array.from(list.querySelectorAll("li[data-appid]"))
+      .sort(function (a, b) {
+        var x = sortValue(a, key);
+        var y = sortValue(b, key);
+        if (x === null || y === null) {
+          if (x !== y) {
+            return x === null ? 1 : -1;
+          }
+        } else if (x !== y) {
+          return sign * (x - y);
+        }
+        return Number(a.dataset.order) - Number(b.dataset.order);
+      })
+      .forEach(function (li) {
+        list.appendChild(li);
+      });
+    list.scrollTop = 0;
+  }
+
+  /* The bar shows while there are rows; a button with nothing to sort by is disabled and says why.
+   * It runs after every change of the list, because "Bought" can take away the only priced or discounted game. */
+  function refreshSortButtons() {
+    if (!sortBar) {
+      return;
+    }
+    var rows = Array.from(list.querySelectorAll("li[data-appid]"));
+    sortBar.hidden = rows.length === 0;
+    sortButtons.forEach(function (button) {
+      var key = button.dataset.sort;
+      var usable = rows.some(function (li) {
+        return sortValue(li, key) !== null;
+      });
+      var direction = button.dataset.direction;
+      button.disabled = !usable;
+      button.setAttribute("aria-pressed", String(usable && !!direction));
+      var label = !usable
+        ? button.dataset.unavailable || ""
+        : direction === "desc"
+          ? button.dataset.labelDesc
+          : direction
+            ? button.dataset.labelAsc
+            : "";
+      if (label) {
+        button.title = label;
+      } else {
+        button.removeAttribute("title");
+      }
+    });
+  }
+
+  if (sortBar) {
+    sortBar.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-sort]");
+      if (!button || button.disabled) {
+        return;
+      }
+      var current = button.dataset.direction;
+      var direction = !current
+        ? button.dataset.first
+        : current === "asc"
+          ? "desc"
+          : "asc";
+      sortButtons.forEach(function (other) {
+        delete other.dataset.direction;
+      });
+      button.dataset.direction = direction;
+      sortRows(button.dataset.sort, direction);
+      refreshSortButtons();
+    });
+  }
+
   /* "N on your wishlist, M ticked", and the right empty state. */
   function refreshSummary(fetched) {
     var rows = list.querySelectorAll("li[data-appid]");
@@ -158,6 +251,7 @@
       countEl.textContent = summary;
     }
     list.hidden = rows.length === 0;
+    refreshSortButtons();
     applySearch();
     if (fetched !== undefined) {
       never.hidden = fetched || rows.length > 0;

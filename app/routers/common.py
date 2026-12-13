@@ -50,11 +50,11 @@ def price_parts(
     original_cents: int | None,
     discount_pct: int | None,
     ends_at: datetime.datetime | None,
-) -> dict[str, str | None]:
+) -> dict[str, str | int | None]:
     """The wishlist's price as the page shows it: {"price": "$7.49", "sale": "-50%", "sale_title": "Regular price $14.99, sale ends 14 Dec 2026",
-    "sale_original": "$14.99", "sale_ends": "14 Dec 2026"}.
+    "sale_original": "$14.99", "sale_ends": "14 Dec 2026", "cents": 749, "off": 50}.
 
-    Everything but `price` is None unless a sale is still running NOW
+    `cents` and `off` are the same facts as numbers, for the page's sort buttons; everything about the sale is None unless a sale is still running NOW
     (steam/pricing.effective_price decides, so a sale that ended since the last fetch shows the regular price and no badge).
     Text comes from format_usd, so every place that shows a price says it the same way.
     """
@@ -71,6 +71,8 @@ def price_parts(
         "sale_title": title,
         "sale_original": original,
         "sale_ends": ends,
+        "cents": effective.cents,
+        "off": effective.discount_pct if sale else None,
     }
 
 

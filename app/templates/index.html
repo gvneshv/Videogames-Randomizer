@@ -40,11 +40,13 @@
     </li>
 {% endmacro %}
 
-{% macro wishlist_row(game) %}
+{% macro wishlist_row(game, order) %}
     {# One wishlist game: a tick (is it a candidate for "Next I'm buying"), the name, its price if Steam gave one, and the "Bought" button.
        The tick saves by itself a moment after it is changed (wishlist.js, POST /wishlist/ticks); there is no Apply here.
        The name is always text, never markup (Jinja escapes it). #}
-    <li data-appid="{{ game.appid }}">
+    {# data-order is the alphabetical place the server gave the row (Python's casefold, which script cannot reproduce),
+    and data-cents / data-off are the price shown and the running discount, empty when there is none: all three are only for the sort buttons (wishlist.js). #}
+    <li data-appid="{{ game.appid }}" data-order="{{ order }}" data-cents="{{ game.cents if game.cents is not none else '' }}" data-off="{{ game.off or '' }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
             <span class="wishlist-name game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
@@ -263,6 +265,16 @@
             Narrows the list below as you type (wishlist.js).
             It only hides rows: the ticks, the counts and "Next I'm buying" still work on the whole wishlist. #}
             <input type="search" id="wishlist-search" class="search" placeholder="Search your wishlist&hellip;" aria-label="Search your wishlist" autocomplete="off"{% if not wishlist %} hidden{% endif %}>
+            {# Sorting happens in the browser, so without script there are no buttons (wishlist.js shows them).
+               A button that cannot sort anything is disabled and says why.
+               Each button carries both chevrons (the panels' own icons); css/library.css shows the one for the direction in use. #}
+            <div id="wishlist-sort" class="library-bar wishlist-sort" role="group" aria-label="Sort your wishlist" hidden>
+                <button type="button" class="btn" data-sort="name" data-first="asc" data-label-asc="Name, A to Z" data-label-desc="Name, Z to A" aria-pressed="false">Name<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
+                <button type="button" class="btn" data-sort="cents" data-first="asc" data-label-asc="Price, cheapest first" data-label-desc="Price, dearest first"
+                        data-unavailable="No game on your wishlist has a price" aria-pressed="false">Price<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
+                <button type="button" class="btn" data-sort="off" data-first="desc" data-label-asc="Sale, smallest first" data-label-desc="Sale, biggest first"
+                        data-unavailable="No game on your wishlist is on sale" aria-pressed="false">Biggest sale<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
+            </div>
             <p class="library-meta">
                 {# Live count, filled in by wishlist.js from data-count-format; the last line is the progress/status line (same pattern as the library's). #}
                 <span id="wishlist-count" class="selected-count">{% if wishlist %}{{ wishlist|length }} on your wishlist, {{ wishlist_ticked_count }} ticked{% endif %}</span>
@@ -272,7 +284,7 @@
             </p>
             <p id="wishlist-no-matches" class="wishlist-note" hidden>No games match your search.</p>
             <ul id="wishlist" class="library-list wishlist-list" data-bought-label="Bought" data-bought-title="I bought this game"{% if not wishlist %} hidden{% endif %}>
-                {% for game in wishlist %}{{ wishlist_row(game) }}{% endfor %}
+                {% for game in wishlist %}{{ wishlist_row(game, loop.index0) }}{% endfor %}
             </ul>
             {# Two empty states, exactly one shown at a time (wishlist.js keeps it so): never fetched, and fetched but empty. #}
             <p id="wishlist-never" class="wishlist-note"{% if wishlist_fetched or wishlist %} hidden{% endif %}>You haven&rsquo;t fetched your wishlist yet. Press &ldquo;Fetch my games&rdquo; to copy it from Steam, together with your library.</p>
