@@ -20,6 +20,7 @@ from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import RANDOMIZE_LIMIT, limiter
 from app.routers.common import CurrentSteamId, price_parts, templates
+from app.steam.pricing import is_stale
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -89,10 +90,15 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     account_id = None
     wishlist: list[dict] = []
     wishlist_fetched = False
+    wishlist_prices_stale = False
     folders: list[crud.FolderInfo] = []
     if steamid:
         # The wishlist panel is server-rendered like the library (it lists the games before any script runs); wishlist.js only adds the buttons.
         # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
+        wished = await run_db(crud.get_wishlist_games, db, steamid)
+        now = crud.utcnow()
+        # Only says whether wishlist.js should ask for fresh prices; the page itself never waits on Steam (routers/wishlist.py).
+        wishlist_prices_stale = any(is_stale(game.price_fetched_at, now) for game in wished)
         wishlist = [
             {
                 "appid": game.appid,
@@ -100,7 +106,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
                 "ticked": game.included_in_pick,
                 **price_parts(game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at),
             }
-            for game in await run_db(crud.get_wishlist_games, db, steamid)
+            for game in wished
         ]
         wishlist_fetched = await run_db(crud.get_wishlist_fetched_at, db, steamid) is not None
         library = await run_db(crud.get_user_library, db, steamid)
@@ -137,6 +143,7 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         "in_folders": in_folders,
         "wishlist": wishlist,
         "wishlist_fetched": wishlist_fetched,
+        "wishlist_prices_stale": wishlist_prices_stale,
         "wishlist_ticked_count": sum(1 for game in wishlist if game["ticked"]),
         "wishlist_max": settings.max_wishlist_per_user,
         "folders": folders,

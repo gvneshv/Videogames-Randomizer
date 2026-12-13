@@ -20,6 +20,7 @@ from app.account import account_id
 from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreDetails, StoreItem, WishlistEntry
+from app.steam.pricing import PRICE_MAX_AGE
 
 
 def get_or_create_user(db: Session, steamid: str) -> User:
@@ -842,6 +843,8 @@ class WishlistItem(NamedTuple):
     price_original_usd_cents: int | None = None
     price_discount_pct: int | None = None
     price_discount_ends_at: datetime.datetime | None = None
+    # When Steam was last asked about the price (None = never); the page uses it to decide whether to ask again.
+    price_fetched_at: datetime.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -871,6 +874,18 @@ def limit_wishlist(entries: Sequence[WishlistEntry], cap: int) -> tuple[list[Wis
     ranked = sorted(unique.values(), key=lambda entry: (entry.date_added or datetime.datetime(1970, 1, 1), entry.appid), reverse=True)
     kept = ranked[: max(0, cap)]
     return kept, len(ranked) > len(kept)
+
+
+def _price_row(item: StoreItem, now: datetime.datetime) -> dict:
+    """The `games` price columns for one game Steam answered about, keyed for a bulk UPDATE by primary key."""
+    return {
+        "appid": item.appid,
+        "price_usd_cents": item.price_usd_cents,
+        "price_original_usd_cents": item.price_original_usd_cents,
+        "price_discount_pct": item.price_discount_pct,
+        "price_discount_ends_at": item.price_discount_ends_at,
+        "price_fetched_at": now,
+    }
 
 
 def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], items: Sequence[StoreItem], *, cap: int) -> WishlistSyncResult:
@@ -903,18 +918,7 @@ def sync_wishlist(db: Session, steamid: str, entries: Sequence[WishlistEntry], i
     for chunk in _chunks(placeholders, _UPSERT_CHUNK):
         db.execute(insert(Game).values(list(chunk)).on_conflict_do_nothing(index_elements=["appid"]))
 
-    priced = [
-        {
-            "appid": entry.appid,
-            "price_usd_cents": info[entry.appid].price_usd_cents,
-            "price_original_usd_cents": info[entry.appid].price_original_usd_cents,
-            "price_discount_pct": info[entry.appid].price_discount_pct,
-            "price_discount_ends_at": info[entry.appid].price_discount_ends_at,
-            "price_fetched_at": now,
-        }
-        for entry in kept
-        if entry.appid in info
-    ]
+    priced = [_price_row(info[entry.appid], now) for entry in kept if entry.appid in info]
     if priced:
         db.execute(update(Game), priced)  # ORM bulk UPDATE by primary key: one executemany
 
@@ -947,7 +951,7 @@ def get_wishlist_games(db: Session, steamid: str) -> list[WishlistItem]:
     """The person's wishlist, sorted by name (casefold, then appid; Python's sort for the same reason as get_user_library)."""
     rows = db.execute(
         select(Game.appid, Game.name, WishlistGame.priority, WishlistGame.date_added, WishlistGame.included_in_pick, Game.price_usd_cents,
-               Game.price_original_usd_cents, Game.price_discount_pct, Game.price_discount_ends_at)
+               Game.price_original_usd_cents, Game.price_discount_pct, Game.price_discount_ends_at, Game.price_fetched_at)
         .join(WishlistGame, WishlistGame.appid == Game.appid)
         .where(WishlistGame.steamid == steamid)
     ).all()
@@ -957,6 +961,58 @@ def get_wishlist_games(db: Session, steamid: str) -> list[WishlistItem]:
 def get_wishlist_fetched_at(db: Session, steamid: str) -> datetime.datetime | None:
     """When the wishlist was last fetched from Steam (naive UTC); None if never, or if there is no such user."""
     return db.scalar(select(User.wishlist_fetched_at).where(User.steamid == steamid))
+
+
+@dataclass(frozen=True)
+class PriceClaim:
+    """The games one request has taken on to ask Steam about (see claim_stale_prices)."""
+
+    # appid -> what `price_fetched_at` held before, for release_price_claim.
+    previous: dict[int, datetime.datetime | None]
+    stamp: datetime.datetime
+
+
+def claim_stale_prices(db: Session, steamid: str, now: datetime.datetime | None = None) -> PriceClaim:
+    """Take on the games of this person's wishlist whose price is due (steam/pricing.is_stale), by stamping them as asked.
+
+    Stamped BEFORE Steam is called, with the age check inside the UPDATE, for the same reason as _claim_timestamp:
+    two page loads (or two people who wishlisted the same game) cannot both win a row, so one game costs one question per PRICE_MAX_AGE however often the page is opened.
+    That is why the throttle needs no column of its own and no per-person cooldown, and why it does not touch the one of "Fetch my games".
+    """
+    now = now or utcnow()
+    wished = select(WishlistGame.appid).where(WishlistGame.steamid == steamid)
+    due = or_(Game.price_fetched_at.is_(None), Game.price_fetched_at <= now - PRICE_MAX_AGE)
+    before = {appid: fetched_at for appid, fetched_at in db.execute(select(Game.appid, Game.price_fetched_at).where(Game.appid.in_(wished), due))}
+    claimed: dict[int, datetime.datetime | None] = {}
+    for chunk in _chunks(sorted(before), _UPSERT_CHUNK):  # sorted: two claimers lock rows in the same order
+        stmt = update(Game).where(Game.appid.in_(chunk), due).values(price_fetched_at=now).returning(Game.appid)
+        for appid in db.scalars(stmt, execution_options={"synchronize_session": False}):
+            claimed[appid] = before[appid]
+    db.commit()
+    return PriceClaim(previous=claimed, stamp=now)
+
+
+def store_prices(db: Session, claim: PriceClaim, items: Sequence[StoreItem]) -> None:
+    """Write Steam's answer for claimed games.
+    A game Steam did not answer for keeps its old price and the claim's stamp, so it is not asked about again until it is due."""
+    rows = [_price_row(item, claim.stamp) for item in items if item.appid in claim.previous]
+    if rows:
+        db.execute(update(Game), rows)
+    db.commit()
+
+
+def release_price_claim(db: Session, claim: PriceClaim) -> None:
+    """After a failed call, put the old stamps back so the next page load tries again.
+    Only where the stamp is still ours: a "Fetch my games" that ran meanwhile wrote newer prices, which stay."""
+    db.rollback()  # the failure may have been a write of ours
+    by_previous: dict[datetime.datetime | None, list[int]] = {}
+    for appid, previous in claim.previous.items():
+        by_previous.setdefault(previous, []).append(appid)
+    for previous, appids in by_previous.items():
+        for chunk in _chunks(appids, _UPSERT_CHUNK):
+            stmt = update(Game).where(Game.appid.in_(chunk), Game.price_fetched_at == claim.stamp).values(price_fetched_at=previous)
+            db.execute(stmt, execution_options={"synchronize_session": False})
+    db.commit()
 
 
 def set_wishlist_ticks(db: Session, steamid: str, appids: Collection[int], ticked: bool) -> int:

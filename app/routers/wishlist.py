@@ -1,4 +1,4 @@
-"""Wishlist endpoints: tick games for "Next I'm buying", pick one, and the "Bought" button.
+"""Wishlist endpoints: tick games for "Next I'm buying", pick one, refresh old prices, and the "Bought" button.
 
 All JSON, for the wishlist panel's script (like routers/folders.py), and all about the signed-in person only.
 A refused request is an HTTP error whose `detail` is a short code; the page turns it into words (the texts live in the templates).
@@ -9,9 +9,10 @@ and Steam's own wishlist cannot be changed from here.
 The panel itself is rendered into the page (routers/pages.py), so there is no endpoint that lists it.
 Hiding a library game does not touch it (docs/ARCHITECTURE.md, section 8).
 
-Steam is called from one place here: "Bought" (the library again), through the same per-person cooldown as "Fetch my games".
-The per-process slot count and that cooldown are what keep one person or script from making us hammer Steam;
-a per-address limit (app/ratelimit.py) sits in front.
+Steam is called from two places here:
+"Bought" (the library again), through the same per-person cooldown as "Fetch my games",
+and the price refresh, which asks only about games whose stored price is old (crud.claim_stale_prices).
+Each has its own per-process slots; a per-address limit (app/ratelimit.py) sits in front.
 """
 
 import asyncio
@@ -27,7 +28,7 @@ from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
 from app.ratelimit import WISHLIST_FETCH_LIMIT, WISHLIST_LIMIT, limiter
 from app.routers.common import CurrentSteamId, price_parts
-from app.steam.client import SteamUnavailableError, get_owned_games
+from app.steam.client import SteamUnavailableError, get_owned_games, get_store_items
 
 router = APIRouter()
 
@@ -35,6 +36,8 @@ router = APIRouter()
 # (the same size as the library's, but a pool of its own: routers do not import each other, and "Bought" should not be refused because libraries are syncing).
 # Per process, like Settings.max_concurrent_syncs.
 _slots = asyncio.Semaphore(settings.max_concurrent_syncs)
+# And the same again for price refreshes, which run in the background of a page view and must never make a "Bought" the person pressed wait or fail.
+_price_slots = asyncio.Semaphore(settings.max_concurrent_syncs)
 
 
 class WishlistTicks(BaseModel):
@@ -72,6 +75,42 @@ async def update_wishlist_ticks(request: Request, changes: WishlistTicks, steami
     updated += await run_db(crud.set_wishlist_ticks, db, owner, changes.untick, False)
     pool = await run_db(crud.get_wishlist_pick_pool, db, owner)
     return {"updated": updated, "pick_pool": len(pool)}
+
+
+@router.post("/wishlist/prices")
+@limiter.limit(WISHLIST_FETCH_LIMIT)
+async def refresh_wishlist_prices(request: Request, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """Ask Steam about the prices that have grown old, and answer with what every wishlist row should now show.
+
+    The page calls this after it has rendered, when it rendered at least one old price,
+    so opening the page never waits on Steam and a sale that started since the last fetch shows up by itself.
+    It says nothing on screen if it fails: the old prices simply stay.
+    A POST because it writes.
+    503 `busy` when this process has enough refreshes running, 503 `steam_unavailable` when Steam does not answer
+    (the games are released, so the next page load tries again).
+    """
+    owner = _require_login(steamid)
+    if _price_slots.locked():
+        raise HTTPException(status_code=503, detail="busy")
+    async with _price_slots:
+        claim = await run_db(crud.claim_stale_prices, db, owner)
+        if claim.previous:
+            try:
+                items = await get_store_items(list(claim.previous))
+                await run_db(crud.store_prices, db, claim, items)
+            except SteamUnavailableError:
+                await run_db(crud.release_price_claim, db, claim)
+                raise HTTPException(status_code=503, detail="steam_unavailable") from None
+            except Exception:
+                await run_db(crud.release_price_claim, db, claim)
+                raise
+    games = await run_db(crud.get_wishlist_games, db, owner)
+    return {
+        "games": [
+            {"appid": game.appid, **price_parts(game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at)}
+            for game in games
+        ]
+    }
 
 
 @router.post("/wishlist/pick")

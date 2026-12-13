@@ -85,9 +85,11 @@ class Game(Base):
     # NULL = no price known (free, not for sale, not released, or never asked).
     # Only wishlist fetches write it, so a game nobody wishlisted has none.
     # One fixed country on purpose: the table is shared by everyone, so a price in each reader's own currency would need a row per country.
-    # It is a hint of what the game costs, not a quote: it is as old as `price_fetched_at`.
+    # It is a hint of what the game costs, not a quote: it is as old as `price_fetched_at` says.
     price_usd_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # When `price_usd_cents` was written (naive UTC); NULL = never.
+    # When Steam was last asked about this price (naive UTC); NULL = never.
+    # Stamped by a wishlist fetch and by the refresh on page open (crud.claim_stale_prices), the latter BEFORE the answer arrives,
+    # so it is also what keeps two page loads from asking about the same game twice.
     price_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     # The sale, when Steam reported one with the price (`original_price_in_cents`, `discount_pct`, `active_discounts[].discount_end_date`;
     # all three are absent for a game that is not discounted, recorded by scripts/probe_prices.py).

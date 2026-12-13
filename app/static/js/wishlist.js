@@ -9,6 +9,9 @@
  * - The sort buttons only reorder the rows already on the page (no request).
  *   One sort at a time, each press of the active button turns it round, games without a price or a sale stay at the bottom both ways,
  *   and nothing is remembered: a reload brings the alphabetical list back.
+ * - When the server marked the list as holding old prices (data-prices-stale), the script asks for fresh ones once (POST /wishlist/prices)
+ *   and updates the price and sale of each row in place.
+ *   It is silent either way: if it fails, the old prices stay.
  * - Ticks save BY THEMSELVES: changes are collected for a short moment and sent as one request (POST /wishlist/ticks), so ten quick clicks are one request,
  *   not ten (the endpoint has a per-minute limit).
  *   There is no Apply and no "unsaved" state to guard, unlike the library.
@@ -477,6 +480,72 @@
     setBusy(false);
   }
 
+  /* ---- prices ---- */
+
+  /* Gives the row's `.wishlist-price` / `.wishlist-sale` element the text, adding it from the <template> or removing it as needed,
+   * so a refreshed row looks exactly like one the server rendered (and game-card.js reads it the same way).
+   * Returns the element, or null. */
+  function pricePart(li, kind, content) {
+    var element = li.querySelector(".wishlist-" + kind);
+    if (!content) {
+      if (element) {
+        element.remove();
+      }
+      return null;
+    }
+    if (!element) {
+      var template = document.getElementById("wishlist-part-template");
+      element = template.content.firstElementChild.cloneNode(true);
+      element.className = "wishlist-" + kind;
+      /* Order in the row: name, sale, price, "Bought". */
+      li.insertBefore(
+        element,
+        (kind === "sale" && li.querySelector(".wishlist-price")) ||
+          li.querySelector(".row-bought"),
+      );
+    }
+    element.textContent = content;
+    return element;
+  }
+
+  function showPrice(li, game) {
+    var sale = pricePart(li, "sale", game.sale);
+    var price = pricePart(li, "price", game.price);
+    if (sale) {
+      sale.title = game.sale_title;
+      sale.dataset.original = game.sale_original;
+      sale.dataset.ends = game.sale_ends || "";
+    }
+    if (price) {
+      price.classList.toggle("on-sale", !!sale);
+    }
+    li.dataset.cents = game.cents === null ? "" : String(game.cents);
+    li.dataset.off = game.off ? String(game.off) : "";
+  }
+
+  async function refreshPrices() {
+    var result = await call("POST", "/wishlist/prices");
+    if (result.status !== 200 || !result.body) {
+      return;
+    }
+    result.body.games.forEach(function (game) {
+      var li = rowFor(game.appid);
+      if (li) {
+        showPrice(li, game);
+      }
+    });
+    /* A sort by price or sale made meanwhile was made on the old numbers: apply it again, without moving the list under the person. */
+    var active = sortButtons.filter(function (button) {
+      return button.dataset.direction;
+    })[0];
+    if (active) {
+      var scrolled = list.scrollTop;
+      sortRows(active.dataset.sort, active.dataset.direction);
+      list.scrollTop = scrolled;
+    }
+    refreshSortButtons();
+  }
+
   /* ---- ticks ---- */
 
   /* Send what has been collected.
@@ -580,4 +649,7 @@
     }
   });
   refreshSummary();
+  if (list.dataset.pricesStale !== undefined) {
+    refreshPrices();
+  }
 })();

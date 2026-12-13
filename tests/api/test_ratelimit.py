@@ -64,10 +64,11 @@ def exhaust_randomize(client: TestClient) -> None:
         ("POST", "/wishlist/bought", 5, {"json": {"appid": 1}}),
         ("POST", "/wishlist/ticks", 30, {"json": {"tick": []}}),
         ("POST", "/wishlist/pick", 30, {}),
+        ("POST", "/wishlist/prices", 5, {}),
         ("GET", "/games/1/details", 60, {}),
     ],
     ids=["login", "login-callback", "refresh", "randomize", "apply-ticks", "complete-games", "hide-games", "unhide-games", "delete-account", "create-wallpaper",
-         "wishlist-bought", "tick-wishlist", "pick-wishlist", "game-details"],
+         "wishlist-bought", "tick-wishlist", "pick-wishlist", "wishlist-prices", "game-details"],
 )
 def test_a_route_allows_exactly_its_budget_per_minute_and_then_answers_429(client, method, path, budget, kwargs):
     statuses = press(client, method, path, budget + 1, **kwargs)

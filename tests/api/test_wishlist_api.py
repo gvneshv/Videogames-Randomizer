@@ -121,6 +121,7 @@ def listed(client) -> dict:
         ("post", "/wishlist/ticks", {"tick": [1]}),
         ("post", "/wishlist/pick", None),
         ("post", "/wishlist/bought", {"appid": 1}),
+        ("post", "/wishlist/prices", None),
     ],
 )
 def test_every_endpoint_requires_login_and_calls_nobody(db, steam, method, path, body):

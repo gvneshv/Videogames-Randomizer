@@ -5,13 +5,24 @@ In between, a sale can END: the stored "$7.49 (-50%)" is then simply wrong, and 
 Steam tells us when each sale ends, so the page can do the arithmetic the owner asked for:
 once the end has passed it shows the regular price instead, without asking Steam again.
 What this cannot know is a sale that STARTED after the last fetch, or a price Steam changed for another reason;
-those wait for the next fetch (docs/ARCHITECTURE.md, "Prices").
+for those the page asks Steam again once a stored price is older than PRICE_MAX_AGE (routers/wishlist.py, docs/ARCHITECTURE.md, section 8).
 
 Pure functions, no I/O, `now` is passed in (naive UTC, like every datetime in the database), so they are tested without a clock.
 """
 
 import datetime
 from typing import NamedTuple
+
+
+# How old a stored price may get before opening the wishlist asks Steam again.
+# Short enough that a sale which started today shows the same day, long enough that reloading the page costs Steam nothing.
+PRICE_MAX_AGE = datetime.timedelta(hours=6)
+
+
+def is_stale(fetched_at: datetime.datetime | None, now: datetime.datetime) -> bool:
+    """Whether a price asked about at `fetched_at` (None = never) is due to be asked again.
+    crud.claim_stale_prices applies the same rule in SQL; the two are pinned to each other by tests."""
+    return fetched_at is None or fetched_at <= now - PRICE_MAX_AGE
 
 
 class EffectivePrice(NamedTuple):

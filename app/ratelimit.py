@@ -64,6 +64,7 @@ CONTENT_FLAGS_LIMIT = "10/minute"
 
 # The "Bought" button: a press can make a call to Steam (it fetches the library when the game is not in it yet), so the same ceiling as "Fetch my games".
 # The real rule is the per-person cooldown (Settings.sync_cooldown_seconds, shared with "Fetch my games").
+# The price refresh on page open has the same ceiling; its real rule is the age of each stored price (crud.claim_stale_prices).
 WISHLIST_FETCH_LIMIT = "5/minute"
 
 # Everything else on the wishlist panel: the ticks and "Next I'm buying".

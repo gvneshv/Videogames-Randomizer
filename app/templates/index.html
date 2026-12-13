@@ -283,9 +283,12 @@
                 <span id="wishlist-status" class="status" role="status" aria-live="polite"></span>
             </p>
             <p id="wishlist-no-matches" class="wishlist-note" hidden>No games match your search.</p>
-            <ul id="wishlist" class="library-list wishlist-list" data-bought-label="Bought" data-bought-title="I bought this game"{% if not wishlist %} hidden{% endif %}>
+            <ul id="wishlist" class="library-list wishlist-list" data-bought-label="Bought" data-bought-title="I bought this game"{% if wishlist_prices_stale %} data-prices-stale{% endif %}{% if not wishlist %} hidden{% endif %}>
                 {% for game in wishlist %}{{ wishlist_row(game, loop.index0) }}{% endfor %}
             </ul>
+            {# The empty element a row gets when a price refresh finds a price or a sale that was not there:
+               wishlist.js copies it and gives it the class wishlist_row would have used (the script creates no elements of its own). #}
+            <template id="wishlist-part-template"><span></span></template>
             {# Two empty states, exactly one shown at a time (wishlist.js keeps it so): never fetched, and fetched but empty. #}
             <p id="wishlist-never" class="wishlist-note"{% if wishlist_fetched or wishlist %} hidden{% endif %}>You haven&rsquo;t fetched your wishlist yet. Press &ldquo;Fetch my games&rdquo; to copy it from Steam, together with your library.</p>
             <p id="wishlist-none" class="wishlist-note"{% if not wishlist_fetched or wishlist %} hidden{% endif %}>Your Steam wishlist is empty.</p>
