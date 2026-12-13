@@ -107,7 +107,10 @@
 
   /* The size the pool badge is padded to: the game count shown next to it (it is not the number of rows, which hides nothing but also has no hidden games). */
   function poolTotal() {
-    var shown = document.getElementById("game-count");
+    var counter = document.getElementById("game-count");
+    /* Once the counter has rolled (Motion.odometer), its textContent also holds every digit strip, thousands of characters; only the hidden copy is the number. */
+    var shown =
+      counter && (counter.querySelector(".visually-hidden") || counter);
     return shown && shown.textContent.trim()
       ? shown.textContent.trim()
       : rows.length;

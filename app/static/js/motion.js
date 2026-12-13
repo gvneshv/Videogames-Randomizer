@@ -29,7 +29,7 @@
   var T = {
     odometer: 420,
     squeeze: 220,
-    wordPop: 380,
+    wordFade: 380,
     holdWord: 1000,
     sweep: 800,
     holdFill: 1000,
@@ -597,22 +597,16 @@
         });
       })
       .then(function (word) {
-        /* 2. the word of empty letters pops up */
+        /* 2. the word of empty letters fades in, already at its final size and spacing.
+         *    No scaling: a transform on SVG text makes the browser lay the glyphs out anew at each size, which read as a twitch. */
         layer = buildWord(li, word, width, height);
         setFront(layer, mode, 0, width, height);
-        var pop = done(
-          layer.outline.animate(
-            quick
-              ? [{ opacity: 0 }, { opacity: 1 }]
-              : [
-                  { opacity: 0, transform: "scale(.7)" },
-                  { opacity: 1, transform: "scale(1.06)", offset: 0.6 },
-                  { opacity: 1, transform: "scale(1)" },
-                ],
-            { duration: ms(T.wordPop), fill: "both" },
-          ),
+        return done(
+          layer.outline.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: ms(T.wordFade),
+            fill: "both",
+          }),
         );
-        return pop;
       })
       .then(function () {
         return wait(ms(T.holdWord));
