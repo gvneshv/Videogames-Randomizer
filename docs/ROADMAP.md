@@ -9,7 +9,8 @@ Order inside a section is the owner's order unless said otherwise.
    Still to come: the owner's own wording for the hero sentence, and a new `pick.png` once the game card is finished (item 2).
    Later, once the domain is known: a page description and a social preview image.
 2. **Info section on the game card**: icons for the Steam store, SteamDB, PCGamingWiki and ProtonDB links, Steam review summary, PEGI, Metacritic, developer/publisher, DLC/franchise.
-   Needs a probe first (what Steam actually returns, like `scripts/probe_prices.py`); no link that can be a dead end.
+   No link that can be a dead end.
+   Probe first: `scripts/probe_game_info.py` asks what Steam and PCGamingWiki really answer; the design follows from its output.
 3. **Ukrainian UI** (`<html lang="uk">`): the animation word lists are already per language (`static/words/<lang>/`); the rest of the text is still English only.
 
 ## Known small things
