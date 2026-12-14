@@ -103,6 +103,7 @@ a { color: var(--color-accent); }
 .site-footer a { color: var(--color-accent); }
 .site-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.1rem 0.6rem; }
 .site-footer-sep { color: var(--color-border); }
+.site-footer-links a { white-space: nowrap; } /* a link's words stay together on a narrow phone */
 
 /* ---- Legal pages (templates/tos.html, privacy.html) ----
  * Long reading text in the usual single panel: wider than the default 44rem so the data table is readable, left-aligned (the main panel centers by default),

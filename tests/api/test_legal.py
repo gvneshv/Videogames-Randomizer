@@ -122,7 +122,7 @@ def test_every_page_has_the_footer_with_both_links_opening_in_a_new_tab(client, 
 
 
 def test_the_author_link_in_the_footer_opens_safely(client):
-    assert '<a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv' in _text(client, "/")
+    assert '<a href="https://github.com/gvneshv" target="_blank" rel="noopener">made by gvneshv' in _text(client, "/")
 
 
 def test_clearing_the_release_stage_removes_it_and_its_separator(client, monkeypatch):
@@ -132,7 +132,7 @@ def test_clearing_the_release_stage_removes_it_and_its_separator(client, monkeyp
     without = _text(client, "/")
 
     assert "Beta" in with_stage and "Beta" not in without
-    assert with_stage.count('class="site-footer-sep"') == 3 and without.count('class="site-footer-sep"') == 2
+    assert with_stage.count('class="site-footer-sep"') == 4 and without.count('class="site-footer-sep"') == 3
 
 
 def test_the_footer_links_do_not_trigger_the_unsaved_changes_dialog():
