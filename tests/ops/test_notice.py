@@ -72,16 +72,15 @@ def test_the_icons_are_credited_and_their_licence_text_ships_with_them():
     notice = _text("NOTICE")
     assert "Lucide, https://lucide.dev" in notice and "ISC" in notice and "Feather" in notice
     assert "app/static/icons/LICENSE-lucide.txt" in notice
-    assert "zodiac-aquarius" in notice  # the "partly" wave is one of its two lines
     licence = (ROOT / "app" / "static" / "icons" / "LICENSE-lucide.txt").read_text(encoding="utf-8")
     assert "ISC License" in licence and "MIT License" in licence
 
 
-def test_the_phosphor_penguin_is_credited_and_its_licence_text_ships_with_it():
-    """One card icon is Phosphor's (MIT), which asks for its copyright and permission notice to stay with copies."""
+def test_the_icons8_pictures_are_credited_where_they_show_and_kept_out_of_the_projects_licence():
+    """Icons8's free licence asks for a visible link wherever the icons are used, and does not let us pass the files on as ours."""
     notice = _text("NOTICE")
-    assert "Phosphor" in notice and "linux-logo" in notice and "app/static/icons/LICENSE-phosphor.txt" in notice
-    licence = (ROOT / "app" / "static" / "icons" / "LICENSE-phosphor.txt").read_text(encoding="utf-8")
-    assert "MIT License" in licence and "Phosphor Icons" in licence and "The above copyright notice and this permission notice shall be included" in licence
-    assert "linux-logo" in (ROOT / "app" / "templates" / "_icons.html").read_text(encoding="utf-8")
-
+    assert "app/static/icons/icons8/*.png" in notice and "https://icons8.com/license" in notice
+    assert "NOT COVERED BY THIS PROJECT'S LICENCE" in notice
+    footer = _text("app/templates/base.html").split('<footer class="panel site-footer">')[1].split("</footer>")[0]
+    assert '<a href="https://icons8.com" target="_blank" rel="noopener">Icons8<span class="visually-hidden">' in footer
+    assert "made by gvneshv<" in footer

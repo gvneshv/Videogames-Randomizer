@@ -24,7 +24,7 @@
  * Screenshots are shown as a strip of small copies (THUMB_SIZE) that load lazily; the full-size image is fetched only for the larger view.
  *
  * The three platform badges are icons (drawn in the sprite at the top of the dialog, templates/_icons.html: platform_sprite).
- * Colour is never the only signal: a tick or a wave marks "yes" and "partly", a slash marks "no", a dashed line marks "no data",
+ * Colour is never the only signal: a tick or a pair of scales marks "yes" and "partly", a slash marks "no", a greyed icon marks "no data",
  * and every badge has its words as a tooltip and as hidden text for screen readers.
  *
  * Content warnings (spiders, snakes, and other creatures) come from DoesTheDogDie.com through OUR server (app/routers/content_flags.py), never from the browser,
@@ -33,7 +33,7 @@
  * and carries a stored answer if somebody pressed the button in the last 30 days.
  * While the server asks, the button is replaced by a loader
  * (a row of random characters running left to right; still, not animated, for people who asked for less motion).
- * The badges use the same marks as the platform ones: a tick for "reported by users", a wave for "disputed", a slash for "reported absent", a dashed icon for "no data".
+ * The badges use the same marks as the platform ones: a tick for "reported by users", scales for "disputed", a slash for "reported absent", a greyed icon for "no data".
  * The third badge, "other", is a button: it opens a pop-up with a badge for each of the other creatures.
  * It is user-made data: the words never say "safe" or "confirmed", and the credit line under the field (templates/index.html) names the source.
  *
@@ -299,42 +299,63 @@
 
   /* ---- the badges ---- */
 
-  /* An icon from the sprite, with the mark for its state: a tick or a wave in a disc (yes, partly), a slash across it (no), nothing but a dashed line (no data). */
-  function iconSvg(symbol, state, markId) {
+  /* One badge picture, in layers: the subject, then the mark for its state -
+   * a tick or a pair of scales in a disc (yes, partly), or a slash across it (no).
+   * No mark means no data, and the stylesheet fades the whole thing.
+   *
+   * Subjects and discs are <span>s that library.css paints through a PNG mask (static/icons/icons8/, named by data-glyph / data-mark),
+   * so one unmodified file takes every theme's colours.
+   * The "other creatures" tracks and the slash are our own vectors, drawn from the sprite. */
+  function spriteUse(className, id) {
     var svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "gc-icon");
+    svg.setAttribute("class", className);
     svg.setAttribute("viewBox", "0 0 256 256");
-    svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    var layers = [symbol];
-    if (markId !== undefined) {
-      /* The caller names the mark (content warnings: "" means none, and the stylesheet draws the icon dashed). */
-      if (markId) {
-        layers.push(markId);
-      }
-    } else if (state === "good") {
-      layers.push("gc-i-tick");
-    } else if (state === "ok") {
-      layers.push("gc-i-wave");
-    } else if (state === "bad" || state === "none") {
-      layers.push("gc-i-slash");
-    }
-    layers.forEach(function (id) {
-      var use = document.createElementNS(SVG_NS, "use");
-      use.setAttribute("href", "#" + id);
-      svg.appendChild(use);
-    });
+    var use = document.createElementNS(SVG_NS, "use");
+    use.setAttribute("href", "#" + id);
+    svg.appendChild(use);
     return svg;
+  }
+
+  function layer(className, key, value) {
+    var node = document.createElement("span");
+    node.className = className;
+    node.dataset[key] = value;
+    return node;
+  }
+
+  /* `glyph` is a data-glyph name, or "paws" (the one subject that is a sprite drawing).
+   * `markName` is "tick", "scales", "slash" or "";
+   * left out, it follows from the state (the platform badges). */
+  function badgeIcon(glyph, state, markName) {
+    var icon = document.createElement("span");
+    icon.className = "gc-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.appendChild(
+      glyph === "paws"
+        ? spriteUse("gc-glyph", "gc-i-paws")
+        : layer("gc-glyph", "glyph", glyph),
+    );
+    var mark = markName;
+    if (mark === undefined) {
+      mark = { good: "tick", ok: "scales", bad: "slash", none: "slash" }[state];
+    }
+    if (mark === "slash") {
+      icon.appendChild(spriteUse("gc-slash", "gc-i-slash"));
+    } else if (mark) {
+      icon.appendChild(layer("gc-mark", "mark", mark));
+    }
+    return icon;
   }
 
   /* One badge: the icon, a short name under it, and the full words as a tooltip and as hidden text.
    * `state` is good / ok / bad / none / unknown; the colour is the stylesheet's business (data-state). */
-  function badge(symbol, caption, words, state, markId, into) {
+  function badge(glyph, caption, words, state, markName, into) {
     var item = document.createElement("li");
     item.className = "gc-badge";
     item.dataset.state = state;
     item.title = words;
-    item.appendChild(iconSvg(symbol, state, markId));
+    item.appendChild(badgeIcon(glyph, state, markName));
     var name = document.createElement("span");
     name.className = "gc-cap";
     name.textContent = caption;
@@ -382,13 +403,13 @@
   function fillBadges(data) {
     var platforms = data.platforms || {};
     badge(
-      "gc-i-linux",
+      "linux",
       text.capLinux,
       platforms.linux ? text.badgeLinux : text.badgeNoLinux,
       platforms.linux ? "good" : "none",
     );
     badge(
-      "gc-i-mac",
+      "mac",
       text.capMac,
       platforms.mac ? text.badgeMac : text.badgeNoMac,
       platforms.mac ? "good" : "none",
@@ -400,7 +421,7 @@
         ? DECKS[data.deck]
         : null;
     badge(
-      "gc-i-deck",
+      "deck",
       text.capDeck,
       fill(text.badgeDeck, { rating: deck ? text[deck.label] : text.deckNone }),
       deck ? deck.state : "unknown",
@@ -512,27 +533,27 @@
 
   /* The three badges, in order: which key the server sends, its icon, and the data-* attribute with its caption. */
   var WARNINGS = [
-    { key: "spiders", symbol: "gc-i-spider", label: "capSpiders" },
-    { key: "snakes", symbol: "gc-i-snake", label: "capSnakes" },
-    { key: "other", symbol: "gc-i-paws", label: "capOther" },
+    { key: "spiders", glyph: "spider", label: "capSpiders" },
+    { key: "snakes", glyph: "snake", label: "capSnakes" },
+    { key: "other", glyph: "paws", label: "capOther" },
   ];
   /* The lines of the "other" pop-up: which key the server sends under `other.creatures`, and the data-* attribute with its name. */
   var CREATURES = [
-    { key: "bugs", symbol: "gc-i-bug", label: "capBugs" },
-    { key: "dogs", symbol: "gc-i-dog", label: "capDogs" },
-    { key: "cats", symbol: "gc-i-cat", label: "capCats" },
-    { key: "horses", symbol: "gc-i-horse", label: "capHorses" },
-    { key: "rats", symbol: "gc-i-rat", label: "capRats" },
-    { key: "sharks", symbol: "gc-i-shark", label: "capSharks" },
-    { key: "crocodiles", symbol: "gc-i-croc", label: "capCrocodiles" },
+    { key: "bugs", glyph: "bug", label: "capBugs" },
+    { key: "dogs", glyph: "dog", label: "capDogs" },
+    { key: "cats", glyph: "cat", label: "capCats" },
+    { key: "horses", glyph: "horse", label: "capHorses" },
+    { key: "rats", glyph: "rat", label: "capRats" },
+    { key: "sharks", glyph: "shark", label: "capSharks" },
+    { key: "crocodiles", glyph: "crocodile", label: "capCrocodiles" },
   ];
-  /* The states the server sends: the mark that goes on the icon ("" is none, the icon is dashed), and the attribute with the full words.
+  /* The states the server sends: the mark that goes on the icon ("" is none, the icon is greyed out), and the attribute with the full words.
    The words never carry vote counts: a game can have several items on DoesTheDogDie.com whose votes we add up,
    and a bare number would suggest a precision it does not have. */
   var WARN_STATES = {
-    reported: { mark: "gc-i-tick", label: "warnReported" },
-    disputed: { mark: "gc-i-wave", label: "warnDisputed" },
-    absent: { mark: "gc-i-slash", label: "warnAbsent" },
+    reported: { mark: "tick", label: "warnReported" },
+    disputed: { mark: "scales", label: "warnDisputed" },
+    absent: { mark: "slash", label: "warnAbsent" },
     nodata: { mark: "", label: "warnNodata" },
     unlisted: { mark: "", label: "warnUnlisted" },
   };
@@ -626,7 +647,7 @@
     var state = stateOf(entry);
     var caption = text[warning.label];
     var item = badge(
-      warning.symbol,
+      warning.glyph,
       caption,
       fill(text[WARN_STATES[state].label], { topic: caption }),
       state,
@@ -704,7 +725,7 @@
       }
       var state = stateOf(entry);
       var item = badge(
-        warning.symbol,
+        warning.glyph,
         text[warning.label],
         text[OTHER_WORDS[state].label],
         state,

@@ -520,15 +520,38 @@ def test_every_symbol_the_card_script_draws_is_in_the_sprite_and_every_symbol_is
     in_sprite = set(re.findall(r'<symbol id="(gc-i-[\w-]+)"', html))
     in_script = set(re.findall(r'"(gc-i-[\w-]+)"', GAME_CARD_JS))
 
-    assert in_script == in_sprite and in_sprite >= {"gc-i-linux", "gc-i-mac", "gc-i-deck", "gc-i-tick", "gc-i-wave", "gc-i-slash"}
+    assert in_script == in_sprite == {"gc-i-paws", "gc-i-slash"}
+
+
+def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_file_is_left_over():
+    """A masked <span> whose rule or file is missing does not fail quietly: with no rule it is a solid square of the state's colour, with no file it is nothing.
+    So the names in the script, the rules in library.css and the files in static/icons/icons8/ have to be the same set."""
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    folder = ROOT / "app" / "static" / "icons" / "icons8"
+    glyphs = set(re.findall(r'glyph: "(\w+)"', GAME_CARD_JS)) | set(re.findall(r'badge\(\s*"(\w+)",', GAME_CARD_JS))
+    marks = set(re.findall(r'mark: "(\w+)"', GAME_CARD_JS)) - {"slash"}
+    glyphs -= {"paws"}  # a sprite drawing, not a PNG
+
+    assert glyphs == {"linux", "mac", "deck", "spider", "snake", "bug", "dog", "cat", "horse", "rat", "shark", "crocodile"}
+    assert marks == {"tick", "scales"}
+    for name in glyphs:
+        rule = rf'\.gc-glyph\[data-glyph="{name}"\] \{{ -webkit-mask-image: url\("\.\./icons/icons8/{name}\.png"\); mask-image: url\("\.\./icons/icons8/{name}\.png"\); \}}'
+        assert re.search(rule, css), name
+    for name in marks:
+        url = rf'url\("\.\./icons/icons8/{name}\.png"\)'  # both spellings: the prefixed one alone would hide a broken plain one
+        assert re.search(rf'\.gc-mark\[data-mark="{name}"\]::after \{{[^}}]*-webkit-mask-image: {url}; mask-image: {url}; \}}', css), name
+    assert sorted(path.name for path in folder.iterdir()) == sorted(f"{name}.png" for name in glyphs | marks)
+    assert all((folder / f"{name}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for name in glyphs | marks)
 
 
 def test_a_badge_state_is_never_told_by_colour_alone():
-    """Tick = yes, wave = partly, slash = no, dashed line = no data; the words are the tooltip and hidden text. The stylesheet draws the dashes."""
-    assert has('layers.push("gc-i-tick")', 'layers.push("gc-i-wave")', 'layers.push("gc-i-slash")')
+    """Tick = yes, scales = partly, slash = no, greyed out = no data; the words are the tooltip and hidden text.
+    The stylesheet does the greying."""
+    assert has('mark = { good: "tick", ok: "scales", bad: "slash", none: "slash" }[state];')
     assert has("item.title = words;", 'hidden.className = "visually-hidden";')
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
-    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon, \.gc-badge\[data-state="nodata"\] \.gc-icon, \.gc-badge\[data-state="unlisted"\] \.gc-icon \{[^}]*stroke-dasharray', css)
+    assert re.search(r'\.gc-badge\[data-state="unknown"\] \.gc-icon, \.gc-badge\[data-state="nodata"\] \.gc-icon, \.gc-badge\[data-state="unlisted"\] \.gc-icon \{ opacity: 0\.\d+; \}', css)
+    assert "@media (forced-colors: active)" in css  # without it the masked layers vanish in Windows contrast themes
 
 
 def test_the_content_warnings_have_their_own_field_with_a_button_a_loader_and_the_credit():
@@ -545,15 +568,15 @@ def test_the_content_warnings_have_their_own_field_with_a_button_a_loader_and_th
 
 
 def test_the_content_warning_badges_use_marks_and_never_say_safe():
-    """Reported = tick, disputed = wave, absent = slash, no data = dashed icon (the stylesheet), and the words are a tooltip and hidden text like the platform badges."""
-    assert has('reported: { mark: "gc-i-tick", label: "warnReported" }', 'disputed: { mark: "gc-i-wave", label: "warnDisputed" }')
-    assert has('absent: { mark: "gc-i-slash", label: "warnAbsent" }', 'nodata: { mark: "", label: "warnNodata" }', 'unlisted: { mark: "", label: "warnUnlisted" }')
+    """Reported = tick, disputed = scales, absent = slash, no data = greyed icon (the stylesheet), and the words are a tooltip and hidden text like the platform badges."""
+    assert has('reported: { mark: "tick", label: "warnReported" }', 'disputed: { mark: "scales", label: "warnDisputed" }')
+    assert has('absent: { mark: "slash", label: "warnAbsent" }', 'nodata: { mark: "", label: "warnNodata" }', 'unlisted: { mark: "", label: "warnUnlisted" }')
     for attribute in ("reported", "absent", "disputed", "nodata", "unlisted"):
         words = re.search(rf'data-warn-{attribute}="([^"]*)"', INDEX)
         assert words is not None and "{topic}" in words.group(1), attribute
         assert "{yes}" not in words.group(1) and "{no}" not in words.group(1), attribute  # no vote counts in the words: duplicate items on their site are added up
-    for symbol in ("gc-i-spider", "gc-i-snake", "gc-i-paws"):
-        assert f'<symbol id="{symbol}"' in ICONS and f'"{symbol}"' in GAME_CARD_JS, symbol
+    for glyph in ("spider", "snake", "paws"):
+        assert f'glyph: "{glyph}"' in GAME_CARD_JS, glyph
     attributes = re.findall(r'data-(?:warn|cap|phobia)-[a-z-]+="([^"]*)"', INDEX)
     assert attributes and not any(re.search(r"\b(safe|confirmed|verified|guarantee)", words, re.I) for words in attributes)
     css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
@@ -570,9 +593,8 @@ def test_the_other_badge_is_a_button_that_opens_a_badge_per_creature():
         assert f'id="{element}"' in INDEX, element
         assert f'getElementById("{element}")' in GAME_CARD_JS, element
     for key in logic.OTHER_CREATURES:  # a creature the server sends and the page does not list would be silently lost
-        entry = re.search(rf'\{{\s*key:\s*"{key}",\s*symbol:\s*"(gc-i-[a-z]+)",\s*label:\s*"cap{key.title()}",?\s*\}}', GAME_CARD_JS)
+        entry = re.search(rf'\{{\s*key:\s*"{key}",\s*glyph:\s*"[a-z]+",\s*label:\s*"cap{key.title()}",?\s*\}}', GAME_CARD_JS)
         assert entry is not None, key
-        assert f'<symbol id="{entry.group(1)}"' in ICONS, key
         assert f'data-cap-{key}="' in INDEX, key
     for state in ("reported", "disputed", "absent", "nodata", "unlisted"):
         assert f'data-warn-other-{state}="' in INDEX, state
