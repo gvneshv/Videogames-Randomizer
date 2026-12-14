@@ -117,7 +117,7 @@
 
 /* The game card: a wide, fixed-size dialog (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
  * Colours come from theme tokens only.
- * A badge never relies on colour alone: its mark (tick, wave, slash, dashed line) and its words say the same. */
+ * A badge never relies on colour alone: its mark (tick, scales, slash, or greyed out) and its words say the same. */
 .dialog.game-card { width: min(72rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; }
 /* A light that slides round the card's border, as in docs/theme-preview.html:
  * the border is a conic gradient whose start angle is animated (an @property so the browser can animate the angle), seen only through the 3px border;
@@ -158,17 +158,48 @@
 .gc-badge[data-state="disputed"] { color: var(--color-text); }
 .gc-badge[data-state="absent"], .gc-badge[data-state="nodata"], .gc-badge[data-state="unlisted"] { color: var(--color-muted); }
 .gc-badge .gc-cap { color: var(--color-text); overflow-wrap: break-word; }
-/* Drawn on a 256-unit grid: the stroke and caps are set here once, and the shapes in the sprite (templates/_icons.html) inherit them. */
-.gc-icon { width: 2.75rem; height: 2.75rem; fill: none; stroke: currentColor; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
-/* "No data" (and "not listed" on DoesTheDogDie.com): the same icon with a dashed outline. */
-.gc-badge[data-state="unknown"] .gc-icon, .gc-badge[data-state="nodata"] .gc-icon, .gc-badge[data-state="unlisted"] .gc-icon { stroke-dasharray: 22 26; stroke-width: 14; }
-/* The mark in the corner is a filled disc with the tick or wave cut out of it,
- * and the slash has a ring of the dialog's own colour so it stays clear of the shapes under it. */
-.gc-disc { fill: currentColor; stroke: var(--color-surface); stroke-width: 10; }
-.gc-ink { fill: none; stroke: var(--color-surface); stroke-width: 14; }
-/* Three peaks in the width the tick has for one stroke: a thinner line keeps them apart at badge size. */
-.gc-ink.gc-wave { stroke-width: 10; }
+/* One badge picture (badgeIcon in js/game-card.js): the subject, and over it either a disc in the corner or a slash.
+ * Everything is painted in currentColor, which the state rules above set, so the art has no colours of its own.
+ * The PNGs are used only as masks (their alpha channel); what each one is and where it comes from is in NOTICE. */
+.gc-icon { position: relative; display: block; width: 2.75rem; height: 2.75rem; }
+/* Inset a little, so the mark in the corner covers as little of the subject as possible. */
+.gc-glyph { position: absolute; top: 6%; left: 6%; width: 88%; height: 88%; }
+span.gc-glyph { background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gc-glyph[data-glyph="linux"] { -webkit-mask-image: url("../icons/icons8/linux.png"); mask-image: url("../icons/icons8/linux.png"); }
+.gc-glyph[data-glyph="mac"] { -webkit-mask-image: url("../icons/icons8/mac.png"); mask-image: url("../icons/icons8/mac.png"); }
+.gc-glyph[data-glyph="deck"] { -webkit-mask-image: url("../icons/icons8/deck.png"); mask-image: url("../icons/icons8/deck.png"); }
+.gc-glyph[data-glyph="spider"] { -webkit-mask-image: url("../icons/icons8/spider.png"); mask-image: url("../icons/icons8/spider.png"); }
+.gc-glyph[data-glyph="snake"] { -webkit-mask-image: url("../icons/icons8/snake.png"); mask-image: url("../icons/icons8/snake.png"); }
+.gc-glyph[data-glyph="bug"] { -webkit-mask-image: url("../icons/icons8/bug.png"); mask-image: url("../icons/icons8/bug.png"); }
+.gc-glyph[data-glyph="dog"] { -webkit-mask-image: url("../icons/icons8/dog.png"); mask-image: url("../icons/icons8/dog.png"); }
+.gc-glyph[data-glyph="cat"] { -webkit-mask-image: url("../icons/icons8/cat.png"); mask-image: url("../icons/icons8/cat.png"); }
+.gc-glyph[data-glyph="horse"] { -webkit-mask-image: url("../icons/icons8/horse.png"); mask-image: url("../icons/icons8/horse.png"); }
+.gc-glyph[data-glyph="rat"] { -webkit-mask-image: url("../icons/icons8/rat.png"); mask-image: url("../icons/icons8/rat.png"); }
+.gc-glyph[data-glyph="shark"] { -webkit-mask-image: url("../icons/icons8/shark.png"); mask-image: url("../icons/icons8/shark.png"); }
+.gc-glyph[data-glyph="crocodile"] { -webkit-mask-image: url("../icons/icons8/crocodile.png"); mask-image: url("../icons/icons8/crocodile.png"); }
+/* "Yes" and "partly": a disc in the state's colour with the sign cut out of it in the dialog's colour, and a thin ring to keep it off the subject.
+ * The tick file is already such a disc (the sign is a hole in it), so it sits on a dialog-coloured plate; the scales are bare lines, drawn onto a disc of ours. */
+.gc-mark { position: absolute; right: -8%; bottom: -8%; width: 46%; height: 46%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--color-surface); }
+.gc-mark::after { content: ""; position: absolute; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gc-mark[data-mark="tick"] { background-color: var(--color-surface); }
+/* -10%: the file has a twelfth of empty margin on each side of its disc, which would otherwise make it smaller than the scales disc. */
+.gc-mark[data-mark="tick"]::after { inset: -10%; background-color: currentColor; -webkit-mask-image: url("../icons/icons8/tick.png"); mask-image: url("../icons/icons8/tick.png"); }
+.gc-mark[data-mark="scales"] { background-color: currentColor; }
+.gc-mark[data-mark="scales"]::after { inset: 14%; background-color: var(--color-surface); -webkit-mask-image: url("../icons/icons8/scales.png"); mask-image: url("../icons/icons8/scales.png"); }
+/* "No": a line across the whole icon, with an edge of the dialog's own colour so it stays clear of the shapes under it. */
+.gc-slash { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 16; stroke-linecap: round; }
 .gc-knockout { stroke: var(--color-surface); stroke-width: 36; }
+/* "No data" (and "not listed" on DoesTheDogDie.com): no mark, and the subject greyed out.
+ * The caption under it stays as readable as the others. */
+.gc-badge[data-state="unknown"] .gc-icon, .gc-badge[data-state="nodata"] .gc-icon, .gc-badge[data-state="unlisted"] .gc-icon { opacity: 0.4; }
+/* Forced colours (Windows contrast themes) repaint backgrounds, which is what the masked layers are made of: give them system colours, or they vanish. */
+@media (forced-colors: active) {
+  .gc-icon { forced-color-adjust: none; color: CanvasText; }
+  .gc-mark[data-mark="tick"] { background-color: Canvas; }
+  .gc-mark { box-shadow: 0 0 0 1.5px Canvas; }
+  .gc-mark[data-mark="scales"]::after { background-color: Canvas; }
+  .gc-knockout { stroke: Canvas; }
+}
 .gc-pill { grid-column: 1 / -1; text-align: center; }
 .gc-pill a { display: inline-block; padding: 0.25rem 0.8rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-muted); font-size: 0.85rem; text-decoration: none; }
 .gc-pill a:hover, .gc-pill a:focus-visible { border-color: var(--color-accent); }
@@ -308,7 +339,10 @@ the row's content is squeezed into the middle, a word of empty letters takes its
 .fx-content { display: flex; flex: 1; align-items: center; min-width: 0; }
 .fx-content.fx-gone { opacity: 0; }
 .fx-word { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.fx-word text { font-family: "Rubik Glitch", "Exo 2", sans-serif; }
+/* The face of the word.
+ * To change it, name another family that has an @font-face in fonts.css ("Oi" is there too); motion.js reads this to load it. */
+:root { --word-font: "Ruslan Display"; }
+.fx-word text { font-family: var(--word-font), "Exo 2", sans-serif; }
 /* A refused "Bought" (Steam says the game is not bought yet): the row goes red for a moment and tilts (js/motion.js); with less motion asked for it only gets an outline. */
 .library-list li.fx-refused { background-color: color-mix(in srgb, var(--color-error) 22%, transparent); }
 .library-list li.fx-refused .row-bought { border-color: var(--color-error); color: var(--color-error); }

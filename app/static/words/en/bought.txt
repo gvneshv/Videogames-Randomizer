@@ -2,7 +2,7 @@
 # Picked for <html lang="en">; every other language without its own file falls back to this one.
 # One word or phrase per line; empty lines and lines starting with # are ignored.
 # Use capitals A-Z and spaces only (no digits, no signs such as ! or ?), at least 8 letters so it fills a row:
-# the letters are drawn as empty outlines in the Rubik Glitch font.
+# the letters are drawn as empty outlines in the face set by --word-font (css/library.css).
 # A word wider than the row is shrunk to fit it, so a very long phrase becomes small on a phone.
 IMPRESSIVE
 INCREDIBLE

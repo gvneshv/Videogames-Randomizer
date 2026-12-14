@@ -248,9 +248,9 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
   `alert` macro in `app/templates/_dialogs.html`; add new messages the same way, not as inline text.
 - `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
 - `js/folders.js` - the Folders panel under the library, the folder button on each library row and the pop-ups behind them (make, rename, delete, add games).
-- `icons/` - only the licence text of the Lucide icons, which are inlined by `app/templates/_icons.html`.
+- `icons/` - the licence text of the Lucide icons (inlined by `app/templates/_icons.html`), the two tick-box masks, and `icons8/`, the game card's badge pictures (see `NOTICE`: not covered by this project's licence).
 - `img/` - images you add yourself: `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
-- `fonts/` - self-hosted Exo 2, Inter and Press Start 2P (latin + cyrillic), SIL OFL 1.1.
+- `fonts/` - self-hosted Exo 2, Inter, Press Start 2P, Ruslan Display and Oi (latin + cyrillic) and a cut of M PLUS 1 Code, SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
 - `docs/animation-preview.html` is a standalone page (not served by the app) that was used to choose the row and counter animations (speed, intensity, direction, reduced motion) in the real themes; the chosen ones live in `app/static/js/motion.js`.

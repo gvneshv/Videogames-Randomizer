@@ -276,13 +276,21 @@
     });
   }
 
+  /* The family named by --word-font (library.css), so the choice of face is made in one place. */
+  function wordFont() {
+    return window
+      .getComputedStyle(document.documentElement)
+      .getPropertyValue("--word-font")
+      .trim();
+  }
+
   /* The font is cut into files by script, so the first word that needs one waits for it (but never for long: a slow network gets the fallback face). */
   function fontReady(word) {
     if (!document.fonts || !document.fonts.load) {
       return Promise.resolve();
     }
     return Promise.race([
-      document.fonts.load('40px "Rubik Glitch"', word).then(
+      document.fonts.load("40px " + wordFont(), word).then(
         function () {},
         function () {},
       ),

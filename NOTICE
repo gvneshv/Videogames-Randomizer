@@ -5,14 +5,15 @@ This file lists the third-party material the project includes or depends on, and
 It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_notice.py; each component's own licence text is the authority.
 
 1. FONTS (shipped in app/static/fonts/ and served to visitors' browsers)
-   Exo 2, Inter, Press Start 2P, Rubik Glitch and M PLUS 1 Code, under the SIL Open Font License, Version 1.1.
-   The files come from the Fontsource npm packages @fontsource-variable/exo-2, @fontsource-variable/inter and @fontsource/press-start-2p (version 5.3.0), @fontsource/rubik-glitch (version 5.3.1, latin and cyrillic subsets) and @fontsource/m-plus-1-code (version 5.3.1;
+   Exo 2, Inter, Press Start 2P, Ruslan Display, Oi and M PLUS 1 Code, under the SIL Open Font License, Version 1.1.
+   The files come from the Fontsource npm packages @fontsource-variable/exo-2, @fontsource-variable/inter and @fontsource/press-start-2p (version 5.3.0), @fontsource/ruslan-display and @fontsource/oi (version 5.3.1, latin and cyrillic subsets) and @fontsource/m-plus-1-code (version 5.3.1;
    only the katakana, digits and signs of the loader on the game card were cut out of it, see app/static/css/fonts.css).
    The full licence texts, which carry the fonts' copyright notices and must travel with them, are in:
      app/static/fonts/OFL-exo-2.txt
      app/static/fonts/OFL-inter.txt
      app/static/fonts/OFL-press-start-2p.txt
-     app/static/fonts/OFL-rubik-glitch.txt
+     app/static/fonts/OFL-ruslan-display.txt
+     app/static/fonts/OFL-oi.txt
      app/static/fonts/OFL-m-plus-1-code.txt
 
 2. PYTHON LIBRARIES (installed from PyPI; not copied into this repository)
@@ -42,14 +43,15 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
      Brush Stroke PNGs by Vecteezy - https://www.vecteezy.com/free-png/brush-stroke
    (brush-toggle.png was resized and reduced to its alpha channel to keep it small.) The licence terms on Vecteezy are the authority.
    The small icons (folder, plus, chevrons, pencil, check, trash) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
-   app/templates/_icons.html. The wave that marks "partly" in the game card is one of the two lines of Lucide's "zodiac-aquarius", rescaled. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
+   app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
-   One icon in the game card, the penguin that stands for Linux, is Phosphor's "linux-logo" (https://phosphoricons.com), copied unchanged into the sprite at the end of
-   app/templates/_icons.html. Phosphor Icons is MIT licensed; its licence text is in app/static/icons/LICENSE-phosphor.txt, which ships with the site.
-   The spider and snake icons in the content warnings are from https://uxwing.com (free licence: https://uxwing.com/license/; credit is appreciated, not required), path data unchanged.
-   The footprints icon for the other creatures is drawn for this project, and so are the crooked tick box and the marker tick of the library and wishlist rows (app/static/icons/check-box.svg, check-tick.svg).
-   The bug, dog, cat, horse, rat, shark and crocodile icons in the creatures pop-up were supplied by the owner; path data unchanged, the cat drawn in one colour with its features cut out.
-   The other two platform icons in the card (a laptop for Mac, a handheld for Steam Deck) are drawn for this project, and are deliberately not the logos of Apple or Valve.
+   The badge pictures of the game card are by Icons8 (https://icons8.com), used under its free licence, which asks for a visible link to icons8.com where the
+   icons appear; the site's footer carries it on every page. The files are app/static/icons/icons8/*.png (Linux, Mac, Steam Deck, spider, snake, bug, dog, cat,
+   horse, rat, shark, crocodile, the tick and the scales), unmodified; the page uses them as masks, so it paints them in its own theme colours.
+   THEY ARE NOT COVERED BY THIS PROJECT'S LICENCE AND ARE NOT OFFERED FOR REUSE: they remain Icons8's, on Icons8's terms (https://icons8.com/license).
+   Anyone who wants them must get them from Icons8.
+   The tracks of the "other creatures" badge and the "no" line are drawn for this project, and so are the crooked tick box and the marker tick of the library and
+   wishlist rows (app/static/icons/check-box.svg, check-tick.svg).
 
 4. TRADEMARKS AND GAME CONTENT
    Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation. This project is not affiliated with, endorsed by or sponsored by Valve.

@@ -43,7 +43,7 @@ ALPHABETS = {"en": "A-Z", "uk": "А-ЯІЇЄҐ"}
 
 
 def test_the_word_lists_are_per_language_and_hold_only_capitals_and_spaces():
-    """The letters are drawn as empty outlines in Rubik Glitch (latin and cyrillic): a digit or a sign would look out of place or fall back to another face.
+    """The letters are drawn as empty outlines in the display face (latin and cyrillic): a digit or a sign would look out of place or fall back to another face.
 
     One folder per UI language (`words/<lang>/<kind>.txt`), the language being what <html lang> says; a new language adds a folder and a line in ALPHABETS."""
     folders = sorted(path.name for path in (STATIC / "words").iterdir())
@@ -67,11 +67,19 @@ def test_the_script_picks_the_words_by_the_page_language_with_the_default_as_fal
 
 def test_the_word_font_is_self_hosted_for_latin_and_cyrillic_and_its_licence_ships():
     fonts = STATIC / "fonts"
-    for subset in ("latin", "cyrillic"):
-        name = f"rubik-glitch-{subset}-400-normal.woff2"
-        assert (fonts / name).is_file() and f'url("../fonts/{name}")' in FONTS_CSS, subset
-    assert "SIL Open Font License" in (fonts / "OFL-rubik-glitch.txt").read_text(encoding="utf-8")
-    assert "https://" not in FONTS_CSS.split('font-family: "Rubik Glitch"')[-1].split("M PLUS 1 Code")[0]  # no request to Google Fonts
+    css = (STATIC / "css" / "library.css").read_text(encoding="utf-8")
+    chosen = re.search(r'--word-font: "([^"]+)";', css)
+    assert chosen is not None and "font-family: var(--word-font)" in css
+    assert has_in(MOTION, 'getPropertyValue("--word-font")', 'document.fonts.load("40px " + wordFont(), word)')  # the script loads the face the stylesheet names
+    offered = {"Ruslan Display": "ruslan-display", "Oi": "oi"}
+    assert chosen.group(1) in offered
+    for family, slug in offered.items():  # both ship, so switching is one line
+        for subset in ("latin", "cyrillic"):
+            name = f"{slug}-{subset}-400-normal.woff2"
+            face = rf'font-family: "{family}";[^}}]*url\("\.\./fonts/{name}"\)'
+            assert (fonts / name).is_file() and re.search(face, FONTS_CSS), name
+        assert "SIL Open Font License" in (fonts / f"OFL-{slug}.txt").read_text(encoding="utf-8")
+    assert "https://" not in FONTS_CSS.split("*/", 1)[1]  # no request to Google Fonts
 
 
 def test_the_script_keeps_its_rules():
