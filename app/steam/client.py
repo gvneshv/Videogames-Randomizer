@@ -32,6 +32,18 @@ GET_TAG_LIST_URL = "https://api.steampowered.com/IStoreService/GetTagList/v1/"
 # ProtonDB has no official API; this summary address is the one its own site uses
 # (recorded 2026-11-26: `tier`, `bestReportedTier`, `trendingTier`, `confidence`, `score`, `total`; an unknown id is a 404 with an HTML body).
 PROTONDB_SUMMARY_URL = "https://www.protondb.com/api/v1/reports/summaries/{appid}.json"
+#: The store website's own JSON for one app.
+#: Not part of the Web API: no documentation, no promise, one app per request, and Steam limits how often it may be asked.
+#: It is the only answer we have recorded with the Metacritic score, the DLC list and the PEGI rating (scripts/probe_game_info.py, 2026-12-13).
+STORE_PAGE_URL = "https://store.steampowered.com/api/appdetails"
+#: PEGI's age marks. Anything else in that field is not shown.
+PEGI_RATINGS = frozenset({"3", "7", "12", "16", "18"})
+#: `categories.supported_player_categoryids`.
+#: Read off the probe's answers: games played alone only carry just 2, while Portal 2 and Elden Ring also carry 1.
+SINGLE_PLAYER_CATEGORY = 2
+#: Multi-player, Co-op, PvP and MMO.
+#: The broad one (1) comes with the others in every recorded answer; the rest are there in case a game lacks it.
+MULTIPLAYER_CATEGORIES = frozenset({1, 9, 49, 20})
 #: The tier words ProtonDB uses.
 # Anything else in an answer is ignored rather than shown, because a changed vocabulary must not reach the page unreviewed.
 PROTONDB_TIERS = ("platinum", "gold", "silver", "bronze", "borked", "pending")
@@ -344,6 +356,12 @@ class StoreDetails(NamedTuple):
     tag_ids: tuple[int, ...]
     # Where Steam says the game's cover images are (paths on Valve's asset host, best first): see `COVER_ASSET_KEYS`. Empty when Steam names none.
     cover_paths: tuple[str, ...] = ()
+    developers: tuple[str, ...] = ()
+    publishers: tuple[str, ...] = ()
+    # {"label": Steam's verdict in English, "count": int, "percent": int | None}; None when nobody has reviewed the game.
+    reviews: dict[str, Any] | None = None
+    # {"single": bool, "multi": bool}; None when the answer lists no player categories, which is "not known" rather than "neither".
+    players: dict[str, bool] | None = None
 
 
 #: The `assets` entries of a `GetItems` item that are covers, best first: the tall library image, then the wide store header.
@@ -365,6 +383,30 @@ def _int_or_none(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _names(entries: Any) -> tuple[str, ...]:
+    """The names in a `developers` / `publishers` list (`[{"name": ...}, ...]`), each once, in Steam's order."""
+    names = [entry.get("name") for entry in (entries if isinstance(entries, list) else []) if isinstance(entry, dict)]
+    return tuple(dict.fromkeys(name.strip() for name in names if isinstance(name, str) and name.strip()))
+
+
+def _reviews_of(summary: dict[str, Any]) -> dict[str, Any] | None:
+    """`reviews.summary_filtered` as the card shows it.
+
+    Below a handful of reviews Steam gives no verdict (`review_score` 0) and the label is only a count ("7 user reviews"),
+    so the percentage is dropped there: "100% of 2" would read as praise that Steam itself declines to give.
+    """
+    label, count = summary.get("review_score_label"), _int_or_none(summary.get("review_count"))
+    if not isinstance(label, str) or not label.strip() or not count or count < 0:
+        return None
+    percent = _int_or_none(summary.get("percent_positive")) if _int_or_none(summary.get("review_score")) else None
+    return {"label": label.strip(), "count": count, "percent": percent}
+
+
+def _players_of(ids: Any) -> dict[str, bool] | None:
+    found = {number for number in (_int_or_none(entry) for entry in (ids if isinstance(ids, list) else [])) if number is not None}
+    return {"single": SINGLE_PLAYER_CATEGORY in found, "multi": bool(found & MULTIPLAYER_CATEGORIES)} if found else None
+
+
 def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
     """One `store_items` entry as StoreDetails; None when Steam does not know the app (`success` is not 1).
 
@@ -373,6 +415,7 @@ def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
     `platforms` (`windows`, `mac`, `steamos_linux`: present only when true; `steam_deck_compat_category`),
     `screenshots.all_ages_screenshots[].filename` (a path such as `steam/apps/ID/ss_x.jpg?t=123`) and `tags[]` (`tagid`, `weight`).
     The cover paths come from `assets` (see COVER_ASSET_KEYS; that part's shape is assumed, not recorded).
+    `basic_info.developers[]` / `publishers[]` and `reviews.summary_filtered` were recorded by scripts/probe_game_info.py.
     A missing or odd part becomes "nothing" (None, False, an empty tuple), never an error.
     """
     appid = item.get("appid", item.get("id"))
@@ -402,6 +445,10 @@ def parse_store_details(item: dict[str, Any]) -> StoreDetails | None:
         screenshots=tuple(shot["filename"] for shot in (shots if isinstance(shots, list) else []) if isinstance(shot, dict) and isinstance(shot.get("filename"), str)),
         tag_ids=tuple(tag["tagid"] for tag in ranked[:TAGS_PER_GAME]),
         cover_paths=cover_paths,
+        developers=_names(basic.get("developers")),
+        publishers=_names(basic.get("publishers")),
+        reviews=_reviews_of(_dict(_dict(item.get("reviews")).get("summary_filtered"))),
+        players=_players_of(_dict(item.get("categories")).get("supported_player_categoryids")),
     )
 
 
@@ -414,7 +461,7 @@ async def get_store_details(appid: int) -> StoreDetails | None:
     request = {
         "ids": [{"appid": appid}],
         "context": {"language": "english", "country_code": STORE_COUNTRY},
-        "data_request": {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_tag_count": TAGS_PER_GAME},
+        "data_request": {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_reviews": True, "include_tag_count": TAGS_PER_GAME},
     }
     body, _headers = await _get_json(GET_STORE_ITEMS_URL, {"input_json": json.dumps(request)})
     for item in _inner(body, "store_items"):
@@ -423,6 +470,41 @@ async def get_store_details(appid: int) -> StoreDetails | None:
             if details is not None and details.appid == appid:
                 return details
     return None
+
+
+def parse_store_page(data: dict[str, Any]) -> dict[str, Any]:
+    """The `data` object of one `appdetails` answer as the four things the card adds from it (the dict is stored as it is, see models.GameDetails.info).
+
+    Steam leaves a key out when it has nothing: a game with no Metacritic score (most small ones) has no `metacritic` at all, which is None here, not 0.
+    `dlc` lists a game's add-ons; on an add-on, `fullgame` names the game it belongs to.
+    """
+    score = _int_or_none(_dict(data.get("metacritic")).get("score"))
+    dlc = data.get("dlc")
+    parent = _dict(data.get("fullgame")).get("name")
+    rating = _dict(_dict(data.get("ratings")).get("pegi")).get("rating")
+    return {
+        "metacritic": score if score is not None and 0 < score <= 100 else None,
+        "dlc_count": sum(1 for entry in dlc if _int_or_none(entry) is not None) if isinstance(dlc, list) else 0,
+        "dlc_of": parent.strip() or None if isinstance(parent, str) else None,
+        "pegi": rating if isinstance(rating, str) and rating in PEGI_RATINGS else None,
+    }
+
+
+async def get_store_page(appid: int) -> dict[str, Any] | None:
+    """`parse_store_page` of the store's answer for one game, or None when it could not be had (any failure, or `success` false).
+
+    Best effort like get_protondb_tier, and for the same reason: the card must open without it.
+    So nothing here raises.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=STEAM_TIMEOUT) as client:
+            response = await client.get(STORE_PAGE_URL, params={"appids": appid, "l": "english", "cc": STORE_COUNTRY.lower()})
+            response.raise_for_status()
+        answer = _dict(_dict(response.json()).get(str(appid)))
+    except (httpx.HTTPError, ValueError):
+        return None
+    data = answer.get("data")
+    return parse_store_page(data) if answer.get("success") is True and isinstance(data, dict) else None
 
 
 async def get_tag_names() -> dict[int, str]:

@@ -530,9 +530,14 @@ def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_fil
     folder = ROOT / "app" / "static" / "icons" / "icons8"
     glyphs = set(re.findall(r'glyph: "(\w+)"', GAME_CARD_JS)) | set(re.findall(r'badge\(\s*"(\w+)",', GAME_CARD_JS))
     marks = set(re.findall(r'mark: "(\w+)"', GAME_CARD_JS)) - {"slash"}
+    glyphs |= set(re.findall(r'one\(\s*"(\w+)",', GAME_CARD_JS))  # the two player badges
     glyphs -= {"paws"}  # a sprite drawing, not a PNG
+    links = dict(re.findall(r'\.card-links a\[data-site="(\w+)"\]::before \{ -webkit-mask-image: url\("\.\./icons/([\w/]+\.\w+)"\); mask-image: url\("\.\./icons/\2"\); \}', css))
+    assert set(links) == set(re.findall(r'site: "(\w+)"', GAME_CARD_JS)) == {"store", "steamdb", "pcgw", "protondb"}
+    assert all((folder.parent / path).is_file() for path in links.values())
+    link_files = {path.split("/")[1] for path in links.values() if path.startswith("icons8/")}
 
-    assert glyphs == {"linux", "mac", "deck", "spider", "snake", "bug", "dog", "cat", "horse", "rat", "shark", "crocodile"}
+    assert glyphs == {"linux", "mac", "deck", "spider", "snake", "bug", "dog", "cat", "horse", "rat", "shark", "crocodile", "single", "multi"}
     assert marks == {"tick", "scales"}
     for name in glyphs:
         rule = rf'\.gc-glyph\[data-glyph="{name}"\] \{{ -webkit-mask-image: url\("\.\./icons/icons8/{name}\.png"\); mask-image: url\("\.\./icons/icons8/{name}\.png"\); \}}'
@@ -540,7 +545,7 @@ def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_fil
     for name in marks:
         url = rf'url\("\.\./icons/icons8/{name}\.png"\)'  # both spellings: the prefixed one alone would hide a broken plain one
         assert re.search(rf'\.gc-mark\[data-mark="{name}"\]::after \{{[^}}]*-webkit-mask-image: {url}; mask-image: {url}; \}}', css), name
-    assert sorted(path.name for path in folder.iterdir()) == sorted(f"{name}.png" for name in glyphs | marks)
+    assert sorted(path.name for path in folder.iterdir()) == sorted({f"{name}.png" for name in glyphs | marks} | link_files)
     assert all((folder / f"{name}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for name in glyphs | marks)
 
 
@@ -817,3 +822,20 @@ def test_a_narrow_row_hides_the_end_of_a_long_name_and_the_card_shows_a_sale_wit
     assert 'data-sale-ends="Store price: {price}, {sale} off the regular {original}, sale ends {ends}"' in INDEX
     card = squash(GAME_CARD_JS)
     assert squash("fill(saleEl.dataset.ends ? text.saleEnds : text.sale, {") in card
+
+
+def test_the_facts_under_the_title_have_their_words_in_the_template_and_no_row_for_what_is_unknown():
+    assert re.search(r'<dl id="game-card-info" class="gc-info" hidden></dl>', INDEX)
+    for key in ("developer", "publisher", "reviews", "reviews-value", "dlc", "dlc-count", "dlc-of", "metacritic", "age", "pegi"):
+        assert f'data-info-{key}="' in INDEX, key
+    assert has("infoList.replaceChildren();")  # another game's card never shows this one's facts
+    assert has("fillInfo(data.info || {});", 'if (typeof info.metacritic === "number") {', "if (info.pegi) {", "infoList.hidden = !infoList.firstChild;")
+    assert re.search(r'<ul class="gc-badges gc-players" id="game-card-players" hidden></ul>', INDEX)
+    for key in ("cap-single", "badge-single", "badge-no-single", "badge-single-unknown", "cap-multi", "badge-multi", "badge-no-multi", "badge-multi-unknown"):
+        assert f'data-{key}="' in INDEX, key
+    assert has("playerBadges.replaceChildren();", 'var state = !players ? "unknown" : present ? "good" : "none";', "fillPlayers((data.info || {}).players || null);")
+    assert has_in(GAME_CARD_JS, "definition.textContent = value;")  # names from Steam go in as text, never as markup
+    css = (ROOT / "app" / "static" / "css" / "library.css").read_text(encoding="utf-8")
+    assert ".gc-info[hidden] { display: none; }" in css  # `display: grid` would otherwise beat the hidden attribute
+    assert "@media (forced-colors: active) { .dialog.game-card { background: Canvas;" in css
+

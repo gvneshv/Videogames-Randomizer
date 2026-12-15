@@ -378,6 +378,10 @@
                 data-link-store="Steam store" data-link-steamdb="SteamDB" data-link-pcgw="PCGamingWiki" data-link-protondb="ProtonDB"
                 data-loading="Loading details..." data-failed="The details could not be loaded." data-unavailable="Steam did not answer, so the details could not be loaded. Try again in a moment."
                 data-no-description="Steam has no description for this game." data-released="Released {year}" data-no-cover="No cover available"
+                data-info-developer="Developer" data-info-publisher="Publisher" data-info-reviews="Steam reviews" data-info-reviews-value="{label} ({percent}% of {count})"
+                data-info-dlc="DLC" data-info-dlc-count="{count} on the Steam store" data-info-dlc-of="An add-on for {game}" data-info-metacritic="Metacritic" data-info-age="Age rating" data-info-pegi="PEGI {rating}"
+                data-cap-single="Single-player" data-badge-single="Has a single-player mode" data-badge-no-single="Steam lists no single-player mode" data-badge-single-unknown="Single-player: no data"
+                data-cap-multi="Multiplayer" data-badge-multi="Has a multiplayer or co-op mode" data-badge-no-multi="Steam lists no multiplayer mode" data-badge-multi-unknown="Multiplayer: no data"
                 data-cap-linux="Linux" data-cap-mac="Mac" data-cap-deck="Steam Deck"
                 data-badge-linux="Native Linux build" data-badge-no-linux="No native Linux build" data-badge-mac="Mac build" data-badge-no-mac="No Mac build"
                 data-badge-deck="Steam Deck: {rating}" data-deck-verified="Verified" data-deck-playable="Playable" data-deck-unsupported="Unsupported" data-deck-unknown="Not tested" data-deck-none="no data"
@@ -427,6 +431,11 @@
                     <p id="game-card-status"></p>
                     <p id="game-card-price" class="gc-price" hidden></p>
                     <p id="game-card-released" class="gc-released" hidden></p>
+                    {# Side by side where there is room, so the player badges cost no height. #}
+                    <div class="gc-facts">
+                        <dl id="game-card-info" class="gc-info" hidden></dl>
+                        <ul class="gc-badges gc-players" id="game-card-players" hidden></ul>
+                    </div>
                     <p id="game-card-note" class="gc-note" role="status" hidden></p>
                     <p id="game-card-description" class="gc-description" tabindex="0" hidden></p>
                     <div class="gc-shots" id="game-card-shots" role="group" hidden>

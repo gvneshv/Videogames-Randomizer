@@ -38,7 +38,7 @@ def db():
 
 @pytest.fixture
 def steam(monkeypatch):
-    state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0}
+    state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0, "page": None, "page_calls": 0}
 
     async def fake_details(appid):
         state["details_calls"] += 1
@@ -57,6 +57,11 @@ def steam(monkeypatch):
         return state["tags"]
 
     monkeypatch.setattr(game_details, "get_store_details", fake_details)
+    async def fake_page(appid):
+        state["page_calls"] += 1
+        return state["page"]
+
+    monkeypatch.setattr(game_details, "get_store_page", fake_page)
     monkeypatch.setattr(game_details, "get_protondb_tier", fake_tier)
     monkeypatch.setattr(game_details, "get_tag_names", fake_tags)
     monkeypatch.setattr(game_details, "_tags_asked_at", None)
@@ -262,3 +267,51 @@ def test_a_missing_name_is_asked_again_once_a_day_has_passed(client, steam, monk
     client.get("/games/10/details")
 
     assert steam["tag_calls"] == 2
+
+
+NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "dlc_count": 0, "dlc_of": None, "pegi": None}
+PAGE = {"metacritic": 96, "dlc_count": 2, "dlc_of": None, "pegi": "16"}
+REVIEWS = {"label": "Overwhelmingly Positive", "count": 900, "percent": 97}
+
+
+def test_the_facts_under_the_title_are_stored_and_sent(client, steam):
+    players = {"single": True, "multi": False}
+    steam["details"] = DETAILS._replace(developers=("Valve",), publishers=("Valve", "Sierra"), reviews=REVIEWS, players=players)
+    steam["page"] = PAGE
+
+    first, second = client.get("/games/10/details").json(), client.get("/games/10/details").json()
+
+    assert first["info"] == second["info"] == {"developers": ["Valve"], "publishers": ["Valve", "Sierra"], "reviews": REVIEWS, "players": players, **PAGE}
+    assert steam["page_calls"] == 1  # a fresh row asks nobody
+
+
+def test_a_game_with_nothing_to_say_gets_empty_facts_not_missing_ones(client, steam):
+    assert client.get("/games/10/details").json()["info"] == NOTHING_KNOWN
+
+
+def test_a_store_website_that_does_not_answer_leaves_what_it_said_last_time(client, steam, db):
+    steam["page"] = PAGE
+    client.get("/games/10/details")
+    db.get(GameDetails, 10).fetched_at = datetime.datetime(2000, 1, 1)
+    db.commit()
+    steam["page"] = None
+    steam["details"] = DETAILS._replace(developers=("Renamed",))
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert steam["page_calls"] == 2 and info["developers"] == ["Renamed"]  # GetItems' part is replaced
+    assert info["metacritic"] == 96 and info["pegi"] == "16"  # the website's part is kept
+
+
+def test_a_row_from_before_the_facts_reads_as_nothing_known(client, steam, db):
+    """The migration leaves old rows NULL; if Steam is down they are served as they are."""
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    row.info, row.fetched_at = None, datetime.datetime(2000, 1, 1)
+    db.commit()
+    steam["error"] = SteamUnavailableError("down")
+
+    response = client.get("/games/10/details")
+
+    assert response.status_code == 200 and response.json()["info"] == NOTHING_KNOWN
+

@@ -1,4 +1,4 @@
-"""The card half of the Steam client: `parse_store_details`, `get_store_details`, `get_tag_names` and `get_protondb_tier`.
+"""The card half of the Steam client: `parse_store_details`, `get_store_details`, `get_tag_names` `get_store_page` and `get_protondb_tier`.
 
 The answers are shaped like the real ones recorded by scripts/probe_game_details.py and scripts/probe_ddd.py
 (`basic_info.short_description`, `release.steam_release_date`, `platforms` with a flag only when true,
@@ -97,7 +97,7 @@ def test_get_store_details_asks_for_exactly_the_flags_the_card_reads(monkeypatch
     assert url == steam_client.GET_STORE_ITEMS_URL
     request = json.loads(params["input_json"])
     assert request["ids"] == [{"appid": 962130}] and request["context"] == {"language": "english", "country_code": "US"}
-    assert request["data_request"] == {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_tag_count": steam_client.TAGS_PER_GAME}
+    assert request["data_request"] == {"include_basic_info": True, "include_release": True, "include_platforms": True, "include_screenshots": True, "include_assets": True, "include_reviews": True, "include_tag_count": steam_client.TAGS_PER_GAME}
 
 
 def test_an_answer_about_another_app_is_not_taken_for_this_one(monkeypatch):
@@ -158,3 +158,96 @@ def test_a_missing_header_name_still_gives_the_library_cover():
     details = parse_store_details({**ITEM, "assets": {"asset_url_format": "p/${FILENAME}", "library_capsule": "a/lib.jpg"}})
 
     assert details is not None and details.cover_paths == ("p/a/lib.jpg",)
+
+
+# ---- the facts under the card's title: GetItems' creators and reviews, and the store website's appdetails (shapes: scripts/probe_game_info.py, 2026-12-13) ----
+
+SUMMARY = {"review_count": 843202, "percent_positive": 93, "review_score": 8, "review_score_label": "Very Positive"}
+
+
+def test_developers_publishers_and_reviews_are_read_from_the_item():
+    item = {
+        **ITEM,
+        "basic_info": {"developers": [{"name": "FromSoftware, Inc.", "creator_clan_account_id": 1}], "publishers": [{"name": " Bandai "}, {"name": "Bandai"}, {"name": ""}, "odd", {}]},
+        "reviews": {"summary_filtered": SUMMARY, "summary_language_specific": {**SUMMARY, "review_count": 5}},
+    }
+
+    details = parse_store_details(item)
+
+    assert details is not None
+    assert details.developers == ("FromSoftware, Inc.",) and details.publishers == ("Bandai",)
+    assert details.reviews == {"label": "Very Positive", "count": 843202, "percent": 93}  # all languages, as the store's headline number is
+
+
+@pytest.mark.parametrize(
+    "summary, expected",
+    [
+        ({"review_count": 7, "percent_positive": 100, "review_score": 0, "review_score_label": "7 user reviews"}, {"label": "7 user reviews", "count": 7, "percent": None}),
+        ({"review_count": 0, "review_score": 0, "review_score_label": "No user reviews"}, None),
+        ({"review_count": 3}, None),
+        ({}, None),
+    ],
+)
+def test_too_few_reviews_give_no_percentage_and_none_give_no_row(summary, expected):
+    details = parse_store_details({**ITEM, "reviews": {"summary_filtered": summary}})
+
+    assert details is not None and details.reviews == expected
+
+
+ELDEN = {"metacritic": {"score": 94, "url": "https://www.metacritic.com/x"}, "dlc": [3655690, 2778590, 2778580], "ratings": {"pegi": {"rating": "16"}, "esrb": {"rating": "m"}}}
+
+
+def test_the_store_page_gives_the_score_the_add_on_count_and_the_pegi_mark():
+    assert steam_client.parse_store_page(ELDEN) == {"metacritic": 94, "dlc_count": 3, "dlc_of": None, "pegi": "16"}
+    add_on = {"fullgame": {"appid": "1245620", "name": "ELDEN RING"}, "ratings": {"esrb": {}}}
+    assert steam_client.parse_store_page(add_on) == {"metacritic": None, "dlc_count": 0, "dlc_of": "ELDEN RING", "pegi": None}
+
+
+@pytest.mark.parametrize("data", [{}, {"metacritic": {"score": "95"}, "dlc": "1", "fullgame": {"name": 5}, "ratings": {"pegi": {"rating": "17"}}}, {"metacritic": {"score": 0}, "ratings": None}])
+def test_what_the_store_page_does_not_say_or_says_oddly_is_nothing(data):
+    assert steam_client.parse_store_page(data) == {"metacritic": None, "dlc_count": 0, "dlc_of": None, "pegi": None}
+
+
+def test_the_store_page_is_asked_for_one_app_and_read(monkeypatch):
+    calls: list = []
+    stub(monkeypatch, payload={"1245620": {"success": True, "data": ELDEN}}, calls=calls)
+
+    page = asyncio.run(steam_client.get_store_page(1245620))
+
+    assert page is not None and page["metacritic"] == 94
+    assert calls == [(steam_client.STORE_PAGE_URL, {"appids": 1245620, "l": "english", "cc": "us"})]  # no key: this is the public website
+
+
+@pytest.mark.parametrize(
+    "status, payload",
+    [(429, None), (503, {}), (200, None), (200, []), (200, {"620": {"success": False}}), (200, {"620": {"success": True}}), (200, {"999": {"success": True, "data": ELDEN}})],
+)
+def test_a_store_page_that_cannot_be_had_is_none_and_never_an_error(monkeypatch, status, payload):
+    stub(monkeypatch, status=status, payload=payload)
+
+    assert asyncio.run(steam_client.get_store_page(620)) is None
+
+
+def test_the_store_page_never_raises_when_it_is_down(monkeypatch):
+    stub(monkeypatch, error=httpx.ConnectError("down"))
+
+    assert asyncio.run(steam_client.get_store_page(620)) is None
+
+
+@pytest.mark.parametrize(
+    "ids, expected",
+    [
+        ([2], {"single": True, "multi": False}),  # Hollow Knight
+        ([2, 1, 9, 38, 39, 24], {"single": True, "multi": True}),  # Portal 2
+        ([1, 49, 36], {"single": False, "multi": True}),
+        ([9], {"single": False, "multi": True}),
+        ([22, 29], {"single": False, "multi": False}),
+        ([], None),
+        (None, None),
+    ],
+)
+def test_player_modes_come_from_the_category_numbers(ids, expected):
+    details = parse_store_details({**ITEM, "categories": {"supported_player_categoryids": ids}})
+
+    assert details is not None and details.players == expected
+

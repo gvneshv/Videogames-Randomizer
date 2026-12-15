@@ -7,6 +7,7 @@ so keying on appid is what actually avoids conflating them.
 """
 
 import datetime
+from typing import Any
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint
 from sqlalchemy.sql import expression
@@ -107,8 +108,9 @@ class GameDetails(Base):
     """What the game card shows about a game, shared by everyone like `games` and holding nothing personal.
 
     One row per game, written the first time anyone opens that game's card and refreshed when older than `routers/game_details.DETAILS_MAX_AGE_DAYS`.
-    Everything comes from Steam's `GetItems` (steam/client.get_store_details), except `protondb_tier`, which is ProtonDB's own summary and is a best-effort extra:
-    NULL means "ProtonDB has no report or could not be asked", never "does not work".
+    Everything comes from Steam's `GetItems` (steam/client.get_store_details), except two best-effort extras:
+    `protondb_tier`, ProtonDB's own summary (NULL means "ProtonDB has no report or could not be asked", never "does not work"),
+    and `info["page"]`, from the store website's `appdetails` (steam/client.get_store_page).
     Nothing here is a link: a store or database address is built from the app id when the card opens (docs/ARCHITECTURE.md, section 9),
     and screenshot entries are paths on Valve's image host, not addresses.
     """
@@ -135,6 +137,11 @@ class GameDetails(Base):
     cover_paths: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # Steam tag ids, most-voted first, cut to `steam/client.TAGS_PER_GAME`. Names come from `steam_tags`.
     tag_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
+    # The facts under the card's title, one object because they are only ever read and replaced together and none is queried on:
+    # {"developers": [str], "publishers": [str], "reviews": {"label", "count", "percent"} | null, "players": {"single", "multi"} | null,
+    #  "page": {"metacritic", "dlc_count", "dlc_of", "pegi"} | null (null: appdetails has never answered for this game)}.
+    # NULL: a row from before the column.
+    info: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
 

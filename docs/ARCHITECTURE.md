@@ -494,6 +494,10 @@ It is derived data: if the volume is lost, users regenerate it.
       They are generic pictures, not Apple's or Valve's logos: brand logos may not be recoloured or marked, and these have to carry a state. State is never colour alone: a tick (yes) or
       scales (partly) in a disc, a slash (no), a greyed icon (no data), plus the words as a tooltip and hidden text, and a one-line legend. To add a creature: put its PNG (96 px or more) in the folder,
       add its `.gc-glyph[data-glyph=...]` rule and its entry in `WARNINGS` or `CREATURES` (a test keeps names, rules and files the same set).
+      The facts under the title (developer, publisher, review summary, DLC, Metacritic, PEGI) and the two player badges are one JSON column, `game_details.info`.
+      Developer, publisher, reviews and player modes come from the same `GetItems` answer as the rest. Metacritic, DLC and PEGI come from the store website's
+      `appdetails` (`get_store_page`): undocumented, one app per request and rate limited, so it is best effort and a failure keeps what it said before.
+      Steam omits what it does not have, and the card then shows no row: no "unknown" lines and no zeros.
       The cover is a tall box. The page tries, in order: the address that worked for this game earlier in the page's life, the fixed library image (`COVER_URL`), the addresses Steam itself names for the game (`cover_more` in the answer,
       from `game_details.cover_paths`), the fixed wide header (`HEADER_URL`), and then shows a "no cover" box. The fixed addresses are not enough: **newer games keep their images in a hash-named folder**
       (`steam/apps/ID/<hash>/library_600x900.jpg` on the asset host, like their screenshots), so both fixed addresses answer 404 for them (seen with app 3768760, `007 First Light`).

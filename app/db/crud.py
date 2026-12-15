@@ -8,7 +8,7 @@ import math
 import secrets
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, TypeVar, cast
+from typing import Any, NamedTuple, TypeVar, cast
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
@@ -1119,8 +1119,12 @@ def delete_content_flags(db: Session, appid: int | None = None) -> int:
     return result.rowcount
 
 
-def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | None) -> GameDetails:
-    """Insert or replace the card data of one game, stamped now. The game's row in `games` must exist (the router checks the person has the game)."""
+def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | None, store_page: dict[str, Any] | None = None) -> GameDetails:
+    """Insert or replace the card data of one game, stamped now.
+    The game's row in `games` must exist (the router checks the person has the game).
+
+    `store_page` is None when the store website did not answer: what it said last time is kept then,
+    because it refuses often enough (a rate limit) that one bad moment must not blank a score that was there."""
     row = db.get(GameDetails, details.appid) or GameDetails(appid=details.appid)
     row.short_description = details.short_description
     row.release_date = details.release_date
@@ -1130,6 +1134,13 @@ def save_game_details(db: Session, details: StoreDetails, protondb_tier: str | N
     row.screenshots = list(details.screenshots)
     row.cover_paths = list(details.cover_paths)
     row.tag_ids = list(details.tag_ids)
+    row.info = {
+        "developers": list(details.developers),
+        "publishers": list(details.publishers),
+        "reviews": details.reviews,
+        "players": details.players,
+        "page": store_page if store_page is not None else (row.info or {}).get("page"),
+    }
     row.fetched_at = utcnow()
     db.add(row)
     db.commit()

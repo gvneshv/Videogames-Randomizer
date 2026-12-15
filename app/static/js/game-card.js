@@ -9,7 +9,7 @@
  *   The links are only links: nothing is loaded from those sites, and a visit starts only when the person follows one.
  *   Their addresses are built from the appid here (STORE_PAGES), so a name never ends up inside an address.
  * - from the server, filled in when it answers: GET /games/{appid}/details (app/routers/game_details.py) gives the cover, platforms, Steam Deck and ProtonDB ratings,
- *   the description, the screenshots and the tags.
+ *   the facts under the title (developer, publisher, reviews, DLC, Metacritic, age rating), the description, the screenshots and the tags.
  *   Until then the card says it is loading; if the request fails it says so and keeps everything else.
  *   Images are accepted only from Valve's two image hosts (IMAGE_HOSTS, the same two the Content-Security-Policy allows in app/security.py),
  *   so a changed answer cannot point the page elsewhere.
@@ -68,6 +68,8 @@
   var badges = document.getElementById("game-card-badges");
   var legend = document.getElementById("game-card-legend");
   var released = document.getElementById("game-card-released");
+  var infoList = document.getElementById("game-card-info");
+  var playerBadges = document.getElementById("game-card-players");
   var note = document.getElementById("game-card-note");
   var description = document.getElementById("game-card-description");
   var shots = document.getElementById("game-card-shots");
@@ -143,13 +145,26 @@
   /* Pages about a game, by appid. `label` names the data-* attribute that holds the visible text.
    * The PCGamingWiki address is its "find by Steam appid" redirect (not checked from here, see docs/ARCHITECTURE.md). */
   var STORE_PAGES = [
-    { label: "linkStore", url: "https://store.steampowered.com/app/{appid}/" },
-    { label: "linkSteamdb", url: "https://steamdb.info/app/{appid}/" },
     {
+      site: "store",
+      label: "linkStore",
+      url: "https://store.steampowered.com/app/{appid}/",
+    },
+    {
+      site: "steamdb",
+      label: "linkSteamdb",
+      url: "https://steamdb.info/app/{appid}/",
+    },
+    {
+      site: "pcgw",
       label: "linkPcgw",
       url: "https://www.pcgamingwiki.com/api/appid.php?appid={appid}",
     },
-    { label: "linkProtondb", url: "https://www.protondb.com/app/{appid}" },
+    {
+      site: "protondb",
+      label: "linkProtondb",
+      url: "https://www.protondb.com/app/{appid}",
+    },
   ];
 
   function fill(template, values) {
@@ -226,6 +241,7 @@
         var anchor = document.createElement("a");
         anchor.href = fill(page.url, { appid: appid });
         anchor.textContent = text[page.label];
+        anchor.dataset.site = page.site; // library.css draws the little picture before the words
         anchor.target = "_blank";
         anchor.rel = "noopener noreferrer";
         item.appendChild(anchor);
@@ -793,6 +809,10 @@
     badges.replaceChildren();
     legend.hidden = true;
     released.hidden = true;
+    infoList.replaceChildren();
+    infoList.hidden = true;
+    playerBadges.replaceChildren();
+    playerBadges.hidden = true;
     description.hidden = true;
     description.textContent = "";
     shots.hidden = true;
@@ -805,6 +825,83 @@
   function showNote(message) {
     note.hidden = !message;
     note.textContent = message || "";
+  }
+
+  function infoRow(label, value) {
+    var term = document.createElement("dt");
+    term.textContent = label;
+    var definition = document.createElement("dd");
+    definition.textContent = value;
+    infoList.append(term, definition);
+  }
+
+  /* The facts under the title.
+   * A row is there only when there is something to say: no "unknown" lines, and no 0 where Steam said nothing. */
+  function fillInfo(info) {
+    function joined(names) {
+      return Array.isArray(names) ? names.join(", ") : "";
+    }
+    if (joined(info.developers)) {
+      infoRow(text.infoDeveloper, joined(info.developers));
+    }
+    if (joined(info.publishers)) {
+      infoRow(text.infoPublisher, joined(info.publishers));
+    }
+    var reviews = info.reviews;
+    if (reviews) {
+      infoRow(
+        text.infoReviews,
+        typeof reviews.percent === "number"
+          ? fill(text.infoReviewsValue, {
+              label: reviews.label,
+              percent: String(reviews.percent),
+              count: Number(reviews.count).toLocaleString("en-US"),
+            })
+          : reviews.label,
+      );
+    }
+    if (info.dlc_of) {
+      infoRow(text.infoDlc, fill(text.infoDlcOf, { game: info.dlc_of }));
+    } else if (info.dlc_count > 0) {
+      infoRow(
+        text.infoDlc,
+        fill(text.infoDlcCount, { count: String(info.dlc_count) }),
+      );
+    }
+    if (typeof info.metacritic === "number") {
+      infoRow(text.infoMetacritic, String(info.metacritic));
+    }
+    if (info.pegi) {
+      infoRow(text.infoAge, fill(text.infoPegi, { rating: info.pegi }));
+    }
+    infoList.hidden = !infoList.firstChild;
+  }
+
+  /* Single-player and multiplayer, as two badges beside the facts.
+   * `players` is null when Steam listed no player categories: both greyed. */
+  function fillPlayers(players) {
+    function one(glyph, caption, present, yes, no, unknown) {
+      var state = !players ? "unknown" : present ? "good" : "none";
+      var words = !players ? unknown : present ? yes : no;
+      badge(glyph, caption, words, state, undefined, playerBadges);
+    }
+    one(
+      "single",
+      text.capSingle,
+      players && players.single,
+      text.badgeSingle,
+      text.badgeNoSingle,
+      text.badgeSingleUnknown,
+    );
+    one(
+      "multi",
+      text.capMulti,
+      players && players.multi,
+      text.badgeMulti,
+      text.badgeNoMulti,
+      text.badgeMultiUnknown,
+    );
+    playerBadges.hidden = false;
   }
 
   function fillDetails(data) {
@@ -828,6 +925,8 @@
       });
       released.hidden = false;
     }
+    fillInfo(data.info || {});
+    fillPlayers((data.info || {}).players || null);
     description.textContent =
       typeof data.description === "string" && data.description
         ? decodeEntities(data.description)

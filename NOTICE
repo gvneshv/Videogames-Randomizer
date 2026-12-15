@@ -43,11 +43,13 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
      Brush Stroke PNGs by Vecteezy - https://www.vecteezy.com/free-png/brush-stroke
    (brush-toggle.png was resized and reduced to its alpha channel to keep it small.) The licence terms on Vecteezy are the authority.
    The small icons (folder, plus, chevrons, pencil, check, trash) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
-   app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
+   app/templates/_icons.html, and so is app/static/icons/store.svg (the Steam store link of the game card). Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
    The badge pictures of the game card are by Icons8 (https://icons8.com), used under its free licence, which asks for a visible link to icons8.com where the
    icons appear; the site's footer carries it on every page. The files are app/static/icons/icons8/*.png (Linux, Mac, Steam Deck, spider, snake, bug, dog, cat,
-   horse, rat, shark, crocodile, the tick and the scales), unmodified; the page uses them as masks, so it paints them in its own theme colours.
+   horse, rat, shark, crocodile, single and multiplayer, the tick and the scales, and the database, tower and atom beside the card's links); the page uses them as
+   masks, so it paints them in its own theme colours. Two are altered: single.png is one gamepad cut out of the multiplayer icon, and tower.png is the coloured
+   PC tower reduced to one colour. The rest are unmodified.
    THEY ARE NOT COVERED BY THIS PROJECT'S LICENCE AND ARE NOT OFFERED FOR REUSE: they remain Icons8's, on Icons8's terms (https://icons8.com/license).
    Anyone who wants them must get them from Icons8.
    The tracks of the "other creatures" badge and the "no" line are drawn for this project, and so are the crooked tick box and the marker tick of the library and
@@ -57,6 +59,7 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation. This project is not affiliated with, endorsed by or sponsored by Valve.
    Game names, cover images and other game-related material shown by the service belong to their respective owners (publishers, developers, Valve).
    They are shown only to help a person identify the games in their own library and are not licensed by this project.
-   Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc. ProtonDB is an independent community project.
+   Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc. ProtonDB is an independent community project. Metacritic and PEGI are the marks of their owners; the card shows their
+   score and age mark as text, as Steam reports them, and uses neither logo.
    This project is not affiliated with, endorsed by or sponsored by Apple or ProtonDB either, and uses none of their logos.
    The wording of these notices is ours, not the owners'; check it against their current terms before launch.

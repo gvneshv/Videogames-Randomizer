@@ -60,6 +60,11 @@ def ddd_stub(monkeypatch):
     async def fake_tags():
         return {19: "Action"}
 
+    async def fake_page(appid):
+        return None
+
+    monkeypatch.setattr(game_details, "get_store_page", fake_page)
+
     monkeypatch.setattr(game_details, "get_store_details", fake_details)
     monkeypatch.setattr(game_details, "get_protondb_tier", fake_tier)
     monkeypatch.setattr(game_details, "get_tag_names", fake_tags)

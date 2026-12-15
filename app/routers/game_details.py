@@ -1,17 +1,20 @@
-"""The game card's data: one JSON answer per game, from our cache or, when it is missing or old, from Steam and ProtonDB.
+"""The game card's data: one JSON answer per game, from our cache or, when it is missing or old, from Steam (two sources) and ProtonDB.
 
 `GET /games/{appid}/details` is for the signed-in person's own games only (the library, hidden or not, or the wishlist): another appid is a 404, like the wishlist's.
 That is not secrecy (the data is public and shared) but a limit on what an account can make our server fetch.
 Steam is asked at most once per game per `DETAILS_MAX_AGE_DAYS` by anyone;
 if Steam is down and an older copy exists, the old copy is served (a card with week-old tags beats no card), otherwise 503 `steam_unavailable`.
-ProtonDB is a best-effort extra (steam/client.get_protondb_tier) and never makes the request fail.
+ProtonDB (steam/client.get_protondb_tier) and the store website's own answer (get_store_page: Metacritic, DLC, PEGI)
+are best-effort extras and never make the request fail.
 No link is stored or sent for the game itself: the page builds those from the appid (static/js/game-card.js).
 Images are sent as full addresses on Valve's hosts, which the Content-Security-Policy allows (app/security.py).
 The cover comes with a fallback (the wide store header): a few games have no tall library image and Steam answers 404 for it.
 The answer may be kept by the person's own browser for `BROWSER_CACHE_SECONDS` (`private`: a shared cache must not hand it to somebody else, since access is per account).
 """
 
+import asyncio
 import datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
@@ -22,7 +25,7 @@ from app.db.session import get_db, run_db
 from app.doesthedogdie.service import flags_for_details
 from app.ratelimit import DETAILS_LIMIT, limiter
 from app.routers.common import CurrentSteamId
-from app.steam.client import SteamRequestError, SteamUnavailableError, get_protondb_tier, get_store_details, get_tag_names
+from app.steam.client import SteamRequestError, SteamUnavailableError, get_protondb_tier, get_store_details, get_store_page, get_tag_names
 
 #: A stored card is trusted this long.
 # Descriptions and tags change rarely, a week keeps the Steam traffic small.
@@ -71,6 +74,22 @@ async def _tag_names(db: Session, tag_ids: list[int]) -> dict[int, str]:
     return names
 
 
+def _info(row: GameDetails) -> dict[str, Any]:
+    """The stored `info` flattened for the page, with "nothing known" for whatever a row does not have."""
+    info = row.info or {}
+    page = info.get("page") or {}
+    return {
+        "developers": info.get("developers") or [],
+        "publishers": info.get("publishers") or [],
+        "reviews": info.get("reviews"),
+        "players": info.get("players"),
+        "metacritic": page.get("metacritic"),
+        "dlc_count": page.get("dlc_count") or 0,
+        "dlc_of": page.get("dlc_of"),
+        "pegi": page.get("pegi"),
+    }
+
+
 @router.get("/games/{appid}/details")
 @limiter.limit(DETAILS_LIMIT)
 async def game_details(request: Request, response: Response, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
@@ -92,7 +111,8 @@ async def game_details(request: Request, response: Response, appid: int, steamid
                 if row is None:
                     raise HTTPException(status_code=404, detail="no_details")  # the store does not know this app: nothing to show
             else:
-                row = await run_db(crud.save_game_details, db, fetched, await get_protondb_tier(appid))
+                tier, store_page = await asyncio.gather(get_protondb_tier(appid), get_store_page(appid))  # independent, so neither waits for the other
+                row = await run_db(crud.save_game_details, db, fetched, tier, store_page)
     assert row is not None
     response.headers["Cache-Control"] = f"private, max-age={BROWSER_CACHE_SECONDS}"
     names = await _tag_names(db, list(row.tag_ids))
@@ -112,6 +132,7 @@ async def game_details(request: Request, response: Response, appid: int, steamid
         # Whether the spider and snake check exists and, if somebody pressed it in the last 30 days, its three badges (null: the card shows the button).
         # Never asks DoesTheDogDie.
         "content_flags": await flags_for_details(db, appid),
+        "info": _info(row),
         "tags": [names[tagid] for tagid in row.tag_ids if tagid in names],
         "fetched_at": row.fetched_at.isoformat(),
     }
