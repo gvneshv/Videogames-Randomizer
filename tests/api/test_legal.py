@@ -122,7 +122,7 @@ def test_every_page_has_the_footer_with_both_links_opening_in_a_new_tab(client, 
 
 
 def test_the_author_link_in_the_footer_opens_safely(client):
-    assert '<a href="https://github.com/gvneshv" target="_blank" rel="noopener">made by gvneshv' in _text(client, "/")
+    assert '<a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv' in _text(client, "/")
 
 
 def test_clearing_the_release_stage_removes_it_and_its_separator(client, monkeypatch):
@@ -161,7 +161,7 @@ EXPECTED_FOLDER_COLUMNS = {"id", "steamid", "name", "created_at"}
 EXPECTED_FOLDER_GAME_COLUMNS = {"folder_id", "appid", "steamid", "added_at"}
 EXPECTED_WISHLIST_COLUMNS = {"steamid", "appid", "priority", "date_added", "included_in_pick"}
 EXPECTED_GAME_COLUMNS = {"appid", "name", "price_usd_cents", "price_fetched_at", "price_original_usd_cents", "price_discount_pct", "price_discount_ends_at"}  # shared by everyone, holds nothing personal
-EXPECTED_GAME_DETAILS_COLUMNS = {"appid", "short_description", "release_date", "windows", "mac", "linux", "deck_category", "protondb_tier", "screenshots", "cover_paths", "tag_ids", "fetched_at"}  # shared, nothing personal
+EXPECTED_GAME_DETAILS_COLUMNS = {"appid", "short_description", "release_date", "windows", "mac", "linux", "deck_category", "protondb_tier", "screenshots", "cover_paths", "info", "tag_ids", "fetched_at"}  # shared, nothing personal
 EXPECTED_GAME_CONTENT_FLAG_COLUMNS = {"appid", "topic_id", "yes", "no", "ddd_item_id", "fetched_at"}  # shared, vote counts only, nothing personal
 EXPECTED_STEAM_TAG_COLUMNS = {"tagid", "name"}  # shared, nothing personal
 
