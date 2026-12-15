@@ -114,6 +114,14 @@
 .game-name:hover { text-decoration: underline dotted; }
 /* The links in the game card: a wrapping row of plain links, with room to hit each one. */
 .card-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+/* A picture before each link's words, painted through a mask in the link's own colour. Decoration: the words say where it goes.
+ * Ours, not the sites' logos (NOTICE, sections 3 and 4). */
+.card-links a[data-site]::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; margin-right: 0.35em; vertical-align: -0.2em; background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.card-links a[data-site="store"]::before { -webkit-mask-image: url("../icons/icons8/steam.png"); mask-image: url("../icons/icons8/steam.png"); }
+.card-links a[data-site="steamdb"]::before { -webkit-mask-image: url("../icons/icons8/database.png"); mask-image: url("../icons/icons8/database.png"); }
+.card-links a[data-site="pcgw"]::before { -webkit-mask-image: url("../icons/icons8/tower.png"); mask-image: url("../icons/icons8/tower.png"); }
+.card-links a[data-site="protondb"]::before { -webkit-mask-image: url("../icons/icons8/atom.png"); mask-image: url("../icons/icons8/atom.png"); }
+@media (forced-colors: active) { .card-links a[data-site]::before { forced-color-adjust: none; background-color: LinkText; } }
 
 /* The game card: a wide, fixed-size dialog (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
  * Colours come from theme tokens only.
@@ -127,6 +135,8 @@
 .dialog.game-card { border: 3px solid transparent; background: linear-gradient(var(--color-surface), var(--color-surface)) padding-box, conic-gradient(from var(--gc-angle), var(--color-accent), transparent 35%, var(--color-accent) 70%, transparent) border-box; animation: gc-spin 5s linear infinite; }
 @keyframes gc-spin { to { --gc-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .dialog.game-card { animation: none; } }
+/* Forced colours drop background gradients, which is what paints this dialog: without a plain background the page behind shows through it. */
+@media (forced-colors: active) { .dialog.game-card { background: Canvas; border-color: CanvasText; animation: none; } }
 .dialog.game-card[open] { display: flex; flex-direction: column; }
 /* The layout takes the height that is left after the Close row and scrolls inside (each column on a wide screen, the whole layout on a narrow one). */
 .gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(11rem, 20rem) minmax(0, 1fr); gap: 1.5rem; }
@@ -176,6 +186,8 @@ span.gc-glyph { background-color: currentColor; -webkit-mask: center / contain n
 .gc-glyph[data-glyph="horse"] { -webkit-mask-image: url("../icons/icons8/horse.png"); mask-image: url("../icons/icons8/horse.png"); }
 .gc-glyph[data-glyph="rat"] { -webkit-mask-image: url("../icons/icons8/rat.png"); mask-image: url("../icons/icons8/rat.png"); }
 .gc-glyph[data-glyph="shark"] { -webkit-mask-image: url("../icons/icons8/shark.png"); mask-image: url("../icons/icons8/shark.png"); }
+.gc-glyph[data-glyph="single"] { -webkit-mask-image: url("../icons/icons8/single.png"); mask-image: url("../icons/icons8/single.png"); }
+.gc-glyph[data-glyph="multi"] { -webkit-mask-image: url("../icons/icons8/multi.png"); mask-image: url("../icons/icons8/multi.png"); }
 .gc-glyph[data-glyph="crocodile"] { -webkit-mask-image: url("../icons/icons8/crocodile.png"); mask-image: url("../icons/icons8/crocodile.png"); }
 /* "Yes" and "partly": a disc in the state's colour with the sign cut out of it in the dialog's colour, and a thin ring to keep it off the subject.
  * The tick file is already such a disc (the sign is a hole in it), so it sits on a dialog-coloured plate; the scales are bare lines, drawn onto a disc of ours. */
@@ -249,6 +261,15 @@ a.gc-badge-btn { text-decoration: none; }
 .dialog .gc-price { margin: 0 0 0.75rem; padding: 0 0 0.6rem; border-bottom: 1px solid var(--color-border); }
 .dialog .gc-price.on-sale { padding: 0.5rem 0.75rem; background: color-mix(in srgb, var(--color-accent) 14%, transparent); font-weight: 600; }
 .gc-released, .gc-note { margin: 0 0 0.6rem; color: var(--color-muted); }
+/* The facts and the player badges share a line while both fit; the badges move under the list on a narrow card. */
+.gc-facts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.8rem 2rem; margin: 0 0 0.8rem; }
+.gc-players { display: flex; gap: 1rem; margin: 0; }
+.gc-players[hidden] { display: none; }
+/* Developer, publisher, reviews and the like: names in one column, values in the other. */
+.gc-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.15rem 0.9rem; flex: 0 1 auto; min-width: 0; margin: 0; font-size: 0.9rem; }
+.gc-info[hidden] { display: none; }
+.gc-info dt { color: var(--color-muted); }
+.gc-info dd { margin: 0; overflow-wrap: anywhere; }
 .gc-description { max-height: 9rem; margin: 0 0 0.8rem; padding-right: 0.4rem; overflow: auto; overflow-wrap: anywhere; }
 /* The screenshot strip: one row of small pictures, scrolled sideways by the arrows (or a swipe, or the scrollbar), each opens the larger view. */
 .gc-shots { position: relative; margin: 0 0 0.8rem; }
