@@ -308,7 +308,7 @@ def test_the_cards_price_row_is_ruled_off_and_highlighted_on_sale(client):
 
 
 def rows_data(html: str) -> dict[str, tuple[str, str, str]]:
-    found = re.findall(r'<li data-appid="(\d+)" data-order="(\d+)" data-cents="(\d*)" data-off="(\d*)">', html)
+    found = re.findall(r'<li data-appid="(\d+)" data-order="(\d+)" data-cents="(\d*)" data-off="(\d*)" data-added="\d*">', html)
     return {appid: (order, cents, off) for appid, order, cents, off in found}
 
 
@@ -335,8 +335,8 @@ def test_the_sort_buttons_wait_for_the_script_and_name_their_directions(client, 
     bar = html.split('id="wishlist-sort"')[1].split("</div>")[0]
 
     assert " hidden>" in bar.split("\n")[0]
-    assert re.findall(r'data-sort="(\w+)" data-first="(\w+)"', bar) == [("name", "asc"), ("cents", "asc"), ("off", "desc")]
-    assert bar.count("data-label-asc=") == 3 and bar.count("data-label-desc=") == 3 and bar.count("data-unavailable=") == 2
+    assert re.findall(r'data-sort="(\w+)" data-first="(\w+)"', bar) == [("name", "asc"), ("cents", "asc"), ("off", "desc"), ("added", "desc")]
+    assert bar.count("data-label-asc=") == 4 and bar.count("data-label-desc=") == 4 and bar.count("data-unavailable=") == 3
     assert "refreshSortButtons();\n    applySearch();" in WISHLIST_JS.replace("\r\n", "\n")
 
 
@@ -350,3 +350,24 @@ def test_the_sort_direction_is_shown_with_the_panels_own_chevrons(client, db):
         assert 'd="m18 15-6-6-6 6"' in up.split("</span>")[0] and 'd="m6 9 6 6 6-6"' in down.split("</span>")[0]
     assert ".wishlist-sort .sort-up, .wishlist-sort .sort-down { display: none;" in css
     assert '[aria-pressed="true"][data-direction="asc"] .sort-up' in css and '[aria-pressed="true"][data-direction="desc"] .sort-down' in css
+
+
+def test_each_row_carries_the_moment_steam_says_it_was_wishlisted(client, db):
+    """data-added is whole seconds since 1970 (UTC), the number the "Added" button sorts by; empty when Steam gave no date."""
+    add_wishlist(db, [(1, "Apple", 100)])
+    crud.sync_wishlist(db, ME, [WishlistEntry(1, 0, datetime.datetime(2026, 1, 2)), WishlistEntry(2, 0, None)],
+                       [StoreItem(1, "Apple", 100), StoreItem(2, "Dated never", 200)], cap=1000)
+    added = dict(re.findall(r'<li data-appid="(\d+)"[^>]*data-added="(\d*)"', panel(page(client))))
+
+    assert added == {"1": str(int(datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc).timestamp())), "2": ""}
+
+
+def test_the_list_starts_on_the_biggest_sale_until_a_sort_is_pressed():
+    """The browser applies it (checked there); pinned here: it runs at load and after fresh prices, never over the person's own choice,
+    and without any sale it leaves the alphabetical order alone."""
+    js = WISHLIST_JS.replace("\r\n", "\n")
+    assert "refreshSummary();\n  applyDefaultSort();\n  if (list.dataset.pricesStale !== undefined) {" in js
+    assert "applyDefaultSort();\n    refreshSortButtons();\n  }\n\n  /* ---- ticks ---- */" in js
+    assert "function applyDefaultSort() {\n    if (sortChosen) {\n      return;\n    }" in js
+    assert "      sortChosen = true;\n" in js
+    assert 'return b.dataset.sort === "off";' in js and 'sortRows("off", button.dataset.direction);' in js

@@ -5,6 +5,7 @@ Slice 4 made the index a panel layout: the library list beside the main panel, w
 and the user's Steam display name instead of the raw SteamID.
 """
 
+import datetime
 import logging
 from pathlib import Path
 
@@ -104,6 +105,9 @@ async def index_context(db: Session, steamid: str | None) -> dict:
                 "appid": game.appid,
                 "name": game.name,
                 "ticked": game.included_in_pick,
+                # When Steam says it was wishlisted, as whole seconds since 1970 for the "Added" sort button; None when Steam gave no date.
+                # The column is naive UTC, so it is made aware before it is turned into a timestamp.
+                "added": int(game.date_added.replace(tzinfo=datetime.timezone.utc).timestamp()) if game.date_added else None,
                 **price_parts(game.price_usd_cents, game.price_original_usd_cents, game.price_discount_pct, game.price_discount_ends_at),
             }
             for game in wished

@@ -40,13 +40,25 @@
     </li>
 {% endmacro %}
 
+{% macro search_box(id, placeholder, label, hide=false) %}
+    {# A search field with a "clear" button inside its right edge.
+    The button is only SHOWN while the field has text (css/library.css, :placeholder-shown),
+    so nothing has to keep the two in step, even when script empties the field; js/search-clear.js does the click.
+    `hide` hides the whole box (the wishlist's, while the list is empty). #}
+    <div class="search-box"{% if hide %} hidden{% endif %}>
+        <input type="search" id="{{ id }}" class="search" placeholder="{{ placeholder }}" aria-label="{{ label }}" autocomplete="off">
+        <button type="button" class="search-clear" aria-label="Clear the search" title="Clear the search">{{ icon("x") }}</button>
+    </div>
+{% endmacro %}
+
 {% macro wishlist_row(game, order) %}
     {# One wishlist game: a tick (is it a candidate for "Next I'm buying"), the name, its price if Steam gave one, and the "Bought" button.
        The tick saves by itself a moment after it is changed (wishlist.js, POST /wishlist/ticks); there is no Apply here.
        The name is always text, never markup (Jinja escapes it). #}
     {# data-order is the alphabetical place the server gave the row (Python's casefold, which script cannot reproduce),
-    and data-cents / data-off are the price shown and the running discount, empty when there is none: all three are only for the sort buttons (wishlist.js). #}
-    <li data-appid="{{ game.appid }}" data-order="{{ order }}" data-cents="{{ game.cents if game.cents is not none else '' }}" data-off="{{ game.off or '' }}">
+    and data-cents / data-off / data-added are the price shown, the running discount and the moment Steam says the game was wishlisted (seconds since 1970),
+    empty when there is none: all four are only for the sort buttons (wishlist.js). #}
+    <li data-appid="{{ game.appid }}" data-order="{{ order }}" data-cents="{{ game.cents if game.cents is not none else '' }}" data-off="{{ game.off or '' }}" data-added="{{ game.added or '' }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if game.ticked %} checked{% endif %}>
             <span class="wishlist-name game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
@@ -112,8 +124,7 @@
                     <span class="library-active" title="&quot;Pick a game for me&quot; picks from your whole library, because no folder is open">active</span>
                 </div>
                 <div class="panel-body" id="library-body">
-                    <input type="search" id="library-search" class="search" placeholder="Search your games…"
-                           aria-label="Search your games" autocomplete="off">
+                    {{ search_box("library-search", "Search your games…", "Search your games") }}
                     <div class="library-bar">
                         <button type="button" class="btn" id="select-all">Select all</button>
                         <button type="button" class="btn" id="select-none">Deselect all</button>
@@ -264,7 +275,7 @@
             {# Under the heading, like the library's (so the two panels read the same way).
             Narrows the list below as you type (wishlist.js).
             It only hides rows: the ticks, the counts and "Next I'm buying" still work on the whole wishlist. #}
-            <input type="search" id="wishlist-search" class="search" placeholder="Search your wishlist&hellip;" aria-label="Search your wishlist" autocomplete="off"{% if not wishlist %} hidden{% endif %}>
+            {{ search_box("wishlist-search", "Search your wishlist…", "Search your wishlist", hide=not wishlist) }}
             {# Sorting happens in the browser, so without script there are no buttons (wishlist.js shows them).
                A button that cannot sort anything is disabled and says why.
                Each button carries both chevrons (the panels' own icons); css/library.css shows the one for the direction in use. #}
@@ -273,7 +284,9 @@
                 <button type="button" class="btn" data-sort="cents" data-first="asc" data-label-asc="Price, cheapest first" data-label-desc="Price, dearest first"
                         data-unavailable="No game on your wishlist has a price" aria-pressed="false">Price<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
                 <button type="button" class="btn" data-sort="off" data-first="desc" data-label-asc="Sale, smallest first" data-label-desc="Sale, biggest first"
-                        data-unavailable="No game on your wishlist is on sale" aria-pressed="false">Biggest sale<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
+                        data-unavailable="No game on your wishlist is on sale" aria-pressed="false">Sale<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
+                <button type="button" class="btn" data-sort="added" data-first="desc" data-label-asc="Added, oldest first" data-label-desc="Added, newest first"
+                        data-unavailable="Steam gave no date for any game on your wishlist" aria-pressed="false">Added<span class="sort-up">{{ icon("chevron-up") }}</span><span class="sort-down">{{ icon("chevron-down") }}</span></button>
             </div>
             <p class="library-meta">
                 {# Live count, filled in by wishlist.js from data-count-format; the last line is the progress/status line (same pattern as the library's). #}
@@ -340,6 +353,7 @@
         {% endif %}
     {% endif %}
     <script src="/static/js/auto-open-dialog.js" defer></script>
+    <script src="/static/js/search-clear.js" defer></script>
     {% if account_id %}<script src="/static/js/account-id.js" defer></script>{% endif %}
     {% if steamid %}
         {# One dialog for everything wishlist.js has to say (a pick, an error, the outcome of "Bought"):
@@ -379,7 +393,7 @@
                 data-loading="Loading details..." data-failed="The details could not be loaded." data-unavailable="Steam did not answer, so the details could not be loaded. Try again in a moment."
                 data-no-description="Steam has no description for this game." data-released="Released {year}" data-no-cover="No cover available"
                 data-info-developer="Developer" data-info-publisher="Publisher" data-info-reviews="Steam reviews" data-info-reviews-value="{label} ({percent}% of {count})"
-                data-info-dlc="DLC" data-info-dlc-count="{count} on the Steam store" data-info-dlc-of="An add-on for {game}" data-info-metacritic="Metacritic" data-info-age="Age rating" data-info-pegi="PEGI {rating}"
+                data-info-dlc="DLC" data-info-dlc-count="{count} on the Steam store" data-dlc-more="and {count} more on the Steam store" data-dlc-open="Show the add-ons" data-info-dlc-of="An add-on for {game}" data-info-metacritic="Metacritic" data-info-age="Age rating" data-info-pegi="PEGI {rating}"
                 data-cap-single="Single-player" data-badge-single="Has a single-player mode" data-badge-no-single="Steam lists no single-player mode" data-badge-single-unknown="Single-player: no data"
                 data-cap-multi="Multiplayer" data-badge-multi="Has a multiplayer or co-op mode" data-badge-no-multi="Steam lists no multiplayer mode" data-badge-multi-unknown="Multiplayer: no data"
                 data-cap-linux="Linux" data-cap-mac="Mac" data-cap-deck="Steam Deck"
@@ -464,6 +478,16 @@
                 <button type="button" class="btn btn-primary" id="game-card-creatures-close">Close</button>
             </div>
         </dialog>
+        {# The DLC row's pop-up: one line per add-on (cover, name, link to its store page), filled by the script.
+        A second modal on top of the card, like the one above. #}
+        <dialog id="game-card-dlc" class="dialog" aria-labelledby="game-card-dlc-title">
+            <h2 id="game-card-dlc-title">DLC</h2>
+            <ul class="gc-dlc" id="game-card-dlc-list"></ul>
+            <p class="gc-credit" id="game-card-dlc-more" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-primary" id="game-card-dlc-close">Close</button>
+            </div>
+        </dialog>
         {# The larger view of one screenshot, opened from the strip. A second modal on top of the card: Escape closes only this one. #}
         <dialog id="game-card-lightbox" class="dialog game-lightbox">
             <div class="gc-lb-stage">
@@ -533,7 +557,7 @@
                     <span class="field-label">Folder name</span>
                     <input type="text" id="folder-name-input" class="text-input" maxlength="{{ folder_name_max }}" autocomplete="off" spellcheck="false">
                 </label>
-                <input type="search" id="folder-games-search" class="search" placeholder="Search your games&hellip;" aria-label="Search your games" autocomplete="off">
+                {{ search_box("folder-games-search", "Search your games…", "Search your games") }}
                 <p class="dialog-count" id="folder-games-count"></p>
                 <ul id="folder-games-list" class="choice-list"></ul>
                 <p id="folder-games-no-matches" hidden>No games match your search.</p>

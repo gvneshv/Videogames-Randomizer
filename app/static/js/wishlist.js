@@ -7,8 +7,11 @@
  * - The wishlist panel is rendered by the server (so it lists the games before any script runs):
  *   this script only changes it after something the person did, a tick or "Bought".
  * - The sort buttons only reorder the rows already on the page (no request).
- *   One sort at a time, each press of the active button turns it round, games without a price or a sale stay at the bottom both ways,
- *   and nothing is remembered: a reload brings the alphabetical list back.
+ *   One sort at a time, each press of the active button turns it round,
+ *   games without a value (a price, a sale, a date) stay at the bottom both ways, and nothing is remembered.
+ *   Until the person presses a sort button the list is shown by the "Sale" button's order (biggest discount first)
+ *   whenever any game is on sale (and alphabetically when none is),
+ *   which is also applied again once fresh prices arrive, so a sale that was not known at page load still brings its games to the top.
  * - When the server marked the list as holding old prices (data-prices-stale), the script asks for fresh ones once (POST /wishlist/prices)
  *   and updates the price and sale of each row in place.
  *   It is silent either way: if it fails, the old prices stay.
@@ -139,7 +142,8 @@
       li.hidden = !match;
       shown += match ? 1 : 0;
     });
-    search.hidden = rows.length === 0;
+    /* The field sits in a .search-box (with its clear button): the box is what hides. */
+    search.closest(".search-box").hidden = rows.length === 0;
     noMatches.hidden = rows.length === 0 || shown > 0;
   }
   if (search) {
@@ -152,7 +156,10 @@
     ? Array.prototype.slice.call(sortBar.querySelectorAll("button[data-sort]"))
     : [];
 
-  /* The number a row is sorted by, or null when it has none (no price, no running sale). */
+  /* True once the person has pressed a sort button: from then on the default below never touches the order. */
+  var sortChosen = false;
+
+  /* The number a row is sorted by, or null when it has none (no price, no running sale, no date). */
   function sortValue(li, key) {
     if (key === "name") {
       return Number(li.dataset.order);
@@ -214,12 +221,40 @@
     });
   }
 
+  /* The order the list starts in: the biggest discount first, when some game is on sale.
+   * Without a sale there is nothing to rank, so the server's alphabetical order stays. */
+  function applyDefaultSort() {
+    if (sortChosen) {
+      return;
+    }
+    var button = sortButtons.filter(function (b) {
+      return b.dataset.sort === "off";
+    })[0];
+    var onSale =
+      button &&
+      Array.from(list.querySelectorAll("li[data-appid]")).some(function (li) {
+        return sortValue(li, "off") !== null;
+      });
+    if (!onSale) {
+      return;
+    }
+    sortButtons.forEach(function (other) {
+      delete other.dataset.direction;
+    });
+    button.dataset.direction = button.dataset.first;
+    var scrolled = list.scrollTop;
+    sortRows("off", button.dataset.direction);
+    list.scrollTop = scrolled;
+    refreshSortButtons();
+  }
+
   if (sortBar) {
     sortBar.addEventListener("click", function (event) {
       var button = event.target.closest("button[data-sort]");
       if (!button || button.disabled) {
         return;
       }
+      sortChosen = true;
       var current = button.dataset.direction;
       var direction = !current
         ? button.dataset.first
@@ -543,6 +578,7 @@
       sortRows(active.dataset.sort, active.dataset.direction);
       list.scrollTop = scrolled;
     }
+    applyDefaultSort();
     refreshSortButtons();
   }
 
@@ -649,6 +685,7 @@
     }
   });
   refreshSummary();
+  applyDefaultSort();
   if (list.dataset.pricesStale !== undefined) {
     refreshPrices();
   }
