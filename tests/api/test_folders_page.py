@@ -661,10 +661,11 @@ def test_the_key_lines_are_set_apart_and_the_content_warnings_sit_under_the_avai
 
 
 def test_the_wishlist_has_a_search_that_only_hides_rows():
-    assert re.search(r'<input type="search" id="wishlist-search" class="search"[^>]*aria-label="Search your wishlist"', INDEX)
+    assert re.search(r'\{\{ search_box\("wishlist-search", [^)]*"Search your wishlist"', INDEX)
     assert 'id="wishlist-no-matches" class="wishlist-note" hidden' in INDEX
     wishlist_js = (ROOT / "app" / "static" / "js" / "wishlist.js").read_text(encoding="utf-8")
     assert has_in(wishlist_js, "li.hidden = !match;", 'search.addEventListener("input", applySearch);', "applySearch();\n    if (fetched !== undefined) {")
+    assert 'search.closest(".search-box").hidden = rows.length === 0;' in wishlist_js  # the field's box hides, so the clear button goes with it
 
 def test_the_cover_starts_from_the_appid_and_falls_back_to_the_header_image():
     """The script starts loading the cover before the answer arrives, so its two addresses must be the server's."""
@@ -722,7 +723,7 @@ def test_a_card_opened_by_a_pick_starts_hidden_and_a_pick_looks_the_game_up_in_t
 
 def test_the_wishlist_search_sits_under_the_heading_like_the_librarys():
     panel = INDEX[INDEX.index('<h2 id="wishlist-title">'):INDEX.index('<ul id="wishlist"')]
-    assert panel.index('id="wishlist-search"') < panel.index('class="library-meta"') < panel.index('id="wishlist-limit"')
+    assert panel.index('search_box("wishlist-search"') < panel.index('class="library-meta"') < panel.index('id="wishlist-limit"')
 
 
 def test_the_loader_draws_with_the_shipped_subset_font_and_every_character_is_in_it():
@@ -839,3 +840,19 @@ def test_the_facts_under_the_title_have_their_words_in_the_template_and_no_row_f
     assert ".gc-info[hidden] { display: none; }" in css  # `display: grid` would otherwise beat the hidden attribute
     assert "@media (forced-colors: active) { .dialog.game-card { background: Canvas;" in css
 
+
+
+def test_the_dlc_row_opens_a_pop_up_of_add_ons_and_an_add_on_links_to_its_base_game():
+    for element in ("game-card-dlc", "game-card-dlc-list", "game-card-dlc-more", "game-card-dlc-close"):
+        assert f'id="{element}"' in INDEX and f'getElementById("{element}")' in GAME_CARD_JS, element
+    assert 'data-dlc-more="and {count} more on the Steam store"' in INDEX and "data-dlc-open=" in INDEX
+    # only a list that has names opens anything; each line is a link built from the id (never from the name), opened in a new tab without the opener
+    assert has("if (names.length) {", "dlcDialog.showModal();", "fillDlc(names, info.dlc_count);")
+    assert has("link.href = address;", "name.textContent = entry.name;")
+    assert has('link.target = "_blank"; link.rel = "noopener noreferrer"; var image = document.createElement("img");')  # an add-on line
+    assert has('baseLink.rel = "noopener noreferrer";')
+    assert has("var base = storeAddress(info.dlc_of_appid);")
+    assert has("fill(text.infoDlcOf, { game: info.dlc_of })")
+    assert has("baseLink")
+    assert has("Number.isInteger(appid) && appid > 0")  # an id that is not a whole number never becomes an address
+    assert has("dlcDialog.close();", "event.target === dlcDialog")
