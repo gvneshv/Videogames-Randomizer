@@ -38,7 +38,8 @@ def db():
 
 @pytest.fixture
 def steam(monkeypatch):
-    state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0, "page": None, "page_calls": 0}
+    state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0, "page": None, "page_calls": 0,
+             "dlc_names": {501: "Expansion One", 502: "Soundtrack"}, "dlc_error": None, "dlc_calls": []}
 
     async def fake_details(appid):
         state["details_calls"] += 1
@@ -62,6 +63,14 @@ def steam(monkeypatch):
         return state["page"]
 
     monkeypatch.setattr(game_details, "get_store_page", fake_page)
+
+    async def fake_items(appids):
+        state["dlc_calls"].append(list(appids))
+        if state["dlc_error"]:
+            raise state["dlc_error"]
+        return [StoreItem(appid, state["dlc_names"].get(appid), None) for appid in appids if appid in state["dlc_names"]]
+
+    monkeypatch.setattr(game_details, "get_store_items", fake_items)
     monkeypatch.setattr(game_details, "get_protondb_tier", fake_tier)
     monkeypatch.setattr(game_details, "get_tag_names", fake_tags)
     monkeypatch.setattr(game_details, "_tags_asked_at", None)
@@ -269,20 +278,22 @@ def test_a_missing_name_is_asked_again_once_a_day_has_passed(client, steam, monk
     assert steam["tag_calls"] == 2
 
 
-NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "dlc_count": 0, "dlc_of": None, "pegi": None}
-PAGE = {"metacritic": 96, "dlc_count": 2, "dlc_of": None, "pegi": "16"}
+NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "dlc_count": 0, "dlc": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+# What steam.client.parse_store_page gives (a fresh dict each time: the router swaps `dlc_ids` for the names), and what the card is then sent.
+PAGE = {"metacritic": 96, "dlc_count": 2, "dlc_ids": [501, 502], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
+SENT = {"metacritic": 96, "dlc_count": 2, "dlc": [{"appid": 501, "name": "Expansion One"}, {"appid": 502, "name": "Soundtrack"}], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
 REVIEWS = {"label": "Overwhelmingly Positive", "count": 900, "percent": 97}
 
 
 def test_the_facts_under_the_title_are_stored_and_sent(client, steam):
     players = {"single": True, "multi": False}
     steam["details"] = DETAILS._replace(developers=("Valve",), publishers=("Valve", "Sierra"), reviews=REVIEWS, players=players)
-    steam["page"] = PAGE
+    steam["page"] = dict(PAGE)
 
     first, second = client.get("/games/10/details").json(), client.get("/games/10/details").json()
 
-    assert first["info"] == second["info"] == {"developers": ["Valve"], "publishers": ["Valve", "Sierra"], "reviews": REVIEWS, "players": players, **PAGE}
-    assert steam["page_calls"] == 1  # a fresh row asks nobody
+    assert first["info"] == second["info"] == {"developers": ["Valve"], "publishers": ["Valve", "Sierra"], "reviews": REVIEWS, "players": players, **SENT}
+    assert steam["page_calls"] == 1 and steam["dlc_calls"] == [[501, 502]]  # a fresh row asks nobody, and the names cost one call
 
 
 def test_a_game_with_nothing_to_say_gets_empty_facts_not_missing_ones(client, steam):
@@ -290,7 +301,7 @@ def test_a_game_with_nothing_to_say_gets_empty_facts_not_missing_ones(client, st
 
 
 def test_a_store_website_that_does_not_answer_leaves_what_it_said_last_time(client, steam, db):
-    steam["page"] = PAGE
+    steam["page"] = dict(PAGE)
     client.get("/games/10/details")
     db.get(GameDetails, 10).fetched_at = datetime.datetime(2000, 1, 1)
     db.commit()
@@ -315,3 +326,53 @@ def test_a_row_from_before_the_facts_reads_as_nothing_known(client, steam, db):
 
     assert response.status_code == 200 and response.json()["info"] == NOTHING_KNOWN
 
+
+
+def test_an_add_that_steam_does_not_name_is_left_out_of_the_list_but_counted(client, steam):
+    steam["page"] = dict(PAGE)
+    steam["dlc_names"] = {502: "Soundtrack"}
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert info["dlc_count"] == 2 and info["dlc"] == [{"appid": 502, "name": "Soundtrack"}]
+
+
+def test_when_the_names_cannot_be_had_the_card_opens_without_them_and_asks_again_next_time(client, steam):
+    steam["page"] = dict(PAGE)
+    steam["dlc_error"] = SteamUnavailableError("down")
+    first = client.get("/games/10/details").json()["info"]
+    steam["dlc_error"] = None
+    steam["page"] = dict(PAGE)
+    second = client.get("/games/10/details").json()["info"]
+
+    assert first["dlc_count"] == 2 and first["dlc"] == []  # the count still shows, plain
+    assert steam["page_calls"] == 2 and second["dlc"] == SENT["dlc"]  # a row without names is not "fresh"
+
+
+def test_a_game_without_add_ons_asks_for_no_names(client, steam):
+    steam["page"] = {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+    client.get("/games/10/details")
+
+    assert steam["dlc_calls"] == []
+
+
+def test_an_add_on_sends_its_base_game_and_its_id(client, steam):
+    steam["page"] = {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "Half-Life", "dlc_of_appid": 70, "pegi": None}
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert info["dlc_of"] == "Half-Life" and info["dlc_of_appid"] == 70
+
+
+def test_a_row_saved_before_the_list_existed_is_refreshed_at_its_next_opening(client, steam, db):
+    """Counted add-ons without names, or a base game without its id, are the old shape: waiting a week would leave the pop-up dead for games already seen."""
+    steam["page"] = dict(PAGE)
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    row.info = {**row.info, "page": {"metacritic": 96, "dlc_count": 2, "dlc_of": None, "pegi": "16"}}
+    db.commit()
+    steam["page"] = dict(PAGE)
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert steam["page_calls"] == 2 and info["dlc"] == SENT["dlc"]

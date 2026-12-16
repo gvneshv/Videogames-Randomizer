@@ -198,14 +198,22 @@ ELDEN = {"metacritic": {"score": 94, "url": "https://www.metacritic.com/x"}, "dl
 
 
 def test_the_store_page_gives_the_score_the_add_on_count_and_the_pegi_mark():
-    assert steam_client.parse_store_page(ELDEN) == {"metacritic": 94, "dlc_count": 3, "dlc_of": None, "pegi": "16"}
+    assert steam_client.parse_store_page(ELDEN) == {"metacritic": 94, "dlc_count": 3, "dlc_ids": [3655690, 2778590, 2778580], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
     add_on = {"fullgame": {"appid": "1245620", "name": "ELDEN RING"}, "ratings": {"esrb": {}}}
-    assert steam_client.parse_store_page(add_on) == {"metacritic": None, "dlc_count": 0, "dlc_of": "ELDEN RING", "pegi": None}
+    assert steam_client.parse_store_page(add_on) == {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "ELDEN RING", "dlc_of_appid": 1245620, "pegi": None}
 
 
 @pytest.mark.parametrize("data", [{}, {"metacritic": {"score": "95"}, "dlc": "1", "fullgame": {"name": 5}, "ratings": {"pegi": {"rating": "17"}}}, {"metacritic": {"score": 0}, "ratings": None}])
 def test_what_the_store_page_does_not_say_or_says_oddly_is_nothing(data):
-    assert steam_client.parse_store_page(data) == {"metacritic": None, "dlc_count": 0, "dlc_of": None, "pegi": None}
+    assert steam_client.parse_store_page(data) == {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+
+
+def test_add_on_ids_are_numbers_once_each_and_only_the_first_few_are_listed():
+    data = {"dlc": [5, "6", True, 5, 0, -1, None, 7.5, *range(100, 160)], "fullgame": {"appid": 3.5, "name": "X"}}
+    page = steam_client.parse_store_page(data)
+
+    assert page["dlc_count"] == 62 and page["dlc_ids"][:3] == [5, 6, 100] and len(page["dlc_ids"]) == steam_client.MAX_DLC_LISTED
+    assert page["dlc_of_appid"] is None and steam_client.parse_store_page({"fullgame": {"appid": "0070"}})["dlc_of_appid"] == 70
 
 
 def test_the_store_page_is_asked_for_one_app_and_read(monkeypatch):
@@ -250,4 +258,3 @@ def test_player_modes_come_from_the_category_numbers(ids, expected):
     details = parse_store_details({**ITEM, "categories": {"supported_player_categoryids": ids}})
 
     assert details is not None and details.players == expected
-

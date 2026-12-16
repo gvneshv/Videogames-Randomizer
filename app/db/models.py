@@ -139,7 +139,7 @@ class GameDetails(Base):
     tag_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     # The facts under the card's title, one object because they are only ever read and replaced together and none is queried on:
     # {"developers": [str], "publishers": [str], "reviews": {"label", "count", "percent"} | null, "players": {"single", "multi"} | null,
-    #  "page": {"metacritic", "dlc_count", "dlc_of", "pegi"} | null (null: appdetails has never answered for this game)}.
+    #  "page": {"metacritic", "dlc_count", "dlc": [{"appid", "name"}], "dlc_of", "dlc_of_appid", "pegi"} | null (null: appdetails has never answered for this game)}.
     # NULL: a row from before the column.
     info: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

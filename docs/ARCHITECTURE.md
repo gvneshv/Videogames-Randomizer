@@ -497,6 +497,8 @@ It is derived data: if the volume is lost, users regenerate it.
       The facts under the title (developer, publisher, review summary, DLC, Metacritic, PEGI) and the two player badges are one JSON column, `game_details.info`.
       Developer, publisher, reviews and player modes come from the same `GetItems` answer as the rest. Metacritic, DLC and PEGI come from the store website's
       `appdetails` (`get_store_page`): undocumented, one app per request and rate limited, so it is best effort and a failure keeps what it said before.
+      The add-ons' NAMES are not in `appdetails` (ids only): the router asks `GetItems` once for the first 50 and stores `page.dlc` (`[{appid, name}]`); the DLC pop-up and a DLC's link to
+      its base game (`dlc_of_appid`) read that. A row that has a DLC count but no `dlc` key (saved before the list existed, or the name lookup failed) counts as stale, so it is refreshed at its next opening.
       Steam omits what it does not have, and the card then shows no row: no "unknown" lines and no zeros.
       The cover is a tall box. The page tries, in order: the address that worked for this game earlier in the page's life, the fixed library image (`COVER_URL`), the addresses Steam itself names for the game (`cover_more` in the answer,
       from `game_details.cover_paths`), the fixed wide header (`HEADER_URL`), and then shows a "no cover" box. The fixed addresses are not enough: **newer games keep their images in a hash-named folder**

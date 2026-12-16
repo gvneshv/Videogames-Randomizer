@@ -9,7 +9,8 @@
  *   The links are only links: nothing is loaded from those sites, and a visit starts only when the person follows one.
  *   Their addresses are built from the appid here (STORE_PAGES), so a name never ends up inside an address.
  * - from the server, filled in when it answers: GET /games/{appid}/details (app/routers/game_details.py) gives the cover, platforms, Steam Deck and ProtonDB ratings,
- *   the facts under the title (developer, publisher, reviews, DLC, Metacritic, age rating), the description, the screenshots and the tags.
+ *   the facts under the title (developer, publisher, reviews, DLC, Metacritic, age rating;
+ *   the DLC row opens a pop-up listing the add-ons, and an add-on's row links to its base game), the description, the screenshots and the tags.
  *   Until then the card says it is loading; if the request fails it says so and keeps everything else.
  *   Images are accepted only from Valve's two image hosts (IMAGE_HOSTS, the same two the Content-Security-Policy allows in app/security.py),
  *   so a changed answer cannot point the page elsewhere.
@@ -86,6 +87,10 @@
   var creatureDialog = document.getElementById("game-card-creatures");
   var creatureList = document.getElementById("game-card-creatures-list");
   var creatureClose = document.getElementById("game-card-creatures-close");
+  var dlcDialog = document.getElementById("game-card-dlc");
+  var dlcList = document.getElementById("game-card-dlc-list");
+  var dlcMore = document.getElementById("game-card-dlc-more");
+  var dlcClose = document.getElementById("game-card-dlc-close");
   var creatureLegend = document.getElementById("game-card-creatures-legend");
   /* The game's page on DoesTheDogDie.com, or null when the answer has no item (not found there, or not checked yet): a link is shown only when its page exists. */
   var dddUrl = null;
@@ -827,12 +832,57 @@
     note.textContent = message || "";
   }
 
-  function infoRow(label, value) {
+  /* `control` (optional) is a button or link that carries the value, instead of plain text. */
+  function infoRow(label, value, control) {
     var term = document.createElement("dt");
     term.textContent = label;
     var definition = document.createElement("dd");
-    definition.textContent = value;
+    if (control) {
+      control.textContent = value;
+      definition.appendChild(control);
+    } else {
+      definition.textContent = value;
+    }
     infoList.append(term, definition);
+  }
+
+  /* The store page of a game by its app id, or null when the id is not a whole number (the answer is data, not trusted to be well-formed). */
+  function storeAddress(appid) {
+    return Number.isInteger(appid) && appid > 0
+      ? fill(STORE_PAGES[0].url, { appid: String(appid) })
+      : null;
+  }
+
+  /* The DLC pop-up: a line for each add-on the server named, with its store header as a cover (a missing one simply hides). */
+  function fillDlc(list, total) {
+    dlcList.replaceChildren();
+    list.forEach(function (entry) {
+      var address = storeAddress(entry && entry.appid);
+      if (!address || typeof entry.name !== "string") {
+        return;
+      }
+      var item = document.createElement("li");
+      var link = document.createElement("a");
+      link.href = address;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      var image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.src = fill(HEADER_URL, { appid: String(entry.appid) });
+      image.addEventListener("error", function () {
+        image.hidden = true;
+      });
+      var name = document.createElement("span");
+      name.textContent = entry.name;
+      link.append(image, name);
+      item.appendChild(link);
+      dlcList.appendChild(item);
+    });
+    var rest = total - dlcList.children.length;
+    dlcMore.hidden = rest <= 0;
+    dlcMore.textContent =
+      rest > 0 ? fill(text.dlcMore, { count: String(rest) }) : "";
   }
 
   /* The facts under the title.
@@ -861,11 +911,40 @@
       );
     }
     if (info.dlc_of) {
-      infoRow(text.infoDlc, fill(text.infoDlcOf, { game: info.dlc_of }));
+      /* An add-on names its base game, as a link to that game's store page when the id is known. */
+      var base = storeAddress(info.dlc_of_appid);
+      var baseLink = null;
+      if (base) {
+        baseLink = document.createElement("a");
+        baseLink.className = "gc-info-link";
+        baseLink.href = base;
+        baseLink.target = "_blank";
+        baseLink.rel = "noopener noreferrer";
+      }
+      infoRow(
+        text.infoDlc,
+        fill(text.infoDlcOf, { game: info.dlc_of }),
+        baseLink,
+      );
     } else if (info.dlc_count > 0) {
+      var names = Array.isArray(info.dlc) ? info.dlc : [];
+      var opener = null;
+      if (names.length) {
+        /* Only a list that has names is worth a pop-up; without them (Steam did not answer) the count stays plain text. */
+        opener = document.createElement("button");
+        opener.type = "button";
+        opener.className = "gc-info-link";
+        opener.title = text.dlcOpen;
+        opener.setAttribute("aria-haspopup", "dialog");
+        opener.addEventListener("click", function () {
+          fillDlc(names, info.dlc_count);
+          dlcDialog.showModal();
+        });
+      }
       infoRow(
         text.infoDlc,
         fill(text.infoDlcCount, { count: String(info.dlc_count) }),
+        opener,
       );
     }
     if (typeof info.metacritic === "number") {
@@ -1055,6 +1134,14 @@
 
   creatureClose.addEventListener("click", function () {
     creatureDialog.close();
+  });
+  dlcClose.addEventListener("click", function () {
+    dlcDialog.close();
+  });
+  dlcDialog.addEventListener("click", function (event) {
+    if (event.target === dlcDialog) {
+      dlcDialog.close();
+    }
   });
   /* As with the larger view: a click on the dark area around the pop-up closes it. */
   creatureDialog.addEventListener("click", function (event) {

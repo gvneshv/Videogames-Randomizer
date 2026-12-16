@@ -472,20 +472,37 @@ async def get_store_details(appid: int) -> StoreDetails | None:
     return None
 
 
+#: The most add-ons whose names are looked up for one game (the rest are only counted): a few games have hundreds,
+#: and the list is a pop-up, not a catalogue; it also bounds the Steam calls one card can cost.
+MAX_DLC_LISTED = 50
+
+
+def _appid_of(value: Any) -> int | None:
+    """An app id as Steam writes it in `appdetails`: a number, or (for `fullgame.appid`) the same number as a string of digits."""
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
 def parse_store_page(data: dict[str, Any]) -> dict[str, Any]:
-    """The `data` object of one `appdetails` answer as the four things the card adds from it (the dict is stored as it is, see models.GameDetails.info).
+    """The `data` object of one `appdetails` answer as the things the card adds from it.
+    The dict is not stored as it is: the router replaces `dlc_ids` with `dlc`, the add-ons' names (routers/game_details.py), see models.GameDetails.info.
 
     Steam leaves a key out when it has nothing: a game with no Metacritic score (most small ones) has no `metacritic` at all, which is None here, not 0.
-    `dlc` lists a game's add-ons; on an add-on, `fullgame` names the game it belongs to.
+    `dlc` lists a game's add-ons (ids only; `dlc_count` is all of them, `dlc_ids` the first MAX_DLC_LISTED);
+    on an add-on, `fullgame` names the game it belongs to (`dlc_of`) and gives its id (`dlc_of_appid`).
     """
     score = _int_or_none(_dict(data.get("metacritic")).get("score"))
     dlc = data.get("dlc")
+    ids = list(dict.fromkeys(found for found in (_appid_of(entry) for entry in dlc) if found is not None)) if isinstance(dlc, list) else []
     parent = _dict(data.get("fullgame")).get("name")
     rating = _dict(_dict(data.get("ratings")).get("pegi")).get("rating")
     return {
         "metacritic": score if score is not None and 0 < score <= 100 else None,
-        "dlc_count": sum(1 for entry in dlc if _int_or_none(entry) is not None) if isinstance(dlc, list) else 0,
+        "dlc_count": len(ids),
+        "dlc_ids": ids[:MAX_DLC_LISTED],
         "dlc_of": parent.strip() or None if isinstance(parent, str) else None,
+        "dlc_of_appid": _appid_of(_dict(data.get("fullgame")).get("appid")),
         "pegi": rating if isinstance(rating, str) and rating in PEGI_RATINGS else None,
     }
 

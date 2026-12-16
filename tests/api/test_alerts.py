@@ -173,6 +173,7 @@ FOLDER_DIALOG_BUTTONS = {
     "game-card-dialog": 'id="game-card-close"',
     "game-card-lightbox": 'id="game-card-lightbox-close"',
     "game-card-creatures": 'id="game-card-creatures-close"',
+    "game-card-dlc": 'id="game-card-dlc-close"',
 }
 
 

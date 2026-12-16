@@ -25,7 +25,15 @@ from app.db.session import get_db, run_db
 from app.doesthedogdie.service import flags_for_details
 from app.ratelimit import DETAILS_LIMIT, limiter
 from app.routers.common import CurrentSteamId
-from app.steam.client import SteamRequestError, SteamUnavailableError, get_protondb_tier, get_store_details, get_store_page, get_tag_names
+from app.steam.client import (
+    SteamRequestError,
+    SteamUnavailableError,
+    get_protondb_tier,
+    get_store_details,
+    get_store_items,
+    get_store_page,
+    get_tag_names,
+)
 
 #: A stored card is trusted this long.
 # Descriptions and tags change rarely, a week keeps the Steam traffic small.
@@ -56,8 +64,36 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
 
+def _lacks_dlc_names(row: GameDetails) -> bool:
+    """True for a row saved before the card listed add-ons: it counts them (or knows the base game's name) but has neither their names nor the base game's id.
+    Such a row is refreshed at its next opening instead of waiting out the week, so the pop-up works for games already seen.
+    A row whose lookup of names failed is the same case on purpose: the next opening tries again."""
+    page = (row.info or {}).get("page") or {}
+    return (page.get("dlc_count", 0) > 0 and "dlc" not in page) or (bool(page.get("dlc_of")) and "dlc_of_appid" not in page)
+
+
 def _is_fresh(row: GameDetails | None) -> bool:
-    return row is not None and _now() - row.fetched_at < datetime.timedelta(days=DETAILS_MAX_AGE_DAYS)
+    return row is not None and _now() - row.fetched_at < datetime.timedelta(days=DETAILS_MAX_AGE_DAYS) and not _lacks_dlc_names(row)
+
+
+async def _with_dlc_names(page: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The store page's facts with `dlc_ids` swapped for `dlc`: [{"appid", "name"}], in Steam's order, only the add-ons Steam names.
+
+    One GetItems call (the names are not in `appdetails`).
+    If Steam cannot answer, `dlc` is left out, which `_lacks_dlc_names` reads as "ask again next time";
+    an add-on the store does not show is left out of the list but still counted in `dlc_count`."""
+    if page is None:
+        return None
+    ids = page.pop("dlc_ids", [])
+    if ids:
+        try:
+            items = {item.appid: item.name for item in await get_store_items(ids)}
+        except (SteamUnavailableError, SteamRequestError):
+            return page
+        page["dlc"] = [{"appid": appid, "name": items[appid]} for appid in ids if items.get(appid)]
+    else:
+        page["dlc"] = []
+    return page
 
 
 async def _tag_names(db: Session, tag_ids: list[int]) -> dict[int, str]:
@@ -85,7 +121,9 @@ def _info(row: GameDetails) -> dict[str, Any]:
         "players": info.get("players"),
         "metacritic": page.get("metacritic"),
         "dlc_count": page.get("dlc_count") or 0,
+        "dlc": page.get("dlc") or [],
         "dlc_of": page.get("dlc_of"),
+        "dlc_of_appid": page.get("dlc_of_appid"),
         "pegi": page.get("pegi"),
     }
 
@@ -112,6 +150,7 @@ async def game_details(request: Request, response: Response, appid: int, steamid
                     raise HTTPException(status_code=404, detail="no_details")  # the store does not know this app: nothing to show
             else:
                 tier, store_page = await asyncio.gather(get_protondb_tier(appid), get_store_page(appid))  # independent, so neither waits for the other
+                store_page = await _with_dlc_names(store_page)
                 row = await run_db(crud.save_game_details, db, fetched, tier, store_page)
     assert row is not None
     response.headers["Cache-Control"] = f"private, max-age={BROWSER_CACHE_SECONDS}"
