@@ -42,7 +42,7 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    under its free licence; the platform asks for this credit:
      Brush Stroke PNGs by Vecteezy - https://www.vecteezy.com/free-png/brush-stroke
    (brush-toggle.png was resized and reduced to its alpha channel to keep it small.) The licence terms on Vecteezy are the authority.
-   The small icons (folder, plus, chevrons, pencil, check, trash, the clear cross of the search fields) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
+   The small icons (folder, plus, chevrons, pencil, check, trash, the clear cross of the search fields, the lock) are from Lucide, https://lucide.dev, copied unchanged from its lucide-static package into
    app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
    The badge pictures of the game card are by Icons8 (https://icons8.com), used under its free licence, which asks for a visible link to icons8.com where the

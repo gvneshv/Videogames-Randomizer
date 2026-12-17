@@ -82,6 +82,7 @@
         li: li,
         rank: Number(li.dataset.rank),
         done: li.classList.contains("completed"),
+        locked: li.classList.contains("locked-in"),
         box: li.querySelector("input[type=checkbox]"),
         /* The label only: the row's Hide button also has text, and searching "hide" must not match every game. */
         text: li.querySelector("label").textContent.trim().toLocaleLowerCase(),
@@ -122,10 +123,15 @@
     });
   }
 
-  /* The rows "Select all" / "Deselect all" act on: shown, and not completed. */
+  /* A game that is completed, or locked in ("Lock me in"), is out of the random pool whatever its tick says. */
+  function outOfPool(row) {
+    return row.done || row.locked;
+  }
+
+  /* The rows "Select all" / "Deselect all" act on: shown, and in the pool's reach (not completed, not locked in). */
   function bulkRows() {
     return visibleRows().filter(function (row) {
-      return !row.done;
+      return !outOfPool(row);
     });
   }
 
@@ -258,7 +264,7 @@
     /* Count over ALL rows, not just the ones a search currently shows.
      * A completed game keeps its saved tick but is not in the pool, so it is not "selected". */
     var selected = rows.filter(function (row) {
-      return row.box.checked && !row.done;
+      return row.box.checked && !outOfPool(row);
     }).length;
     showCount(
       selectedCount,
@@ -452,7 +458,7 @@
       "/games/completed",
       done ? { complete: [appid] } : { uncomplete: [appid] },
       section.dataset.completedError,
-      function () {
+      function (data) {
         /* The server has said yes.
          * A game that was just completed first plays the short sequence (js/motion.js: the row's content squeezes away,
          * a word of empty letters appears, a fill runs around it, the row vanishes), and only then moves to the completed block.
@@ -471,7 +477,11 @@
           var neighbour = nearestShown(at);
           row.done = done;
           row.li.classList.toggle("completed", done);
-          row.box.disabled = done;
+          row.box.disabled = done || row.locked;
+          /* Completing the game the person was locked in with ends the lock and counts as a kept promise. */
+          if (done && data.released && data.released.indexOf(appid) !== -1) {
+            setLock(appid, false, data.kept, undefined);
+          }
           button.setAttribute("aria-pressed", done ? "true" : "false");
           placeRow(row);
           renderDivider();
@@ -494,11 +504,52 @@
     );
   }
 
-  /* Put a row where the server would have rendered it: games in play first, the divider, then completed games, each block by rank.
+  /* "Lock me in": a game the person promised to finish.
+   * Its row carries the class `locked-in` (a lock and a highlight, css/library.css) and sits first in its block, so it is the first thing in the list;
+   * when the lock ends it goes back to its place by rank.
+   * `kept` and `broken` (when the server sent one) are the new tally. */
+  var promises = document.getElementById("promises");
+  function setLock(appid, locked, kept, broken) {
+    var row = rows.find(function (candidate) {
+      return Number(candidate.box.value) === appid;
+    });
+    if (row) {
+      row.locked = locked;
+      row.li.classList.toggle("locked-in", locked);
+      /* Like a completed row: the tick is kept but cannot be changed, and it does not count while the lock holds. */
+      row.box.disabled = locked || row.done;
+      refreshButton();
+      placeRow(row);
+      renderDivider();
+    }
+    if (promises) {
+      if (typeof kept === "number") {
+        promises.dataset.kept = String(kept);
+      }
+      if (typeof broken === "number") {
+        promises.dataset.broken = String(broken);
+      }
+      promises.textContent = promises.dataset.format
+        .replace("{kept}", promises.dataset.kept)
+        .replace("{broken}", promises.dataset.broken);
+      promises.hidden =
+        promises.dataset.kept === "0" && promises.dataset.broken === "0";
+    }
+  }
+  document.addEventListener("library:lock", function (event) {
+    var detail = event.detail || {};
+    setLock(detail.appid, !!detail.locked, undefined, detail.broken);
+  });
+
+  /* Put a row where the server would have rendered it: games in play first (the locked one first of them), the divider, then completed games, each block by rank.
    * `rows` is re-sorted the same way, so "the next row" always means the next one in the page. */
   function placeRow(row) {
     rows.sort(function (a, b) {
-      return Number(a.done) - Number(b.done) || a.rank - b.rank;
+      return (
+        Number(a.done) - Number(b.done) ||
+        Number(b.locked) - Number(a.locked) ||
+        a.rank - b.rank
+      );
     });
     var after = rows[rows.indexOf(row) + 1];
     var anchor =

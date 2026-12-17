@@ -421,7 +421,7 @@ def sync_library(db: Session, steamid: str, owned_games: list[SteamGame], *, max
         return SyncResult(skipped="threshold")
 
     for chunk in _chunks(gone, _UPSERT_CHUNK):
-        db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(chunk)).values(hidden=True))
+        db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(chunk)).values(hidden=True, locked_at=None))
     db.commit()
     return SyncResult(hidden=len(gone))
 
@@ -500,10 +500,11 @@ def get_user_games(db: Session, steamid: str, *, included_only: bool = False, fo
     """
     stmt = select(Game).join(UserGame).where(UserGame.steamid == steamid, UserGame.hidden.is_(False))
     if included_only:
-        # The random pool: ticked AND not completed.
+        # The random pool: ticked, not completed AND not locked in.
         # "Completed" wins over the tick, so a finished game leaves the pool without losing its tick (un-complete it and it is back where it was).
         # Completed games still count for everything else, the wallpaper included.
-        stmt = stmt.where(UserGame.included_in_random.is_(True), UserGame.completed.is_(False))
+        # A game the person locked themselves in with ("Lock me in") is already chosen, so it is not offered again until the promise ends; its tick is kept too.
+        stmt = stmt.where(UserGame.included_in_random.is_(True), UserGame.completed.is_(False), UserGame.locked_at.is_(None))
     if folder_ids is not None:
         wanted = set(folder_ids)
         owned = db.scalar(select(func.count(Folder.id)).where(Folder.steamid == steamid, Folder.id.in_(wanted))) or 0
@@ -549,9 +550,13 @@ def set_included(db: Session, steamid: str, appids: Collection[int], included: b
 
 
 def count_included(db: Session, steamid: str) -> int:
-    """How many of the user's visible games are currently in the random pool (ticked and not completed)."""
+    """How many of the user's visible games are currently in the random pool (ticked, not completed, not locked in)."""
     stmt = select(func.count()).select_from(UserGame).where(
-        UserGame.steamid == steamid, UserGame.included_in_random.is_(True), UserGame.completed.is_(False), UserGame.hidden.is_(False)
+        UserGame.steamid == steamid,
+        UserGame.included_in_random.is_(True),
+        UserGame.completed.is_(False),
+        UserGame.locked_at.is_(None),
+        UserGame.hidden.is_(False),
     )
     return db.scalar(stmt) or 0
 
@@ -560,6 +565,101 @@ def get_completed_appids(db: Session, steamid: str) -> set[int]:
     """Appids of the user's visible games marked completed (the library list shows them differently)."""
     stmt = select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.completed.is_(True), UserGame.hidden.is_(False))
     return set(db.scalars(stmt))
+
+
+#: How many games a person can be locked in with at once ("Lock me in").
+#: While that many are locked, the library's random pick refuses.
+#: One constant on purpose: raising it is the whole change (the page reads it from here).
+MAX_LOCKED_GAMES = 1
+
+
+class LockError(Exception):
+    """A lock-in request that cannot be done. `code` says why: `not_found` (not a game the person can see), `completed`, `already_locked` or `lock_full`."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class LockedGame(NamedTuple):
+    appid: int
+    name: str
+
+
+def get_locked_games(db: Session, steamid: str) -> list[LockedGame]:
+    """The games this person is locked in with, oldest promise first (hidden ones are never locked: hiding releases the lock)."""
+    rows = db.execute(
+        select(Game.appid, Game.name)
+        .join(UserGame, UserGame.appid == Game.appid)
+        .where(UserGame.steamid == steamid, UserGame.locked_at.is_not(None))
+        .order_by(UserGame.locked_at, Game.appid)
+    ).all()
+    return [LockedGame(row.appid, row.name) for row in rows]
+
+
+def get_promises(db: Session, steamid: str) -> tuple[int, int]:
+    """(kept, broken): how many promises were kept, and how many were given up."""
+    row = db.execute(select(User.promises_kept, User.promises_broken).where(User.steamid == steamid)).one_or_none()
+    return (row.promises_kept, row.promises_broken) if row else (0, 0)
+
+
+def lock_in(db: Session, steamid: str, appid: int, now: datetime.datetime | None = None) -> None:
+    """Lock the person in with this game. Raises LockError.
+
+    One UPDATE decides everything, including the limit: it only matches a game that is theirs, visible, not completed and not locked,
+    while fewer than MAX_LOCKED_GAMES of their games are locked, so two requests at the same moment cannot both win the last place.
+    When nothing matches, the reason is read afterwards (only to name it for the page).
+    """
+    already = select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid, UserGame.locked_at.is_not(None)).scalar_subquery()
+    stmt = (
+        update(UserGame)
+        .where(
+            UserGame.steamid == steamid,
+            UserGame.appid == appid,
+            UserGame.hidden.is_(False),
+            UserGame.completed.is_(False),
+            UserGame.locked_at.is_(None),
+            already < MAX_LOCKED_GAMES,
+        )
+        .values(locked_at=now or utcnow())
+    )
+    if cast(CursorResult, db.execute(stmt)).rowcount == 1:
+        db.commit()
+        return
+    db.rollback()
+    row = db.execute(select(UserGame.hidden, UserGame.completed, UserGame.locked_at).where(UserGame.steamid == steamid, UserGame.appid == appid)).one_or_none()
+    if row is None or row.hidden:
+        raise LockError("not_found")
+    if row.completed:
+        raise LockError("completed")
+    raise LockError("already_locked" if row.locked_at is not None else "lock_full")
+
+
+def break_lock(db: Session, steamid: str, appid: int) -> bool:
+    """Give up on a locked game ("break the promise"): the lock ends and `promises_broken` goes up.
+    False if the game was not locked."""
+    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid == appid, UserGame.locked_at.is_not(None)).values(locked_at=None)
+    if cast(CursorResult, db.execute(stmt)).rowcount != 1:
+        db.rollback()
+        return False
+    db.execute(update(User).where(User.steamid == steamid).values(promises_broken=User.promises_broken + 1))
+    db.commit()
+    return True
+
+
+def release_kept(db: Session, steamid: str, appids: Collection[int]) -> list[int]:
+    """The games among `appids` that the person was locked in with: their lock ends and each counts as a promise kept.
+    Returns their appids.
+    Called when games are marked completed (routers/library.py), before the flag is set."""
+    if not appids:
+        return []
+    locked = list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.appid.in_(appids), UserGame.locked_at.is_not(None))))
+    if not locked:
+        return []
+    db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(locked)).values(locked_at=None))
+    db.execute(update(User).where(User.steamid == steamid).values(promises_kept=User.promises_kept + len(locked)))
+    db.commit()
+    return sorted(locked)
 
 
 def set_completed(db: Session, steamid: str, appids: Collection[int], completed: bool) -> int:
@@ -591,7 +691,9 @@ def set_hidden(db: Session, steamid: str, appids: Collection[int], hidden: bool)
     """
     if not appids:
         return 0
-    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(appids)).values(hidden=hidden)
+    # A game that is hidden cannot be locked: the lock ends with no count either way (the person did not finish it, but did not break a promise by tidying up).
+    values: dict[str, Any] = {"hidden": hidden, **({"locked_at": None} if hidden else {})}
+    stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(appids)).values(**values)
     result = cast(CursorResult, db.execute(stmt))
     db.commit()
     return result.rowcount

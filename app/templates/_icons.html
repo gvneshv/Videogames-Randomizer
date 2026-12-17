@@ -2,7 +2,7 @@
    The site's icons, as inline SVG: {{ icon("plus") }}.
 
    They come from Lucide (https://lucide.dev), copied from the lucide-static 1.77.0 package without changes.
-   Lucide is ISC licensed and some of its icons (check, chevron-down, chevron-left, chevron-right, chevron-up, plus, trash-2, x here) are derived from Feather,
+   Lucide is ISC licensed and some of its icons (check, chevron-down, chevron-left, chevron-right, chevron-up, plus, trash-2, x here; lock is Lucide's own) are derived from Feather,
    which is MIT licensed.
    Both licence texts travel in app/static/icons/LICENSE-lucide.txt and are pointed to from NOTICE (a test keeps the two in step).
 
@@ -28,6 +28,8 @@
 <path d="m18 15-6-6-6 6" />
 {%- elif name == "pencil-line" -%}
 <path d="M13 21h8" /><path d="m15 5 4 4" /><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+{%- elif name == "lock" -%}
+<rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
 {%- elif name == "x" -%}
 <path d="M18 6 6 18" /><path d="m6 6 12 12" />
 {%- elif name == "check" -%}

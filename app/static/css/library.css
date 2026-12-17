@@ -65,6 +65,19 @@
     border-radius: 8px;
 }
 .library-list li + li { border-top: 1px solid var(--color-border); }
+/* "Lock me in": the game the person promised to finish.
+ * First in the list (the server and library.js order it), with a lock and a tint under the row;
+ * the bar on the left and the lock say it without colour alone, and Windows high-contrast mode, which drops tints, gets an outline instead. */
+.row-lock { display: none; flex: none; width: 1rem; height: 1rem; color: var(--color-accent); }
+.row-lock .icon { width: 100%; height: 100%; }
+.library-list li.locked-in .row-lock { display: inline-flex; }
+.library-list li.locked-in { background: color-mix(in srgb, var(--color-accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--color-accent); }
+@media (forced-colors: active) { .library-list li.locked-in { outline: 2px solid Highlight; outline-offset: -2px; } }
+.gc-locked { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0.35rem 0.6rem; border: 1px solid var(--color-accent); border-radius: 8px; background: color-mix(in srgb, var(--color-accent) 14%, transparent); font-size: 0.9rem; font-weight: 600; }
+.gc-locked .icon { flex: none; width: 1.1rem; height: 1.1rem; color: var(--color-accent); }
+.gc-locked[hidden] { display: none; }
+.promises { margin: 0 0 0.4rem; color: var(--color-muted); font-size: 0.85rem; }
+.promises[hidden] { display: none; }
 /* A row is the tick-label and, at its end, the Hide button; the label takes all the room so the whole name stays clickable. */
 .library-list li { display: flex; align-items: center; }
 .library-list label { display: flex; flex: 1; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.5rem 0.6rem; cursor: pointer; }
@@ -101,6 +114,9 @@
 /* The tick of a completed game is saved but not shown: the box is drawn empty and dimmed (and disabled), because the game is out of the pool whatever it says. */
 .library-list li.completed input { opacity: 0.5; }
 .library-list li.completed input::after { display: none; }
+/* A locked-in game is out of the pool as well: its box is drawn like a completed game's. */
+.library-list li.locked-in input { opacity: 0.5; }
+.library-list li.locked-in input::after { display: none; }
 /* The line that starts the completed games.
  * Hidden by script when there are none to show. */
 .library-list li.completed-divider { display: block; padding: 0.35rem 0.8rem; border-top: 2px solid var(--color-accent); background: var(--color-bg); color: var(--color-accent); font: 700 0.75rem var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; }

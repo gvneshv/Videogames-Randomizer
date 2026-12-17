@@ -51,7 +51,7 @@ def test_completing_a_game_reports_the_smaller_pool(client):
     response = client.post("/games/completed", json={"complete": [10]})
 
     assert response.status_code == 200
-    assert response.json() == {"updated": 1, "pool_size": 2}
+    assert response.json() == {"updated": 1, "pool_size": 2, "released": [], "kept": 0}
 
 
 def test_uncompleting_restores_the_pool(client):

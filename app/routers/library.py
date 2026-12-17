@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
-from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, REFRESH_LIMIT, limiter
+from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, LOCK_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
 from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_wishlist
 
@@ -175,14 +175,47 @@ async def update_completed(request: Request, changes: CompletedChanges, steamid:
     A completed game leaves the random pool (whatever its tick) but stays in the list and on the wallpaper.
 
     Returns the new pool size, from the source of truth, like /games/inclusion.
+    A game the person was locked in with ("Lock me in") ends its lock by being completed, and that counts as a kept promise:
+    `released` lists those games and `kept` is the new total, so the page can drop their lock mark and update its tally.
     """
     if steamid is None:
         raise HTTPException(status_code=401, detail="Not logged in")
 
+    # The locks end first, while the games still count as "in play": the completion that follows is what the promise was about.
+    released = await run_db(crud.release_kept, db, steamid, changes.complete)
     updated = await run_db(crud.set_completed, db, steamid, changes.complete, True)
     updated += await run_db(crud.set_completed, db, steamid, changes.uncomplete, False)
     pool_size = await run_db(crud.count_included, db, steamid)
-    return {"updated": updated, "pool_size": pool_size}
+    kept, _broken = await run_db(crud.get_promises, db, steamid)
+    return {"updated": updated, "pool_size": pool_size, "released": released, "kept": kept}
+
+
+@router.post("/games/{appid}/lock")
+@limiter.limit(LOCK_LIMIT)
+async def lock_game(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """"Lock me in": promise to finish this game before the randomizer can be used again (crud.lock_in has the rules).
+    404 `not_found` (not one of the person's visible games), 409 `completed`, `already_locked` or `lock_full` (as many locks as crud.MAX_LOCKED_GAMES allows).
+    """
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    try:
+        await run_db(crud.lock_in, db, steamid, appid)
+    except crud.LockError as error:
+        raise HTTPException(status_code=404 if error.code == "not_found" else 409, detail=error.code) from None
+    return {"locked": [game.appid for game in await run_db(crud.get_locked_games, db, steamid)]}
+
+
+@router.delete("/games/{appid}/lock")
+@limiter.limit(LOCK_LIMIT)
+async def break_game_lock(request: Request, appid: int, steamid: CurrentSteamId, db: Session = Depends(get_db)):
+    """"Break my promise": end the lock without completing the game; it is counted as broken.
+    404 `not_locked` when the game was not locked."""
+    if steamid is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    if not await run_db(crud.break_lock, db, steamid, appid):
+        raise HTTPException(status_code=404, detail="not_locked")
+    _kept, broken = await run_db(crud.get_promises, db, steamid)
+    return {"broken": broken}
 
 
 @router.post("/games/hidden")

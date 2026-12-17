@@ -11,7 +11,7 @@ from pathlib import Path
 
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -93,6 +93,8 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     wishlist_fetched = False
     wishlist_prices_stale = False
     folders: list[crud.FolderInfo] = []
+    locked_ids: set[int] = set()
+    promises = (0, 0)
     if steamid:
         # The wishlist panel is server-rendered like the library (it lists the games before any script runs); wishlist.js only adds the buttons.
         # `fetched` is what tells the two empty states apart: "never fetched" invites a first fetch, "fetched and empty" says so.
@@ -117,6 +119,8 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # The folders panel is server-rendered too (by name, with the number of visible games in each): folders.js takes over from what the page shows.
         folders = await run_db(crud.get_folders, db, steamid)
         completed = await run_db(crud.get_completed_appids, db, steamid)
+        locked_ids = {game.appid for game in await run_db(crud.get_locked_games, db, steamid)}
+        promises = await run_db(crud.get_promises, db, steamid)
         in_folders = await run_db(crud.get_games_in_folders, db, steamid)
         display_name = await run_db(crud.get_persona_name, db, steamid)
         try:
@@ -131,6 +135,8 @@ async def index_context(db: Session, steamid: str | None) -> dict:
     # The page needs it because it moves a row to the other block the moment "Completed" is toggled, and it cannot sort by name itself:
     # the order comes from Python's casefold() (see crud.get_user_library), which JavaScript does not reproduce.
     ranked = [(game, included, rank) for rank, (game, included) in enumerate(library)]
+    # Games the person is locked in with come first in their block (library.js keeps that order when a lock starts or ends).
+    ranked_open = sorted((row for row in ranked if row[0].appid not in completed), key=lambda row: (row[0].appid not in locked_ids, row[2]))
     return {
         "steamid": steamid,
         "display_name": display_name,
@@ -138,11 +144,15 @@ async def index_context(db: Session, steamid: str | None) -> dict:
         # None when it cannot be shown.
         "account_id": account_id,
         "library": library,
-        "library_open": [row for row in ranked if row[0].appid not in completed],
+        "library_open": ranked_open,
+        "locked_appids": locked_ids,
+        "lock_limit": crud.MAX_LOCKED_GAMES,
+        "promises_kept": promises[0],
+        "promises_broken": promises[1],
         "library_done": [row for row in ranked if row[0].appid in completed],
         "game_count": len(library),
         # The pool is ticked AND not completed (crud.get_user_games), so the counter must say the same.
-        "included_count": sum(1 for game, included in library if included and game.appid not in completed),
+        "included_count": sum(1 for game, included in library if included and game.appid not in completed and game.appid not in locked_ids),
         "completed_appids": completed,
         "in_folders": in_folders,
         "wishlist": wishlist,
@@ -195,6 +205,7 @@ async def randomize(request: Request, steamid: CurrentSteamId, scope: PickScope 
     With `folder_ids` (the folders that are open in the Folders panel) the pick is limited to the games of those folders.
     The ticks and "completed" still apply: a folder groups games, it does not override what the person excluded from the pool.
 
+    409 `locked_in` (with `games`, their names) while the person is locked in with as many games as crud.MAX_LOCKED_GAMES allows ("Lock me in"): the pick is refused.
     404 `no_games` if the person has no library yet, 404 `none_included` if they have games but every one is unticked or completed.
     The two are told apart because the first is fixed by fetching and the second by ticking, and the dialog says which.
     With folders, 404 `folder_none_included` means the folders hold games but none can be picked,
@@ -202,6 +213,11 @@ async def randomize(request: Request, steamid: CurrentSteamId, scope: PickScope 
     """
     if steamid is None:
         raise HTTPException(status_code=401, detail="Not logged in")
+    # "Lock me in": while the person is locked in with as many games as allowed, the library's pick is refused and the answer names those games.
+    # Only the library's pick: the wishlist's "Next I'm buying" is about buying, which cannot be "completed".
+    locked = await run_db(crud.get_locked_games, db, steamid)
+    if len(locked) >= crud.MAX_LOCKED_GAMES:
+        return JSONResponse(status_code=409, content={"detail": "locked_in", "games": [game.name for game in locked]})
     folder_ids = (scope.folder_ids if scope else None) or None
     try:
         games = await run_db(crud.get_user_games, db, steamid, included_only=True, folder_ids=folder_ids)

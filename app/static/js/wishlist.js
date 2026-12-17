@@ -444,6 +444,17 @@
       ) {
         say(text.titlePlaying, result.body.name, { again: pickLibrary });
       }
+    } else if (
+      result.status === 409 &&
+      result.body &&
+      result.body.detail === "locked_in"
+    ) {
+      /* "Lock me in": the person promised to finish these games first.
+       * Names go in as text, like every game name. */
+      say(
+        text.titleLockedIn,
+        fill(text.lockedIn, { game: (result.body.games || []).join('", "') }),
+      );
     } else if (result.body && result.body.detail === "none_included") {
       say(text.titleNoneIncluded, text.noneIncluded);
     } else if (result.body && result.body.detail === "folder_none_included") {

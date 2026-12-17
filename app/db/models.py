@@ -72,6 +72,11 @@ class User(Base):
     # because an empty list is the same table state in both cases.
     wishlist_fetched_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
+    # The "Lock me in" tally (crud.lock_in): how many times a game this person locked themselves in with was then marked completed, and how many times they gave up.
+    # Only counts, no list of which games: a game that is locked right now is `user_games.locked_at`.
+    promises_kept: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    promises_broken: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
     # No relationship to `UserSession` on purpose: sessions are read and written through crud functions that never need the User,
     # and `crud.delete_user` removes them explicitly (there is no ON DELETE CASCADE, see its docstring).
@@ -197,6 +202,10 @@ class UserGame(Base):
     # Only the person brings it back (settings -> "Hidden games"),
     # so a sync never un-hides anything: that is what keeps a deliberate "hide" from being undone by the next fetch.
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
+    # "Lock me in": when the person promised to finish this game before picking another (naive UTC); NULL = not locked.
+    # While at least `crud.MAX_LOCKED_GAMES` rows are locked, the library's random pick refuses (routers/pages.py).
+    # It ends by "Completed" (a kept promise), "break the promise", or by hiding the game (neither counted); see crud.lock_in.
+    locked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
     added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 

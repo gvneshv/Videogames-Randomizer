@@ -51,6 +51,9 @@ HIDDEN_LIMIT = "30/minute"
 # The "Completed" toggle on a library row: the same single cheap UPDATE per press.
 COMPLETED_LIMIT = "30/minute"
 
+# "Lock me in" and "Break my promise" on the game card: one small UPDATE per press, like the other toggles.
+LOCK_LIMIT = "30/minute"
+
 # Making, renaming and deleting folders, and putting games in and out of them: each press is one or two small statements, so the same ceiling as the other toggles.
 FOLDERS_LIMIT = "30/minute"
 

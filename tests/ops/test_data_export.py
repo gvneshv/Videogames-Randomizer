@@ -228,7 +228,7 @@ def test_the_csv_opens_in_excel_with_non_latin_names(world):
     raw = archive.read("games.csv")
     assert raw.startswith(b"\xef\xbb\xbf")  # the byte-order mark Excel needs to read UTF-8
     rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
-    assert rows[0] == ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
+    assert rows[0] == ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "locked_in_at", "added_at"]
     names = {row[1] for row in rows[1:]}
     assert "Ведьмак" in names and "Half-Life" in names
     assert all(row[2] in ("true", "false") and row[3] in ("true", "false") for row in rows[1:])
@@ -237,21 +237,21 @@ def test_the_csv_opens_in_excel_with_non_latin_names(world):
 
 @pytest.mark.parametrize("name", ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "=HYPERLINK(\"http://evil\")"])
 def test_a_name_that_a_spreadsheet_would_run_as_a_formula_is_defused_in_the_csv_only(name):
-    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": False, "hidden": False, "added_at": None}
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": False, "hidden": False, "locked_in_at": None, "added_at": None}
     cell = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1]
     assert cell == "'" + name
 
 
 def test_ordinary_names_are_not_touched_in_the_csv():
-    game = {"steam_app_id": 1, "name": "Half-Life 2: Episode One", "in_random_pool": True, "completed": False, "hidden": False, "added_at": None}
+    game = {"steam_app_id": 1, "name": "Half-Life 2: Episode One", "in_random_pool": True, "completed": False, "hidden": False, "locked_in_at": None, "added_at": None}
     assert list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1][1] == "Half-Life 2: Episode One"
 
 
 def test_a_name_with_commas_and_quotes_survives_the_csv():
     name = 'He said, "Run!"'
-    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": True, "hidden": False, "added_at": "2026-01-01T00:00:00Z"}
+    game = {"steam_app_id": 1, "name": name, "in_random_pool": True, "completed": True, "hidden": False, "locked_in_at": None, "added_at": "2026-01-01T00:00:00Z"}
     row = list(csv.reader(io.StringIO(data_export.games_csv([game]).decode("utf-8-sig"))))[1]
-    assert row == ["1", name, "true", "true", "false", "2026-01-01T00:00:00Z"]
+    assert row == ["1", name, "true", "true", "false", "", "2026-01-01T00:00:00Z"]
 
 
 def test_the_readme_explains_every_field_and_what_is_missing(world):

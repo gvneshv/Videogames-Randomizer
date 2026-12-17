@@ -65,6 +65,8 @@ USER_FIELDS: Mapping[str, str] = {
     "use_wallpaper": "use_wallpaper",
     "terms_accepted_at": "terms_accepted_at",
     "wishlist_fetched_at": "wishlist_last_fetched_at",
+    "promises_kept": "promises_kept",
+    "promises_broken": "promises_broken",
     # Stored encrypted; the person gets the readable form (they could read it on the main page anyway).
     # Exported under another name, see `collect`.
     "account_id_encrypted": "account_id",
@@ -77,6 +79,7 @@ GAME_FIELDS: Mapping[str, str] = {
     "included_in_random": "in_random_pool",
     "completed": "completed",
     "hidden": "hidden",
+    "locked_at": "locked_in_at",
     "added_at": "added_at",
 }
 # Column of `user_sessions` -> name in the export (the signed-in devices, "sign_ins").
@@ -107,7 +110,7 @@ WISHLIST_FIELDS: Mapping[str, str] = {
     "date_added": "added_to_steam_wishlist_at",
     "included_in_pick": "ticked_for_next_purchase",
 }
-GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "added_at"]
+GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "locked_in_at", "added_at"]
 
 # A spreadsheet treats a cell that starts with one of these as a formula, and a game's name comes from whoever published it
 # (CSV injection, https://owasp.org/www-community/attacks/CSV_Injection).
@@ -132,7 +135,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         return None
 
     rows = db.execute(
-        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.hidden, UserGame.added_at)
+        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.hidden, UserGame.locked_at, UserGame.added_at)
         .join(UserGame, UserGame.appid == Game.appid)
         .where(UserGame.steamid == steamid)
     ).all()
@@ -144,6 +147,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
                 GAME_FIELDS["included_in_random"]: row.included_in_random,
                 GAME_FIELDS["completed"]: row.completed,
                 GAME_FIELDS["hidden"]: row.hidden,
+                GAME_FIELDS["locked_at"]: _iso(row.locked_at),
                 GAME_FIELDS["added_at"]: _iso(row.added_at),
             }
             for row in rows
@@ -196,6 +200,8 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["use_wallpaper"]: user.use_wallpaper,
             USER_FIELDS["terms_accepted_at"]: _iso(user.terms_accepted_at),
             USER_FIELDS["wishlist_fetched_at"]: _iso(user.wishlist_fetched_at),
+            USER_FIELDS["promises_kept"]: user.promises_kept,
+            USER_FIELDS["promises_broken"]: user.promises_broken,
         },
         "games": games,
         "folders": folders,
@@ -249,12 +255,15 @@ FIELDS
     last_seen_at             The last time you used the service while signed in (recorded at most once a day). Accounts unused for a year are deleted.
     terms_accepted_at        When you first accepted the Terms of Service and the Privacy Policy by ticking the box at sign-in (empty if you have not signed in since the box was added).
     use_wallpaper            true if your own wallpaper is your page background, false if the default background is.
+    promises_kept            How many times you locked yourself in with a game and then completed it.
+    promises_broken          How many times you gave up on a game you had locked yourself in with.
   games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.
     in_random_pool           Whether the game is ticked to be picked at random.
     completed                Whether it is marked as completed.
     hidden                   Whether you hid it (or a fetch no longer found it in your Steam library); hidden games are kept, just not shown or picked.
+    locked_in_at             When you locked yourself in with the game ("Lock me in"); empty unless it is locked in right now.
     added_at                 When the game first appeared in your library here.
   folders (one entry per folder you made; "games" lists the games in it, hidden ones too)
     name                     The folder's name, as you typed it.
