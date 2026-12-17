@@ -21,7 +21,7 @@
 
 {% block content %}
     <section class="hero">
-        <h1>Stop scrolling your library. Start playing it.</h1>
+        <h1>Challenge yourself with a random game to play next.</h1>
         <p class="hero-lead">{{ site_name }} picks your next game from your Steam library, out of the games you choose.</p>
         <p class="hero-actions">
             <a class="btn btn-primary" href="#login">Log in with Steam</a>
@@ -65,6 +65,9 @@
         </ul>
         <p>The <a href="/privacy">Privacy Policy</a> lists everything, and how long it is kept.</p>
     </section>
+
+    {# The line the page opened with before "Lock me in" gave it a sharper promise; it closes the page, right above the log-in. #}
+    <p class="landing-tagline">Stop scrolling your library. Start playing it.</p>
 
     <section class="landing-section" id="login" aria-labelledby="login-title">
         <h2 id="login-title">Log in with Steam</h2>
