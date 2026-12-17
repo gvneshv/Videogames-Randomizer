@@ -856,3 +856,6 @@ def test_the_dlc_row_opens_a_pop_up_of_add_ons_and_an_add_on_links_to_its_base_g
     assert has("baseLink")
     assert has("Number.isInteger(appid) && appid > 0")  # an id that is not a whole number never becomes an address
     assert has("dlcDialog.close();", "event.target === dlcDialog")
+    # the address Steam named is tried first, the fixed one only after it failed (or when none was named), and only a Valve host is accepted
+    assert has("allowedImage(entry.image) ? entry.image : null, fill(HEADER_URL, { appid: String(entry.appid) }) ].filter(Boolean); image.src = covers.shift();")
+    assert has("if (covers.length) {", "image.src = covers.shift();", "image.hidden = true;")

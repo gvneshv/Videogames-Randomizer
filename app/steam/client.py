@@ -194,6 +194,8 @@ class StoreItem(NamedTuple):
     price_original_usd_cents: int | None = None
     price_discount_pct: int | None = None
     price_discount_ends_at: datetime.datetime | None = None
+    # The wide store header's path under SCREENSHOT_BASE (routers/game_details.py), only when `get_store_items` was asked for assets (see _asset_path).
+    header_path: str | None = None
 
 
 def _from_steam_seconds(value: Any) -> datetime.datetime | None:
@@ -301,9 +303,20 @@ def _sale_of(option: Any, final_cents: int | None) -> tuple[int | None, int | No
     return original, percent, min(ends) if ends else None
 
 
-async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
+def _asset_path(assets: dict[str, Any], key: str) -> str | None:
+    """Where `assets` says the image `key` is, as a path under the image host: the `asset_url_format` with `${FILENAME}` replaced by the file name of `key`.
+    None when either is missing or odd (the shape is the one `parse_store_details` already relies on, COVER_ASSET_KEYS)."""
+    pattern, name = assets.get("asset_url_format"), assets.get(key)
+    if isinstance(pattern, str) and FILENAME_PLACEHOLDER in pattern and isinstance(name, str) and name:
+        return pattern.replace(FILENAME_PLACEHOLDER, name)
+    return None
+
+
+async def get_store_items(appids: Sequence[int], with_assets: bool = False) -> list[StoreItem]:
     """Names and US prices for the given app ids, in batches of STORE_ITEMS_PER_REQUEST.
     No API key is needed (recorded: the answer is the same with and without).
+    `with_assets` also asks for the images, so each item carries `header_path`: games released lately keep their images in a hash-named folder,
+    and the fixed address `steam/apps/ID/header.jpg` answers 404 for them (the same thing as the cover of a new game, see COVER_ASSET_KEYS).
 
     The request is the one the probe recorded (`include_basic_info`), because the answer's shape is only known for that request.
     An app Steam does not answer for is simply absent from the result; one it answers for with `success` other than 1 comes back with `name` None.
@@ -318,7 +331,7 @@ async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
         request = {
             "ids": [{"appid": appid} for appid in batch],
             "context": {"language": "english", "country_code": STORE_COUNTRY},
-            "data_request": {"include_basic_info": True},
+            "data_request": {"include_basic_info": True, **({"include_assets": True} if with_assets else {})},
         }
         body, _headers = await _get_json(GET_STORE_ITEMS_URL, {"input_json": json.dumps(request)})
         for item in _inner(body, "store_items"):
@@ -338,6 +351,7 @@ async def get_store_items(appids: Sequence[int]) -> list[StoreItem]:
                 price_original_usd_cents=original,
                 price_discount_pct=percent,
                 price_discount_ends_at=ends,
+                header_path=_asset_path(_dict(item.get("assets")), "header") if with_assets else None,
             )
     return list(found.values())
 

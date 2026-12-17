@@ -37,8 +37,8 @@ def wishlist(api_key="key"):
     return asyncio.run(steam_client.get_wishlist(STEAMID, api_key))
 
 
-def items(appids):
-    return asyncio.run(steam_client.get_store_items(appids))
+def items(appids, with_assets=False):
+    return asyncio.run(steam_client.get_store_items(appids, with_assets))
 
 
 # ---- get_wishlist ------------------------------------------------------------------------------------------------------------------
@@ -183,6 +183,28 @@ def test_the_request_is_the_one_that_was_recorded(monkeypatch):
         "context": {"language": "english", "country_code": "US"},
         "data_request": {"include_basic_info": True},
     }
+
+
+def test_assets_are_asked_for_only_on_request_and_give_the_headers_real_path(monkeypatch):
+    """A recent add-on's header sits in a hash-named folder; the fixed address answers 404 (the case of 3765020)."""
+    calls: list = []
+    item = {**store_item(3765020, "A DLC", None), "assets": {"asset_url_format": "steam/apps/3765020/${FILENAME}?t=1", "header": "9f8e/header.jpg", "library_capsule": "x.jpg"}}
+    stub_steam(monkeypatch, payload={"response": {"store_items": [item]}}, calls=calls)
+
+    plain = items([3765020])
+    with_assets = items([3765020], with_assets=True)
+
+    assert plain[0].header_path is None  # not asked for, so not read
+    assert with_assets[0].header_path == "steam/apps/3765020/9f8e/header.jpg?t=1"
+    assert json.loads(calls[0][1]["input_json"])["data_request"] == {"include_basic_info": True}
+    assert json.loads(calls[1][1]["input_json"])["data_request"] == {"include_basic_info": True, "include_assets": True}
+
+
+@pytest.mark.parametrize("assets", [{}, {"asset_url_format": "no placeholder", "header": "h.jpg"}, {"asset_url_format": "a/${FILENAME}"}, {"asset_url_format": "a/${FILENAME}", "header": ""}, {"asset_url_format": 5, "header": "h"}])
+def test_an_assets_answer_of_another_shape_is_no_path(monkeypatch, assets):
+    stub_steam(monkeypatch, payload={"response": {"store_items": [{**store_item(7, "X", None), "assets": assets}]}})
+
+    assert items([7], with_assets=True)[0].header_path is None
 
 
 def test_a_long_list_is_asked_for_in_batches_and_each_appid_once(monkeypatch):

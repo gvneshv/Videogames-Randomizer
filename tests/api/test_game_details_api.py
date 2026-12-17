@@ -39,7 +39,8 @@ def db():
 @pytest.fixture
 def steam(monkeypatch):
     state = {"details": DETAILS, "error": None, "tier": "gold", "tags": {19: "Action", 1685: "Co-op"}, "tags_error": None, "details_calls": 0, "tag_calls": 0, "tier_calls": 0, "page": None, "page_calls": 0,
-             "dlc_names": {501: "Expansion One", 502: "Soundtrack"}, "dlc_error": None, "dlc_calls": []}
+             "dlc_names": {501: "Expansion One", 502: "Soundtrack"}, "dlc_error": None, "dlc_calls": [],
+             "dlc_images": {501: "steam/apps/501/abc123/header.jpg"}}
 
     async def fake_details(appid):
         state["details_calls"] += 1
@@ -64,11 +65,12 @@ def steam(monkeypatch):
 
     monkeypatch.setattr(game_details, "get_store_page", fake_page)
 
-    async def fake_items(appids):
+    async def fake_items(appids, with_assets=False):
+        assert with_assets  # the images are what the pop-up needs besides the names
         state["dlc_calls"].append(list(appids))
         if state["dlc_error"]:
             raise state["dlc_error"]
-        return [StoreItem(appid, state["dlc_names"].get(appid), None) for appid in appids if appid in state["dlc_names"]]
+        return [StoreItem(appid, state["dlc_names"].get(appid), None, header_path=state["dlc_images"].get(appid)) for appid in appids if appid in state["dlc_names"]]
 
     monkeypatch.setattr(game_details, "get_store_items", fake_items)
     monkeypatch.setattr(game_details, "get_protondb_tier", fake_tier)
@@ -281,7 +283,7 @@ def test_a_missing_name_is_asked_again_once_a_day_has_passed(client, steam, monk
 NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "dlc_count": 0, "dlc": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
 # What steam.client.parse_store_page gives (a fresh dict each time: the router swaps `dlc_ids` for the names), and what the card is then sent.
 PAGE = {"metacritic": 96, "dlc_count": 2, "dlc_ids": [501, 502], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
-SENT = {"metacritic": 96, "dlc_count": 2, "dlc": [{"appid": 501, "name": "Expansion One"}, {"appid": 502, "name": "Soundtrack"}], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
+SENT = {"metacritic": 96, "dlc_count": 2, "dlc": [{"appid": 501, "name": "Expansion One", "image": game_details.SCREENSHOT_BASE + "steam/apps/501/abc123/header.jpg"}, {"appid": 502, "name": "Soundtrack", "image": None}], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
 REVIEWS = {"label": "Overwhelmingly Positive", "count": 900, "percent": 97}
 
 
@@ -334,7 +336,7 @@ def test_an_add_that_steam_does_not_name_is_left_out_of_the_list_but_counted(cli
 
     info = client.get("/games/10/details").json()["info"]
 
-    assert info["dlc_count"] == 2 and info["dlc"] == [{"appid": 502, "name": "Soundtrack"}]
+    assert info["dlc_count"] == 2 and info["dlc"] == [{"appid": 502, "name": "Soundtrack", "image": None}]
 
 
 def test_when_the_names_cannot_be_had_the_card_opens_without_them_and_asks_again_next_time(client, steam):
@@ -370,6 +372,20 @@ def test_a_row_saved_before_the_list_existed_is_refreshed_at_its_next_opening(cl
     client.get("/games/10/details")
     row = db.get(GameDetails, 10)
     row.info = {**row.info, "page": {"metacritic": 96, "dlc_count": 2, "dlc_of": None, "pegi": "16"}}
+    db.commit()
+    steam["page"] = dict(PAGE)
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert steam["page_calls"] == 2 and info["dlc"] == SENT["dlc"]
+
+
+def test_a_row_whose_lines_were_saved_without_a_cover_key_is_refreshed(client, steam, db):
+    steam["page"] = dict(PAGE)
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    page = {**row.info["page"], "dlc": [{"appid": 501, "name": "Expansion One"}]}
+    row.info = {**row.info, "page": page}
     db.commit()
     steam["page"] = dict(PAGE)
 

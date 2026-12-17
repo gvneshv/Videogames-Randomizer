@@ -65,11 +65,14 @@ def _now() -> datetime.datetime:
 
 
 def _lacks_dlc_names(row: GameDetails) -> bool:
-    """True for a row saved before the card listed add-ons: it counts them (or knows the base game's name) but has neither their names nor the base game's id.
+    """True for a row saved before the card listed add-ons: it counts them (or knows the base game's name) but has neither their names nor the base game's id,
+    or whose lines were saved before they carried a cover path.
     Such a row is refreshed at its next opening instead of waiting out the week, so the pop-up works for games already seen.
     A row whose lookup of names failed is the same case on purpose: the next opening tries again."""
     page = (row.info or {}).get("page") or {}
-    return (page.get("dlc_count", 0) > 0 and "dlc" not in page) or (bool(page.get("dlc_of")) and "dlc_of_appid" not in page)
+    unnamed = page.get("dlc_count", 0) > 0 and "dlc" not in page
+    no_image_key = any("image" not in entry for entry in page.get("dlc") or [])  # saved when the lines had no cover path yet
+    return unnamed or no_image_key or (bool(page.get("dlc_of")) and "dlc_of_appid" not in page)
 
 
 def _is_fresh(row: GameDetails | None) -> bool:
@@ -77,7 +80,8 @@ def _is_fresh(row: GameDetails | None) -> bool:
 
 
 async def _with_dlc_names(page: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The store page's facts with `dlc_ids` swapped for `dlc`: [{"appid", "name"}], in Steam's order, only the add-ons Steam names.
+    """The store page's facts with `dlc_ids` swapped for `dlc`: [{"appid", "name", "image"}], in Steam's order, only the add-ons Steam names.
+    `image` is the header's path under SCREENSHOT_BASE, or None when Steam gave none (the page then tries the fixed address).
 
     One GetItems call (the names are not in `appdetails`).
     If Steam cannot answer, `dlc` is left out, which `_lacks_dlc_names` reads as "ask again next time";
@@ -87,10 +91,10 @@ async def _with_dlc_names(page: dict[str, Any] | None) -> dict[str, Any] | None:
     ids = page.pop("dlc_ids", [])
     if ids:
         try:
-            items = {item.appid: item.name for item in await get_store_items(ids)}
+            items = {item.appid: item for item in await get_store_items(ids, with_assets=True)}
         except (SteamUnavailableError, SteamRequestError):
             return page
-        page["dlc"] = [{"appid": appid, "name": items[appid]} for appid in ids if items.get(appid)]
+        page["dlc"] = [{"appid": appid, "name": items[appid].name, "image": items[appid].header_path} for appid in ids if appid in items and items[appid].name]
     else:
         page["dlc"] = []
     return page
@@ -121,7 +125,8 @@ def _info(row: GameDetails) -> dict[str, Any]:
         "players": info.get("players"),
         "metacritic": page.get("metacritic"),
         "dlc_count": page.get("dlc_count") or 0,
-        "dlc": page.get("dlc") or [],
+        # Each line's cover as a full address (None: the page tries the fixed one, see static/js/game-card.js).
+        "dlc": [{"appid": entry["appid"], "name": entry["name"], "image": SCREENSHOT_BASE + entry["image"] if entry.get("image") else None} for entry in page.get("dlc") or []],
         "dlc_of": page.get("dlc_of"),
         "dlc_of_appid": page.get("dlc_of_appid"),
         "pegi": page.get("pegi"),

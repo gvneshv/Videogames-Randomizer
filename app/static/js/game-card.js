@@ -64,6 +64,8 @@
   var closeBtn = document.getElementById("game-card-close");
   var pickNote = document.getElementById("game-card-pick");
   var againBtn = document.getElementById("game-card-again");
+  var lockBtn = document.getElementById("game-card-lock");
+  var lockNote = document.getElementById("game-card-lock-note");
   var cover = document.getElementById("game-card-cover");
   var coverEmpty = document.getElementById("game-card-cover-empty");
   var badges = document.getElementById("game-card-badges");
@@ -187,6 +189,9 @@
     if (li.classList.contains("completed")) {
       return text.statusCompleted;
     }
+    if (li.classList.contains("locked-in")) {
+      return text.statusLocked;
+    }
     /* The saved tick (`defaultChecked`), not an unapplied one: that is what the random pick uses. */
     return box && box.defaultChecked ? text.statusPool : text.statusUnticked;
   }
@@ -204,6 +209,118 @@
       null,
     );
   }
+
+  /* ---- "Lock me in" ----
+   * The button is there for a library game that is not completed.
+   * Pressing it locks the person in with the game (POST /games/{appid}/lock);
+   * on a locked game it reads "Break my promise" and needs a second press (DELETE), so a slip of the finger does not give a promise up.
+   * The page's own state is the row (class `locked-in`, kept by library.js): this script asks the server, then tells the library by `library:lock`. */
+  var lockRow = null;
+  var lockAppid = "";
+  var lockSure = false;
+
+  var lockedSign = document.getElementById("game-card-locked");
+  var lockedSignText = document.getElementById("game-card-locked-text");
+
+  /* The sign under the title and the status line follow the row, whichever way the lock changed. */
+  function refreshLockSign() {
+    var locked = !!lockRow && lockRow.classList.contains("locked-in");
+    lockedSign.hidden = !locked;
+    lockedSignText.textContent = locked ? text.lockedSign : "";
+    if (lockRow) {
+      status.textContent = describe(lockRow);
+    }
+  }
+
+  function refreshLock() {
+    refreshLockSign();
+    var eligible =
+      lockRow &&
+      lockRow.closest("#library") &&
+      !lockRow.classList.contains("completed");
+    lockBtn.hidden = !eligible;
+    if (!eligible) {
+      return;
+    }
+    lockBtn.textContent = lockRow.classList.contains("locked-in")
+      ? lockSure
+        ? text.lockBreakSure
+        : text.lockBreak
+      : text.lockIn;
+  }
+
+  function lockMessage(message) {
+    lockNote.textContent = message;
+    lockNote.hidden = !message;
+  }
+
+  lockBtn.addEventListener("click", function () {
+    if (!lockRow || !/^\d+$/.test(lockAppid) || lockBtn.disabled) {
+      return;
+    }
+    var locked = lockRow.classList.contains("locked-in");
+    if (locked && !lockSure) {
+      lockSure = true;
+      refreshLock();
+      return;
+    }
+    var mine = lockAppid;
+    lockBtn.disabled = true;
+    fetch("/games/" + mine + "/lock", {
+      method: locked ? "DELETE" : "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (response) {
+        return response.json().then(
+          function (body) {
+            return { ok: response.ok, body: body };
+          },
+          function () {
+            return { ok: response.ok, body: null };
+          },
+        );
+      })
+      .then(function (result) {
+        lockBtn.disabled = false;
+        lockSure = false;
+        if (mine !== lockAppid) {
+          return;
+        }
+        if (result.ok) {
+          document.dispatchEvent(
+            new CustomEvent("library:lock", {
+              detail: {
+                appid: Number(mine),
+                locked: !locked,
+                broken: result.body ? result.body.broken : undefined,
+              },
+            }),
+          );
+          /* Locked in: another pick would only be refused, so the button goes. */
+          if (!locked) {
+            againBtn.hidden = true;
+          }
+          lockMessage(locked ? text.lockBroken : text.lockSaved);
+        } else {
+          var code = result.body && result.body.detail;
+          lockMessage(
+            code === "lock_full" || code === "already_locked"
+              ? text.lockFull
+              : code === "completed"
+                ? text.lockCompleted
+                : text.lockError,
+          );
+        }
+        refreshLock();
+      })
+      .catch(function () {
+        lockBtn.disabled = false;
+        lockSure = false;
+        lockMessage(text.lockError);
+        refreshLock();
+      });
+  });
 
   /* Fills the card for one game and opens it.
    * `li` is the game's row (null if the page has none), `pick` is null for a click on a name or {mode, again} for a random pick. */
@@ -239,6 +356,11 @@
         : text.pickPlay
       : "";
     againBtn.hidden = !pickAgain;
+    lockRow = li;
+    lockAppid = appid;
+    lockSure = false;
+    lockNote.hidden = true;
+    refreshLock();
     links.replaceChildren();
     if (/^\d+$/.test(appid)) {
       STORE_PAGES.forEach(function (page) {
@@ -869,9 +991,18 @@
       var image = document.createElement("img");
       image.alt = "";
       image.loading = "lazy";
-      image.src = fill(HEADER_URL, { appid: String(entry.appid) });
+      /* The address Steam named first (a recent add-on's images sit in a hash-named folder, where the fixed one answers 404), then the fixed one. */
+      var covers = [
+        allowedImage(entry.image) ? entry.image : null,
+        fill(HEADER_URL, { appid: String(entry.appid) }),
+      ].filter(Boolean);
+      image.src = covers.shift();
       image.addEventListener("error", function () {
-        image.hidden = true;
+        if (covers.length) {
+          image.src = covers.shift();
+        } else {
+          image.hidden = true;
+        }
       });
       var name = document.createElement("span");
       name.textContent = entry.name;
