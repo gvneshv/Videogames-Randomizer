@@ -66,13 +66,14 @@ def _now() -> datetime.datetime:
 
 def _lacks_dlc_names(row: GameDetails) -> bool:
     """True for a row saved before the card listed add-ons: it counts them (or knows the base game's name) but has neither their names nor the base game's id,
-    or whose lines were saved before they carried a cover path.
+    or whose lines were saved before they carried a cover path, or that has a Metacritic score but never saved the link to its page.
     Such a row is refreshed at its next opening instead of waiting out the week, so the pop-up works for games already seen.
     A row whose lookup of names failed is the same case on purpose: the next opening tries again."""
     page = (row.info or {}).get("page") or {}
     unnamed = page.get("dlc_count", 0) > 0 and "dlc" not in page
     no_image_key = any("image" not in entry for entry in page.get("dlc") or [])  # saved when the lines had no cover path yet
-    return unnamed or no_image_key or (bool(page.get("dlc_of")) and "dlc_of_appid" not in page)
+    no_critic_link = page.get("metacritic") is not None and "metacritic_url" not in page  # saved before the card linked to Metacritic
+    return unnamed or no_image_key or no_critic_link or (bool(page.get("dlc_of")) and "dlc_of_appid" not in page)
 
 
 def _is_fresh(row: GameDetails | None) -> bool:
@@ -124,6 +125,7 @@ def _info(row: GameDetails) -> dict[str, Any]:
         "reviews": info.get("reviews"),
         "players": info.get("players"),
         "metacritic": page.get("metacritic"),
+        "metacritic_url": page.get("metacritic_url"),
         "dlc_count": page.get("dlc_count") or 0,
         # Each line's cover as a full address (None: the page tries the fixed one, see static/js/game-card.js).
         "dlc": [{"appid": entry["appid"], "name": entry["name"], "image": SCREENSHOT_BASE + entry["image"] if entry.get("image") else None} for entry in page.get("dlc") or []],

@@ -38,6 +38,10 @@ PROTONDB_SUMMARY_URL = "https://www.protondb.com/api/v1/reports/summaries/{appid
 STORE_PAGE_URL = "https://store.steampowered.com/api/appdetails"
 #: PEGI's age marks. Anything else in that field is not shown.
 PEGI_RATINGS = frozenset({"3", "7", "12", "16", "18"})
+#: Where a link to a game's Metacritic page must point,
+#: and how long it may be (the longest real ones seen are well under 200 characters; this is a cap, not a measurement).
+METACRITIC_URL_PREFIX = "https://www.metacritic.com/"
+METACRITIC_URL_MAX = 300
 #: `categories.supported_player_categoryids`.
 #: Read off the probe's answers: games played alone only carry just 2, while Portal 2 and Elden Ring also carry 1.
 SINGLE_PLAYER_CATEGORY = 2
@@ -498,21 +502,32 @@ def _appid_of(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
+def _metacritic_address(value: Any) -> str | None:
+    """The game's Metacritic page as Steam gives it, or None for anything that is not an https address on metacritic.com.
+    The answer is data, not trusted: the page puts this into a link, so only the one site is accepted (and no whitespace or control characters, which a URL never has)."""
+    if not isinstance(value, str) or len(value) > METACRITIC_URL_MAX or not value.startswith(METACRITIC_URL_PREFIX):
+        return None
+    return value if value.isascii() and value.isprintable() and " " not in value else None
+
+
 def parse_store_page(data: dict[str, Any]) -> dict[str, Any]:
     """The `data` object of one `appdetails` answer as the things the card adds from it.
     The dict is not stored as it is: the router replaces `dlc_ids` with `dlc`, the add-ons' names (routers/game_details.py), see models.GameDetails.info.
 
     Steam leaves a key out when it has nothing: a game with no Metacritic score (most small ones) has no `metacritic` at all, which is None here, not 0.
+    `metacritic_url` is the game's Metacritic page (only when a score is kept, and only a metacritic.com address, see `_metacritic_address`).
     `dlc` lists a game's add-ons (ids only; `dlc_count` is all of them, `dlc_ids` the first MAX_DLC_LISTED);
     on an add-on, `fullgame` names the game it belongs to (`dlc_of`) and gives its id (`dlc_of_appid`).
     """
-    score = _int_or_none(_dict(data.get("metacritic")).get("score"))
+    critic = _dict(data.get("metacritic"))
+    score = _int_or_none(critic.get("score"))
     dlc = data.get("dlc")
     ids = list(dict.fromkeys(found for found in (_appid_of(entry) for entry in dlc) if found is not None)) if isinstance(dlc, list) else []
     parent = _dict(data.get("fullgame")).get("name")
     rating = _dict(_dict(data.get("ratings")).get("pegi")).get("rating")
     return {
         "metacritic": score if score is not None and 0 < score <= 100 else None,
+        "metacritic_url": _metacritic_address(critic.get("url")) if score is not None and 0 < score <= 100 else None,
         "dlc_count": len(ids),
         "dlc_ids": ids[:MAX_DLC_LISTED],
         "dlc_of": parent.strip() or None if isinstance(parent, str) else None,

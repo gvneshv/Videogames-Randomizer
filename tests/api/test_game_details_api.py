@@ -280,10 +280,10 @@ def test_a_missing_name_is_asked_again_once_a_day_has_passed(client, steam, monk
     assert steam["tag_calls"] == 2
 
 
-NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "dlc_count": 0, "dlc": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+NOTHING_KNOWN = {"developers": [], "publishers": [], "reviews": None, "players": None, "metacritic": None, "metacritic_url": None, "dlc_count": 0, "dlc": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
 # What steam.client.parse_store_page gives (a fresh dict each time: the router swaps `dlc_ids` for the names), and what the card is then sent.
-PAGE = {"metacritic": 96, "dlc_count": 2, "dlc_ids": [501, 502], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
-SENT = {"metacritic": 96, "dlc_count": 2, "dlc": [{"appid": 501, "name": "Expansion One", "image": game_details.SCREENSHOT_BASE + "steam/apps/501/abc123/header.jpg"}, {"appid": 502, "name": "Soundtrack", "image": None}], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
+PAGE = {"metacritic": 96, "metacritic_url": "https://www.metacritic.com/game/pc/x", "dlc_count": 2, "dlc_ids": [501, 502], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
+SENT = {"metacritic": 96, "metacritic_url": "https://www.metacritic.com/game/pc/x", "dlc_count": 2, "dlc": [{"appid": 501, "name": "Expansion One", "image": game_details.SCREENSHOT_BASE + "steam/apps/501/abc123/header.jpg"}, {"appid": 502, "name": "Soundtrack", "image": None}], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
 REVIEWS = {"label": "Overwhelmingly Positive", "count": 900, "percent": 97}
 
 
@@ -352,14 +352,14 @@ def test_when_the_names_cannot_be_had_the_card_opens_without_them_and_asks_again
 
 
 def test_a_game_without_add_ons_asks_for_no_names(client, steam):
-    steam["page"] = {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+    steam["page"] = {"metacritic": None, "metacritic_url": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
     client.get("/games/10/details")
 
     assert steam["dlc_calls"] == []
 
 
 def test_an_add_on_sends_its_base_game_and_its_id(client, steam):
-    steam["page"] = {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "Half-Life", "dlc_of_appid": 70, "pegi": None}
+    steam["page"] = {"metacritic": None, "metacritic_url": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "Half-Life", "dlc_of_appid": 70, "pegi": None}
 
     info = client.get("/games/10/details").json()["info"]
 
@@ -378,6 +378,31 @@ def test_a_row_saved_before_the_list_existed_is_refreshed_at_its_next_opening(cl
     info = client.get("/games/10/details").json()["info"]
 
     assert steam["page_calls"] == 2 and info["dlc"] == SENT["dlc"]
+
+
+def test_a_row_with_a_score_but_no_saved_link_to_metacritic_is_refreshed_once(client, steam, db):
+    """Rows saved before the card linked to Metacritic have the score and no `metacritic_url` key; a row that has the key (even as None) is not asked again."""
+    steam["page"] = dict(PAGE)
+    client.get("/games/10/details")
+    row = db.get(GameDetails, 10)
+    old = {key: value for key, value in row.info["page"].items() if key != "metacritic_url"}
+    row.info = {**row.info, "page": old}
+    db.commit()
+    steam["page"] = dict(PAGE)
+
+    info = client.get("/games/10/details").json()["info"]
+    client.get("/games/10/details")
+
+    assert steam["page_calls"] == 2 and info["metacritic_url"] == PAGE["metacritic_url"]
+
+
+def test_a_game_with_a_score_but_no_link_is_not_asked_again(client, steam):
+    steam["page"] = {**PAGE, "metacritic_url": None}
+    client.get("/games/10/details")
+
+    info = client.get("/games/10/details").json()["info"]
+
+    assert steam["page_calls"] == 1 and info["metacritic"] == 96 and info["metacritic_url"] is None
 
 
 def test_a_row_whose_lines_were_saved_without_a_cover_key_is_refreshed(client, steam, db):

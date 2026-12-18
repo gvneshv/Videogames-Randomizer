@@ -198,14 +198,14 @@ ELDEN = {"metacritic": {"score": 94, "url": "https://www.metacritic.com/x"}, "dl
 
 
 def test_the_store_page_gives_the_score_the_add_on_count_and_the_pegi_mark():
-    assert steam_client.parse_store_page(ELDEN) == {"metacritic": 94, "dlc_count": 3, "dlc_ids": [3655690, 2778590, 2778580], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
+    assert steam_client.parse_store_page(ELDEN) == {"metacritic": 94, "metacritic_url": "https://www.metacritic.com/x", "dlc_count": 3, "dlc_ids": [3655690, 2778590, 2778580], "dlc_of": None, "dlc_of_appid": None, "pegi": "16"}
     add_on = {"fullgame": {"appid": "1245620", "name": "ELDEN RING"}, "ratings": {"esrb": {}}}
-    assert steam_client.parse_store_page(add_on) == {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "ELDEN RING", "dlc_of_appid": 1245620, "pegi": None}
+    assert steam_client.parse_store_page(add_on) == {"metacritic": None, "metacritic_url": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": "ELDEN RING", "dlc_of_appid": 1245620, "pegi": None}
 
 
 @pytest.mark.parametrize("data", [{}, {"metacritic": {"score": "95"}, "dlc": "1", "fullgame": {"name": 5}, "ratings": {"pegi": {"rating": "17"}}}, {"metacritic": {"score": 0}, "ratings": None}])
 def test_what_the_store_page_does_not_say_or_says_oddly_is_nothing(data):
-    assert steam_client.parse_store_page(data) == {"metacritic": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
+    assert steam_client.parse_store_page(data) == {"metacritic": None, "metacritic_url": None, "dlc_count": 0, "dlc_ids": [], "dlc_of": None, "dlc_of_appid": None, "pegi": None}
 
 
 def test_add_on_ids_are_numbers_once_each_and_only_the_first_few_are_listed():
@@ -258,3 +258,32 @@ def test_player_modes_come_from_the_category_numbers(ids, expected):
     details = parse_store_details({**ITEM, "categories": {"supported_player_categoryids": ids}})
 
     assert details is not None and details.players == expected
+
+
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("https://www.metacritic.com/game/pc/elden-ring?ftag=MCD-06-10aaa1f", True),
+        ("http://www.metacritic.com/game/x", False),  # not https
+        ("https://metacritic.com.evil.example/game/x", False),  # the prefix must end at the slash
+        ("https://www.metacritic.com/game/x y", False),
+        ("https://www.metacritic.com/game/\u0441", False),  # not ASCII
+        ("https://www.metacritic.com/" + "a" * 300, False),  # too long
+        ("javascript:alert(1)", False),
+        ("evil://x?https://www.metacritic.com/game/x", False),  # the address only counts at the start
+        (12, False),
+        (None, False),
+    ],
+)
+def test_only_a_metacritic_address_is_kept_as_the_link(url, kept):
+    page = steam_client.parse_store_page({"metacritic": {"score": 90, "url": url}})
+
+    assert page["metacritic"] == 90 and page["metacritic_url"] == (url if kept else None)
+
+
+def test_a_link_without_a_score_is_not_kept():
+    page = steam_client.parse_store_page({"metacritic": {"url": "https://www.metacritic.com/game/x"}})
+
+    assert page["metacritic"] is None and page["metacritic_url"] is None

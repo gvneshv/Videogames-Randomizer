@@ -959,13 +959,38 @@
     var term = document.createElement("dt");
     term.textContent = label;
     var definition = document.createElement("dd");
-    if (control) {
+    if (control && control.classList.contains("gc-pill")) {
+      /* A pill carries its own text and styling (ratings), see ratingPill. */
+      definition.appendChild(control);
+    } else if (control) {
       control.textContent = value;
       definition.appendChild(control);
     } else {
       definition.textContent = value;
     }
     infoList.append(term, definition);
+  }
+
+  /* A small rounded badge for a rating: a link when `href` is given, plain text otherwise.
+   * `tone` is a data attribute the CSS colours (good, ok, bad; none for a plain one). */
+  function ratingPill(label, tone, href) {
+    var pill = document.createElement(href ? "a" : "span");
+    pill.className = "gc-pill";
+    pill.textContent = label;
+    if (tone) {
+      pill.dataset.tone = tone;
+    }
+    if (href) {
+      pill.href = href;
+      pill.target = "_blank";
+      pill.rel = "noopener noreferrer";
+    }
+    return pill;
+  }
+
+  /* Metacritic's own bands for a score: 75 and over is green there, 50 to 74 yellow, below 50 red. */
+  function criticTone(score) {
+    return score >= 75 ? "good" : score >= 50 ? "ok" : "bad";
   }
 
   /* The store page of a game by its app id, or null when the id is not a whole number (the answer is data, not trusted to be well-formed). */
@@ -1079,10 +1104,28 @@
       );
     }
     if (typeof info.metacritic === "number") {
-      infoRow(text.infoMetacritic, String(info.metacritic));
+      /* Only a metacritic.com address is linked: the server checked it, and so does the page (the answer is data). */
+      var criticHref =
+        typeof info.metacritic_url === "string" &&
+        info.metacritic_url.indexOf("https://www.metacritic.com/") === 0
+          ? info.metacritic_url
+          : null;
+      var criticPill = ratingPill(
+        String(info.metacritic),
+        criticTone(info.metacritic),
+        criticHref,
+      );
+      if (criticHref) {
+        criticPill.title = text.metacriticOpen;
+      }
+      infoRow(text.infoMetacritic, "", criticPill);
     }
     if (info.pegi) {
-      infoRow(text.infoAge, fill(text.infoPegi, { rating: info.pegi }));
+      infoRow(
+        text.infoAge,
+        "",
+        ratingPill(fill(text.infoPegi, { rating: info.pegi }), "pegi"),
+      );
     }
     infoList.hidden = !infoList.firstChild;
   }
