@@ -142,3 +142,27 @@ def test_a_counter_digit_is_only_as_wide_as_itself():
     assert has_in(LIBRARY_CSS, '.odo-d::before { content: attr(data-digit); visibility: hidden; }')
     assert has_in(LIBRARY_CSS, '.odo-strip { display: block; position: absolute;', 'overflow-x: visible; overflow-y: clip;')
     assert has_in(MOTION, 'box.dataset.digit = String(digit);', 'settle(box, to);', 'settle(box, digit);')
+
+
+def test_the_odometer_cells_are_a_whole_number_of_pixels_and_the_strip_moves_by_cells():
+    """A strip moved by a percentage of its 50-cell height could rest between two device pixels, so one digit sat a pixel off its neighbours.
+    Every height and every offset is now the same `--odo-h`, rounded to whole pixels where the browser has round()."""
+    assert has_in(LIBRARY_CSS, ".odo { --odo-h: 1.4em; white-space: pre; }")
+    assert has_in(LIBRARY_CSS, ".odo { --odo-h: round(1.4em, 1px); }")
+    assert has_in(LIBRARY_CSS, ".odo-d { display: inline-block; position: relative; height: var(--odo-h);")
+    assert has_in(LIBRARY_CSS, ".odo-strip > span { display: block; height: var(--odo-h); line-height: var(--odo-h); }")
+    assert "will-change" not in LIBRARY_CSS.split(".odo-strip")[1].split("}")[0]
+    assert 'return "translateY(calc(var(--odo-h) * " + -index + "))";' in MOTION
+    assert "%" not in MOTION.split("function at(index)")[1].split("}")[0]
+
+
+def test_the_card_shows_the_ratings_as_pills_and_links_only_metacritic():
+    card = (STATIC / "js" / "game-card.js").read_text(encoding="utf-8")
+    css = LIBRARY_CSS
+
+    assert 'pill.rel = "noopener noreferrer";' in card and 'pill.target = "_blank";' in card
+    assert 'info.metacritic_url.indexOf("https://www.metacritic.com/") === 0' in card
+    assert 'return score >= 75 ? "good" : score >= 50 ? "ok" : "bad";' in card
+    assert 'ratingPill(fill(text.infoPegi, { rating: info.pegi }), "pegi")' in card
+    assert 'data-metacritic-open="Open the game on Metacritic"' in INDEX
+    assert ".gc-pill { display: inline-block;" in css and 'a.gc-pill:hover' in css

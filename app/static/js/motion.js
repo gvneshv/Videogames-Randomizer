@@ -122,8 +122,10 @@
     box._strip.style.transform = at(STRIP_BASE + digit);
   }
 
+  /* The offset is a whole number of cells of `--odo-h` (library.css), never a percentage of the 50-cell strip:
+   * a percentage of a fractional height lands between two device pixels, and a column could then rest one pixel off its neighbours ("the 8 and the 1 jumped up"). */
   function at(index) {
-    return "translateY(" + (-index * (100 / DIGITS_IN_STRIP)).toFixed(4) + "%)";
+    return "translateY(calc(var(--odo-h) * " + -index + "))";
   }
 
   /* The shape of a text with its digits blanked out: two texts with the same shape can be rolled into each other. */

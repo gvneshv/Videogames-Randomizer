@@ -306,6 +306,14 @@ a.gc-badge-btn { text-decoration: none; }
 /* A fact that opens something (the DLC list) or goes somewhere (the base game): plain text with a dotted underline, like the "other" badge's name. */
 .gc-info-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.2em; cursor: pointer; text-align: left; }
 .gc-info-link:hover, .gc-info-link:focus-visible { color: var(--color-accent); }
+/* A rating as a small badge: the Metacritic score (a link when its page is known) and the PEGI age.
+   Text only, no logos (see NOTICE).
+   The tone is the colour of the text and the border; Metacritic's own bands decide which (js/game-card.js: criticTone). */
+.gc-pill { display: inline-block; padding: 0 0.55em; border: 1px solid currentColor; border-radius: 999px; color: var(--color-text); font-size: 0.85em; font-weight: 700; line-height: 1.5; text-decoration: none; white-space: nowrap; }
+.gc-pill[data-tone="good"] { color: var(--color-accent); }
+.gc-pill[data-tone="bad"] { color: var(--color-error); }
+.gc-pill[data-tone="pegi"] { color: var(--color-muted); }
+a.gc-pill:hover, a.gc-pill:focus-visible { background: color-mix(in srgb, currentColor 15%, transparent); }
 /* The DLC pop-up's list: the store header (a fixed width, so names line up) and the name; long lists scroll inside the pop-up. */
 .gc-dlc { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 50vh; overflow-y: auto; }
 .gc-dlc li + li { margin-top: 0.4rem; }
@@ -392,11 +400,16 @@ a.gc-badge-btn { text-decoration: none; }
 /* A counter whose digits roll (js/motion.js): each digit is a window one line high over a strip of 0-9.
    The window is as wide as the digit it shows (the hidden ::before, from data-digit), not as the widest one, or a "1" would sit in a gap.
    Only the top and bottom are cut off, so a wider digit passing by during a roll is not sliced. */
-.odo { white-space: pre; }
-.odo-d { display: inline-block; position: relative; height: 1.4em; height: 1lh; overflow-x: visible; overflow-y: clip; vertical-align: top; }
+.odo { --odo-h: 1.4em; white-space: pre; }
+/* One cell is a whole number of CSS pixels, so every column, the strips inside it and the rolls between cells use the same exact height (see `at` in js/motion.js).
+   Browsers without round() keep the plain 1.4em. */
+@supports (height: round(1px, 1px)) {
+    .odo { --odo-h: round(1.4em, 1px); }
+}
+.odo-d { display: inline-block; position: relative; height: var(--odo-h); overflow-x: visible; overflow-y: clip; vertical-align: top; }
 .odo-d::before { content: attr(data-digit); visibility: hidden; }
-.odo-strip { display: block; position: absolute; top: 0; right: 0; left: 0; text-align: center; will-change: transform; }
-.odo-strip > span { display: block; height: 1.4em; height: 1lh; }
+.odo-strip { display: block; position: absolute; top: 0; right: 0; left: 0; text-align: center; }
+.odo-strip > span { display: block; height: var(--odo-h); line-height: var(--odo-h); }
 /* The sequence of a game that was just completed or bought (js/motion.js):
 the row's content is squeezed into the middle, a word of empty letters takes its place and a fill runs around it. */
 .library-list li.fx-playing { position: relative; overflow: hidden; pointer-events: none; }
