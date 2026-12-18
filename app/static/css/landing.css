@@ -11,7 +11,7 @@
 
 .shell.landing { height: auto; min-height: 100dvh; }
 /* More specific than app.css's `.workspace:not(.has-library) .main-panel`, which would center a 44rem card and scroll inside it. */
-.workspace.landing-page .main-panel { width: min(100%, 60rem); max-height: none; overflow: visible; align-self: start; }
+.workspace.landing-page .main-panel { width: min(100%, 80rem); max-height: none; overflow: visible; align-self: start; }
 
 .landing .theme-control { display: flex; align-items: center; gap: 1rem; }
 .header-login { color: var(--on-bg-text); text-shadow: var(--on-bg-shadow); font-family: var(--font-head); font-weight: 700; white-space: nowrap; }
@@ -22,9 +22,25 @@
 }
 
 .hero { padding: 2rem 0 2.5rem; }
-.hero h1 { max-width: 22ch; margin-inline: auto; text-wrap: balance; }
-.landing-tagline { max-width: 22ch; margin: 2.5rem auto 0; font-size: 1.5rem; font-weight: 700; text-wrap: balance; text-align: center; }
-.hero-lead { max-width: 34rem; margin: 0 auto 1.5rem; color: var(--color-muted); font-size: 1.1rem; }
+/* The headings use the pixel face of the site title (app.css: --font-pixel).
+ * It is wide, so the sizes are set below the app's own and the line height is open. */
+.landing h1, .landing h2 { font-family: var(--font-pixel); font-weight: 400; line-height: 1.5; }
+.hero h1 { max-width: 40ch; margin-inline: auto; font-size: clamp(1rem, 2.8vw, 1.8rem); text-wrap: balance; }
+.landing-section h2 { font-size: clamp(0.9rem, 2.2vw, 1.2rem); }
+.hero-lead { max-width: 64rem; margin: 0 auto 1.5rem; color: var(--color-muted); font-size: 1.1rem; }
+/* The sign-up promise sits on an accent-coloured brush stroke (the same artwork the header uses on small screens, here drawn as a mask so the colour is a theme token).
+ * The stroke is stretched over the phrase, which may wrap on a phone: the padding keeps the letters inside the paint. */
+.landing-tagline { margin: 0.5rem 0 1.5rem; text-align: center; }
+.landing-tagline span {
+    position: relative; isolation: isolate; display: inline-block; max-width: 100%; padding: 0.9rem 2.2rem;
+    color: var(--color-on-accent); font-size: 1.4rem; font-weight: 700; line-height: 1.25; text-wrap: balance;
+}
+.landing-tagline span::before {
+    content: ""; position: absolute; z-index: -1; inset: 0; background: var(--color-accent);
+    mask: url("/static/img/brush-title.png") 0 0 / 100% 100% no-repeat; -webkit-mask: url("/static/img/brush-title.png") 0 0 / 100% 100% no-repeat;
+}
+/* The small print closing "How it works". */
+.landing-section p.landing-note { margin-top: 1rem; color: var(--color-muted); font-size: 0.85rem; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.5rem; margin: 0; }
 
 .landing-section { padding: 2rem 0; border-top: 1px solid var(--color-border); }
@@ -36,7 +52,7 @@
 /* A feature is text beside its screenshot, the sides swapping from row to row; without a screenshot the text stands alone, centered. */
 .feature { display: flex; align-items: center; justify-content: center; gap: 2rem; margin-top: 2rem; }
 .feature:nth-of-type(even) { flex-direction: row-reverse; }
-.feature-text { flex: 1 1 0; max-width: 28rem; }
+.feature-text { flex: 1 1 0; max-width: 34rem; }
 .feature-shot { flex: 0 1 auto; max-width: 55%; max-height: 32rem; border: 1px solid var(--color-border); border-radius: 10px; }
 @media (max-width: 40rem) {
     .feature, .feature:nth-of-type(even) { flex-direction: column; gap: 1rem; }
@@ -44,5 +60,5 @@
     .feature-shot { max-width: 100%; }
 }
 
-.steps, .trust { max-width: 34rem; margin: 0 auto 1rem; padding-left: 1.4rem; text-align: left; }
+.steps, .trust { max-width: 48rem; margin: 0 auto 1rem; padding-left: 1.4rem; text-align: left; }
 .steps li, .trust li { margin-bottom: 0.6rem; }

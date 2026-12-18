@@ -25,7 +25,7 @@
         <p class="hero-lead">{{ site_name }} picks your next game from your Steam library, out of the games you choose.</p>
         <p class="hero-actions">
             <a class="btn btn-primary" href="#login">Log in with Steam</a>
-            <a class="hero-more" href="#features">See how it works</a>
+            <a class="hero-more" href="#steps">See how it works</a>
         </p>
     </section>
 
@@ -45,13 +45,14 @@
         {% endcall %}
     </section>
 
-    <section class="landing-section" aria-labelledby="steps-title">
+    <section class="landing-section" id="steps" aria-labelledby="steps-title">
         <h2 id="steps-title">How it works</h2>
         <ol class="steps">
-            <li><strong>Log in through Steam.</strong> You type your password on Steam&rsquo;s own page only, never here.</li>
+            <li><strong>Log in through Steam.</strong> You enter your credentials on Steam&rsquo;s own page only, never here.</li>
             <li><strong>Fetch your games.</strong> Your Steam profile&rsquo;s game details have to be public, so Steam can list them.</li>
             <li><strong>Pick.</strong> Press one button and go play.</li>
         </ol>
+        <p class="landing-note">Open to anyone with a Steam account.</p>
     </section>
 
     {# Everything here must stay true to the privacy policy (templates/privacy.html), which is the full list. #}
@@ -66,12 +67,10 @@
         <p>The <a href="/privacy">Privacy Policy</a> lists everything, and how long it is kept.</p>
     </section>
 
-    {# The line the page opened with before "Lock me in" gave it a sharper promise; it closes the page, right above the log-in. #}
-    <p class="landing-tagline">Stop scrolling your library. Start playing it.</p>
-
     <section class="landing-section" id="login" aria-labelledby="login-title">
+        {# The line the page opened with before "Lock me in" gave it a sharper promise; it now heads the log-in, on a brush stroke (css: .landing-tagline). #}
+        <p class="landing-tagline"><span>Stop scrolling your library. Start playing it.</span></p>
         <h2 id="login-title">Log in with Steam</h2>
-        <p>Open to anyone with a Steam account.</p>
         {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this image.
            Put Valve's approved file at app/static/img/sits_01.png.
            Until it exists, the alt text is shown as the link text. #}

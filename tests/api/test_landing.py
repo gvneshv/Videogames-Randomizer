@@ -51,10 +51,30 @@ def test_every_login_link_leads_to_the_one_form(client):
     assert html.count('id="login"') == 1 and html.index('id="login"') < html.index('name="accept"')
 
 
-def test_see_how_it_works_points_at_the_features(client):
+def test_see_how_it_works_points_at_the_steps(client):
     html = landing(client)
 
-    assert 'href="#features"' in html and html.count('id="features"') == 1
+    assert 'href="#steps"' in html and html.count('id="steps"') == 1
+    assert html.index('id="steps"') < html.index('class="steps"') and 'href="#features"' not in html
+
+
+def test_the_small_print_and_the_tagline_sit_where_they_were_moved_to(client):
+    html = landing(client)
+    steps, trust, login = html.index('id="steps"'), html.index('id="trust-title"'), html.index('id="login"')
+
+    assert steps < html.index("Open to anyone with a Steam account.") < trust  # closes "How it works"
+    assert 'class="landing-note"' in html
+    assert login < html.index('class="landing-tagline"') < html.index('id="login-title"')  # heads the log-in
+    assert html.count("Stop scrolling your library. Start playing it.") == 1
+    assert "credentials" in html[steps:trust] and "password on Steam" not in html
+
+
+def test_the_headings_use_the_pixel_face_and_the_page_is_wide(client):
+    css = client.get("/static/css/landing.css").text
+
+    assert ".landing h1, .landing h2 { font-family: var(--font-pixel);" in css
+    assert "width: min(100%, 80rem)" in css
+    assert 'mask: url("/static/img/brush-title.png")' in css and "background: var(--color-accent)" in css
 
 
 def test_the_page_scrolls_as_one_document_and_loads_no_app_scripts(client):
