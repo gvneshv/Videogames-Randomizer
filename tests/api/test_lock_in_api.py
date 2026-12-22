@@ -130,6 +130,30 @@ def test_the_page_puts_the_locked_game_first_with_its_mark_and_shows_the_tally(c
     again = client.get("/", headers=BROWSER).text
     assert 'class="locked-in"' not in again.split('id="library"')[1].split("</ul>")[0]
     assert re.search(r'id="promises"[^>]*data-broken="1"', again) and not re.search(r'id="promises"[^>]* hidden>', again)
+    assert ">Promises kept: 0. Broken: 1.</p>" in again  # the wording is pinned: two sentences, the number last, a full stop
+    assert 'data-format="Promises kept: {kept}. Broken: {broken}."' in again
+
+
+def test_hiding_the_locked_game_is_a_broken_promise_and_the_answer_carries_the_tally(client, db):
+    client.post("/games/30/lock")
+
+    response = client.post("/games/hidden", json={"hide": [30]})
+
+    assert response.status_code == 200 and response.json()["broken"] == 1
+    assert crud.get_promises(db, ME) == (0, 1) and crud.get_locked_games(db, ME) == []
+    assert client.post("/games/hidden", json={"hide": [10]}).json()["broken"] == 1  # hiding a game that was not locked leaves the tally alone
+
+
+def test_the_notice_after_a_fetch_says_a_lost_locked_game_counts_as_broken(client):
+    one = client.get("/?notice=sync_hid&count=1&broken=1", headers=BROWSER).text
+    several = client.get("/?notice=sync_hid&count=3&broken=2", headers=BROWSER).text
+    plain = client.get("/?notice=sync_hid&count=1", headers=BROWSER).text
+
+    assert "so that counts as a broken promise." in one
+    assert "so that counts as 2 broken promises." in several
+    assert "locked yourself in with" not in plain.split("sync-hid-dialog")[1].split("</dialog>")[0]  # the page's own lock texts also say "broken promise"
+    junk = client.get("/?notice=sync_hid&count=1&broken=%3Cb%3E", headers=BROWSER).text
+    assert "so that counts as" not in junk and "<b>" not in junk.split("sync-hid-dialog")[1].split("</dialog>")[0]  # junk is ignored, never echoed
 
 
 def test_the_scripts_and_texts_are_in_step(client):
@@ -149,6 +173,8 @@ def test_the_scripts_and_texts_are_in_step(client):
     # the library re-places a row when its lock changes, and ends the lock of a completed game by the server's word
     assert "Number(b.locked) - Number(a.locked)" in library and 'document.addEventListener("library:lock"' in library
     assert "data.released.indexOf(appid) !== -1" in library
+    # hiding a locked game is a broken promise: the Hide handler hands the server's new total to the same function that draws the tally
+    assert "setTally(undefined, data.broken);" in library and "function setTally(kept, broken) {" in library
 
 
 def test_the_page_counts_a_locked_game_out_of_the_pool_and_disables_its_tick(client):

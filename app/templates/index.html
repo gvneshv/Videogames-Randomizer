@@ -31,11 +31,12 @@
        All three need script.
        "locked-in" marks the game the person promised to finish ("Lock me in" on the game card): it sits first in the list with a lock and a highlight,
        and library.js keeps the class and the place up to date.
-       The lock picture is always there and shown only for that class (css/library.css). #}
+       The lock picture is always there and shown only for that class (css/library.css).
+       Hiding a locked game breaks the promise (crud.set_hidden), which is why the lock's tooltip says so. #}
     <li{% if done or locked %} class="{% if done %}completed{% endif %}{% if locked %}locked-in{% endif %}"{% endif %} data-rank="{{ rank }}">
         <label>
             <input type="checkbox" value="{{ game.appid }}" autocomplete="off"{% if included %} checked{% endif %}{% if done or locked %} disabled{% endif %}>
-            <span class="row-lock" title="You locked yourself in with this game">{{ icon("lock") }}</span>
+            <span class="row-lock" title="You locked yourself in with this game. Hiding it breaks your promise.">{{ icon("lock") }}</span>
             <span class="game-name" role="button" tabindex="0" aria-haspopup="dialog">{{ game.name }}</span>
         </label>
         <button type="button" class="row-folder" data-folder-appid="{{ game.appid }}"{% if game.appid in in_folders %} data-in-folder{% endif %} title="Add to folders" aria-haspopup="dialog">{{ icon("folder-plus") }}<span class="visually-hidden">Folders for {{ game.name }}</span></button>
@@ -142,7 +143,7 @@
                         <span id="apply-status" class="status" role="status" aria-live="polite"></span>
                     </p>
                     {# The "Lock me in" tally, shown once there is something to count (library.js keeps it up to date). #}
-                    <p id="promises" class="promises" data-kept="{{ promises_kept }}" data-broken="{{ promises_broken }}" data-format="Promises kept: {kept}, broken: {broken}"{% if not promises_kept and not promises_broken %} hidden{% endif %}>Promises kept: {{ promises_kept }}, broken: {{ promises_broken }}</p>
+                    <p id="promises" class="promises" data-kept="{{ promises_kept }}" data-broken="{{ promises_broken }}" data-format="Promises kept: {kept}. Broken: {broken}."{% if not promises_kept and not promises_broken %} hidden{% endif %}>Promises kept: {{ promises_kept }}. Broken: {{ promises_broken }}.</p>
                     <ul id="library" class="library-list">
                         {# Two blocks, in this order: games still in play, then a divider, then the completed ones.
                            data-rank is the game's place in the whole alphabetical list, so library.js can put a row back where it belongs when "Completed" is toggled. #}
@@ -334,6 +335,7 @@
         {% call alert("sync-hid-dialog", "Library updated") %}
             {{ hidden_count }} {{ "game is" if hidden_count == 1 else "games are" }} no longer in your Steam library, so {{ "it was" if hidden_count == 1 else "they were" }} hidden.
             Nothing was deleted: you can bring {{ "it" if hidden_count == 1 else "them" }} back in Settings, under Hidden games.
+            {% if broken_count %}You had locked yourself in with {{ "that game" if broken_count == 1 else "some of them" }}, so that counts as {{ "a broken promise" if broken_count == 1 else broken_count ~ " broken promises" }}.{% endif %}
             {{ wishlist_note(wishlist_outcome) }}
         {% endcall %}
     {% elif notice == "sync_empty" %}
@@ -422,7 +424,7 @@
                 data-warn-checked="Reports by DoesTheDogDie.com visitors. A missing report does not mean the game is free of it."
                 data-locked-sign="Locked in. Complete this game to open the randomizer again." data-status-locked="Locked in, so it is not picked at random."
                 data-lock-in="Lock me in" data-lock-break="Break my promise" data-lock-break-sure="Press again to break it"
-                data-lock-saved="Locked in. The randomizer stays closed until you complete this game." data-lock-broken="Promise broken. The randomizer is open again."
+                data-lock-saved="Locked in. The randomizer stays closed until you complete this game. Hiding it, or losing it from Steam, counts as a broken promise." data-lock-broken="Promise broken. The randomizer is open again."
                 data-lock-full="You are already locked in with another game." data-lock-completed="This game is completed." data-lock-error="That could not be saved. Please try again."
                 data-pick-play="You&rsquo;re playing&hellip;" data-pick-buy="Next I&rsquo;m buying"
                 data-shots-label="Screenshots" data-shot-open="Open screenshot {n} of {total} larger" data-shot-label="Screenshot {n} of {total}"

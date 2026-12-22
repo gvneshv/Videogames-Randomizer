@@ -394,6 +394,8 @@ class SyncResult:
     # Why hiding was skipped, if it was: "empty" (Steam listed nothing) or "threshold" (it would have hidden implausibly many).
     # Nothing is hidden in either case; the new games were still added.
     skipped: str | None = None
+    # Locked-in games among the hidden ones: each was a promise the person had made, and losing the game breaks it (see _break_locks).
+    broken: int = 0
 
 
 def sync_library(db: Session, steamid: str, owned_games: list[SteamGame], *, max_share: float, free_allowance: int) -> SyncResult:
@@ -407,6 +409,8 @@ def sync_library(db: Session, steamid: str, owned_games: list[SteamGame], *, max
     - hiding more than max(`free_allowance`, `max_share` of the visible library) hides nothing either.
     The allowance exists so a small library can still lose a game or two without tripping the share (1 of 2 games is 50%).
     A sync never un-hides: a game the person hid on purpose stays hidden while Steam still lists it.
+    A game the person is locked in with ("Lock me in") that Steam no longer lists counts as a BROKEN promise (SyncResult.broken):
+    the only way to keep a promise is to complete the game.
     """
     upsert_owned_games(db, steamid, owned_games)
     listed = {owned.appid for owned in owned_games}
@@ -420,10 +424,13 @@ def sync_library(db: Session, steamid: str, owned_games: list[SteamGame], *, max
     if len(gone) > max(free_allowance, math.floor(max_share * len(visible))):
         return SyncResult(skipped="threshold")
 
+    broken = 0
     for chunk in _chunks(gone, _UPSERT_CHUNK):
+        broken += _break_locks(db, steamid, chunk)
+        # `locked_at=None` stays as a guard of the invariant "a hidden game is never locked", even though the line above already ended the locks it counted.
         db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(chunk)).values(hidden=True, locked_at=None))
     db.commit()
-    return SyncResult(hidden=len(gone))
+    return SyncResult(hidden=len(gone), broken=broken)
 
 
 @dataclass(frozen=True)
@@ -587,7 +594,7 @@ class LockedGame(NamedTuple):
 
 
 def get_locked_games(db: Session, steamid: str) -> list[LockedGame]:
-    """The games this person is locked in with, oldest promise first (hidden ones are never locked: hiding releases the lock)."""
+    """The games this person is locked in with, oldest promise first (hidden ones are never locked: hiding breaks the promise and ends the lock)."""
     rows = db.execute(
         select(Game.appid, Game.name)
         .join(UserGame, UserGame.appid == Game.appid)
@@ -647,6 +654,22 @@ def break_lock(db: Session, steamid: str, appid: int) -> bool:
     return True
 
 
+def _break_locks(db: Session, steamid: str, appids: Collection[int]) -> int:
+    """End the locks among `appids` and count each as a broken promise; returns how many there were. Does NOT commit.
+    Used by every path that takes a locked game out of play without completing it (hiding it, Steam no longer listing it), so the rule is in one place:
+    any violation is a broken promise, and only completing the game keeps it (release_kept).
+    It runs inside the caller's transaction, so the lock, the tally and the hide succeed or fail together.
+    """
+    if not appids:
+        return 0
+    locked = list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.appid.in_(appids), UserGame.locked_at.is_not(None))))
+    if not locked:
+        return 0
+    db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(locked)).values(locked_at=None))
+    db.execute(update(User).where(User.steamid == steamid).values(promises_broken=User.promises_broken + len(locked)))
+    return len(locked)
+
+
 def release_kept(db: Session, steamid: str, appids: Collection[int]) -> list[int]:
     """The games among `appids` that the person was locked in with: their lock ends and each counts as a promise kept.
     Returns their appids.
@@ -688,10 +711,15 @@ def set_hidden(db: Session, steamid: str, appids: Collection[int], hidden: bool)
 
     Same safety as set_included: the steamid filter means appids the user does not own match nothing.
     Nothing else about the row changes, so a game that comes back keeps its tick and its completed flag.
+    Hiding a game the person is locked in with breaks that promise (`promises_broken` +1, the lock ends):
+    hiding is a way out, and only completing the game keeps a promise.
+    Bringing the game back does not bring the lock back.
     """
     if not appids:
         return 0
-    # A game that is hidden cannot be locked: the lock ends with no count either way (the person did not finish it, but did not break a promise by tidying up).
+    if hidden:
+        _break_locks(db, steamid, appids)
+    # A game that is hidden cannot be locked (the lock ended above, and was counted).
     values: dict[str, Any] = {"hidden": hidden, **({"locked_at": None} if hidden else {})}
     stmt = update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(appids)).values(**values)
     result = cast(CursorResult, db.execute(stmt))

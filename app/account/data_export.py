@@ -256,7 +256,7 @@ FIELDS
     terms_accepted_at        When you first accepted the Terms of Service and the Privacy Policy by ticking the box at sign-in (empty if you have not signed in since the box was added).
     use_wallpaper            true if your own wallpaper is your page background, false if the default background is.
     promises_kept            How many times you locked yourself in with a game and then completed it.
-    promises_broken          How many times you gave up on a game you had locked yourself in with.
+    promises_broken          How many times you gave up on a game you had locked yourself in with (including hiding it, or Steam no longer listing it).
   games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.

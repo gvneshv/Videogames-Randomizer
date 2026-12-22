@@ -1,4 +1,5 @@
-"""Lock me in (crud): the one-game limit, how a lock ends (completed = kept, "break" = broken, hidden = neither) and that nothing leaks between people."""
+"""Lock me in (crud): the one-game limit, how a lock ends (completed = kept; "break", hiding and Steam no longer listing it = broken)
+and that nothing leaks between people."""
 
 import pytest
 from sqlalchemy import create_engine
@@ -98,21 +99,66 @@ def test_breaking_the_promise_frees_the_place_and_counts_as_broken(db):
     assert crud.break_lock(db, ME, 1) is False and crud.get_promises(db, ME) == (0, 1)  # nothing to break twice
 
 
-def test_hiding_a_locked_game_ends_the_lock_without_counting_either_way(db):
+def test_hiding_a_locked_game_breaks_the_promise(db):
     crud.lock_in(db, ME, 1)
+
+    assert crud.set_hidden(db, ME, [1], True) == 1
+    assert locked(db) == [] and crud.get_promises(db, ME) == (0, 1)
+    crud.set_hidden(db, ME, [1], False)
+    assert locked(db) == [] and crud.get_promises(db, ME) == (0, 1)  # bringing it back neither brings the lock back nor counts again
+
+
+def test_hiding_games_that_are_not_locked_counts_nothing_and_only_the_locked_one_counts(db):
+    crud.lock_in(db, ME, 1)
+
+    crud.set_hidden(db, ME, [2, 3], True)
+    assert locked(db) == [1] and crud.get_promises(db, ME) == (0, 0)  # tidying up other games is not a violation
+    crud.set_hidden(db, ME, [1, 2, 3], True)  # 2 and 3 are already hidden: still exactly one promise broken
+    assert locked(db) == [] and crud.get_promises(db, ME) == (0, 1)
+
+
+def test_hiding_a_game_again_cannot_break_the_same_promise_twice(db):
+    crud.lock_in(db, ME, 1)
+    crud.set_hidden(db, ME, [1], True)
+    crud.set_hidden(db, ME, [1], True)
+
+    assert crud.get_promises(db, ME) == (0, 1)
+
+
+def test_hiding_my_locked_game_does_not_touch_somebody_elses_tally(db):
+    crud.lock_in(db, ME, 1)
+    crud.lock_in(db, OTHER, 1)
 
     crud.set_hidden(db, ME, [1], True)
-    assert locked(db) == [] and crud.get_promises(db, ME) == (0, 0)
-    crud.set_hidden(db, ME, [1], False)
-    assert locked(db) == []  # bringing it back does not bring the lock back
+
+    assert locked(db, OTHER) == [1] and crud.get_promises(db, OTHER) == (0, 0)
 
 
-def test_a_sync_that_no_longer_finds_a_locked_game_releases_it(db):
+def test_a_sync_that_no_longer_finds_a_locked_game_breaks_the_promise(db):
     crud.lock_in(db, ME, 1)
 
-    crud.sync_library(db, ME, [SteamGame(appid=n, name=f"Game {n}") for n in (2, 3)], max_share=1.0, free_allowance=5)
+    result = crud.sync_library(db, ME, [SteamGame(appid=n, name=f"Game {n}") for n in (2, 3)], max_share=1.0, free_allowance=5)
 
-    assert locked(db) == []
+    assert (result.hidden, result.broken) == (1, 1)
+    assert locked(db) == [] and crud.get_promises(db, ME) == (0, 1)
+
+
+def test_a_sync_that_still_lists_the_locked_game_changes_nothing_about_the_promise(db):
+    crud.lock_in(db, ME, 1)
+
+    result = crud.sync_library(db, ME, [SteamGame(appid=n, name=f"Game {n}") for n in (1, 2)], max_share=1.0, free_allowance=5)
+
+    assert (result.hidden, result.broken) == (1, 0)  # game 3 went, the locked game 1 did not
+    assert locked(db) == [1] and crud.get_promises(db, ME) == (0, 0)
+
+
+def test_a_sync_that_hides_nothing_because_of_the_guard_keeps_the_lock(db):
+    crud.lock_in(db, ME, 1)
+
+    result = crud.sync_library(db, ME, [SteamGame(appid=2, name="Game 2")], max_share=0.1, free_allowance=0)
+
+    assert result.skipped == "threshold" and result.broken == 0
+    assert locked(db) == [1] and crud.get_promises(db, ME) == (0, 0)  # a refused hide is not a violation
 
 
 def test_the_tallies_are_per_person(db):

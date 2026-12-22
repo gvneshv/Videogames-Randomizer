@@ -73,11 +73,17 @@ def notice_from_query(request: Request) -> dict:
         count = min(max(int(request.query_params.get("count", "0")), 0), 1_000_000)
     except ValueError:
         count = 0
+    # `broken` is how many of those were locked-in games, i.e. broken promises (sync_hid); same rule as `count`.
+    try:
+        broken = min(max(int(request.query_params.get("broken", "0")), 0), 1_000_000)
+    except ValueError:
+        broken = 0
     wishlist = request.query_params.get("wishlist")
     return {
         "notice": notice if notice in NOTICES else None,
         "wait_minutes": wait_minutes,
         "hidden_count": count,
+        "broken_count": broken,
         "wishlist_outcome": wishlist if wishlist in WISHLIST_OUTCOMES else None,
     }
 

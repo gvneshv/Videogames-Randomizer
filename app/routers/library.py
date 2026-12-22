@@ -143,6 +143,9 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
     params: dict[str, str | int] = {}
     if result.hidden:
         params = {"notice": "sync_hid", "count": result.hidden}
+        # A locked game that Steam no longer lists was a broken promise: the message says so (the lock is gone, so the person would otherwise wonder why).
+        if result.broken:
+            params["broken"] = result.broken
     elif result.skipped == "empty":
         params = {"notice": "sync_empty"}
     elif result.skipped == "threshold":
@@ -224,6 +227,7 @@ async def update_hidden(request: Request, changes: HiddenChanges, steamid: Curre
     """Hide (and/or bring back) games for the logged-in user. `unhide` wins if an appid is in both lists.
 
     Returns the new pool size and library size so the page can refresh its counters from the source of truth, like /games/inclusion.
+    Hiding a game the person is locked in with breaks that promise, so `broken` is the new total of broken promises and the page updates its tally.
     """
     if steamid is None:
         raise HTTPException(status_code=401, detail="Not logged in")
@@ -232,4 +236,5 @@ async def update_hidden(request: Request, changes: HiddenChanges, steamid: Curre
     updated += await run_db(crud.set_hidden, db, steamid, changes.unhide, False)
     pool_size = await run_db(crud.count_included, db, steamid)
     library_size = await run_db(crud.count_visible, db, steamid)
-    return {"updated": updated, "pool_size": pool_size, "library_size": library_size}
+    _kept, broken = await run_db(crud.get_promises, db, steamid)
+    return {"updated": updated, "pool_size": pool_size, "library_size": library_size, "broken": broken}

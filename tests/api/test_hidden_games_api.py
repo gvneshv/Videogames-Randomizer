@@ -76,7 +76,7 @@ def test_hide_removes_the_game_and_reports_the_new_counts(client, db):
     response = client.post("/games/hidden", json={"hide": [10]})
 
     assert response.status_code == 200
-    assert response.json() == {"updated": 1, "pool_size": 2, "library_size": 2}
+    assert response.json() == {"updated": 1, "pool_size": 2, "library_size": 2, "broken": 0}
     assert [g.appid for g in crud.get_hidden_games(db, ME)] == [10]
 
 
@@ -172,6 +172,14 @@ def test_a_fetch_that_hides_says_how_many(client, steam):
     assert client.post("/games/refresh").headers["location"] == "/?notice=sync_hid&count=1"
     html = client.get("/?notice=sync_hid&count=1", headers=BROWSER).text
     assert "1 game is no longer in your Steam library" in html and "Hidden games" in html
+
+
+def test_a_fetch_that_loses_the_locked_game_breaks_the_promise_and_says_so(client, steam, db):
+    client.post("/games/30/lock")
+    steam["games"] = steam["games"][:2]  # Steam no longer lists game 30
+
+    assert client.post("/games/refresh").headers["location"] == "/?notice=sync_hid&count=1&broken=1"
+    assert crud.get_promises(db, ME) == (0, 1) and crud.get_locked_games(db, ME) == []
 
 
 def test_the_message_for_several_games_is_plural(client):

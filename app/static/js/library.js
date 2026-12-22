@@ -433,6 +433,8 @@
         if (gameCount) {
           gameCount.textContent = data.library_size;
         }
+        /* A locked game that was hidden is a broken promise: the lock is gone, the tally goes up. */
+        setTally(undefined, data.broken);
         /* folders.js listens: the folder counts and the "+" of each folder depend on how many games the library shows. */
         document.dispatchEvent(
           new CustomEvent("library:hidden", { detail: { appid: appid } }),
@@ -522,19 +524,25 @@
       placeRow(row);
       renderDivider();
     }
-    if (promises) {
-      if (typeof kept === "number") {
-        promises.dataset.kept = String(kept);
-      }
-      if (typeof broken === "number") {
-        promises.dataset.broken = String(broken);
-      }
-      promises.textContent = promises.dataset.format
-        .replace("{kept}", promises.dataset.kept)
-        .replace("{broken}", promises.dataset.broken);
-      promises.hidden =
-        promises.dataset.kept === "0" && promises.dataset.broken === "0";
+    setTally(kept, broken);
+  }
+  /* The tally under the list ("Promises kept: 1. Broken: 0."): each argument is the server's new total, or undefined to leave that number alone.
+   * Hiding a locked game also lands here (the server counts it as broken), so this is not only for `library:lock`. */
+  function setTally(kept, broken) {
+    if (!promises) {
+      return;
     }
+    if (typeof kept === "number") {
+      promises.dataset.kept = String(kept);
+    }
+    if (typeof broken === "number") {
+      promises.dataset.broken = String(broken);
+    }
+    promises.textContent = promises.dataset.format
+      .replace("{kept}", promises.dataset.kept)
+      .replace("{broken}", promises.dataset.broken);
+    promises.hidden =
+      promises.dataset.kept === "0" && promises.dataset.broken === "0";
   }
   document.addEventListener("library:lock", function (event) {
     var detail = event.detail || {};
