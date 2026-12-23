@@ -8,6 +8,9 @@
  *   --color-accent     buttons, links, focus rings, checked controls
  *   --color-on-accent  text/icons placed ON an accent-colored background
  *   --color-error      error text; always pair it with a label or icon, never color alone
+ *   --color-score-*    good / ok / bad: a rating's band (the Metacritic pill).
+ *                      Not the accent, so a good score is never mistaken for a button or a link;
+ *                      each is at least 4.5:1 on --color-surface, and the number is always in the pill too, so colour is never the only signal
  *   --glow             how strongly accent-colored text may glow (a percentage of the accent, used in color-mix); 0% = no glow, which is what the light theme needs
  *
  * `color-scheme` tells the browser to draw native UI (scrollbars, checkboxes, <select> popups) in the matching light/dark style.
@@ -17,27 +20,33 @@
 :root,
 [data-theme="midnight"] {
     color-scheme: dark;
-    --color-bg: #0D1117;
-    --color-surface: #161B22;
-    --color-border: #F9AE2F;
-    --color-text: #F0F6FC;
+    --color-bg: #100C08;
+    --color-surface: #111117;
+    --color-border: #F4C431;
+    --color-text: #EDEAE0;
     --color-muted: #7FADAA;
-    --color-accent: #FF7A00;
-    --color-on-accent: #0D1117;
-    --color-error: #FF6B6B;
+    --color-accent: #FF7538;
+    --color-on-accent: #100C08;
+    --color-error: #F08080;
+    --color-score-good: #5BD67A;
+    --color-score-ok: #FFD166;
+    --color-score-bad: #FF5C5C;
     --glow: 55%;
 }
 
 [data-theme="console"] {
     color-scheme: light;
-    --color-bg: #F4D6DA;
-    --color-surface: #FDF2EB;
-    --color-border: #8A3450;
-    --color-text: #21212D;
-    --color-muted: #8A3450;
-    --color-accent: #174820;
-    --color-on-accent: #FFCD08;
-    --color-error: #B00020;
+    --color-bg: #F4C2C2;
+    --color-surface: #F4F0EC;
+    --color-border: #8B004B;
+    --color-text: #2A3439;
+    --color-muted: #702963;
+    --color-accent: #004225;
+    --color-on-accent: #E4D00A;
+    --color-error: #66023C;
+    --color-score-good: #1F7A3A;
+    --color-score-ok: #8A5A00;
+    --color-score-bad: #B3261E;
     --glow: 0%;
 }
 
@@ -51,6 +60,9 @@
     --color-accent: #00BFFF;
     --color-on-accent: #1E1E1E;
     --color-error: #FF6B6B;
+    --color-score-good: #39E07A;
+    --color-score-ok: #FFD23F;
+    --color-score-bad: #FF5C7A;
     --glow: 70%;
 }
 

@@ -5,41 +5,49 @@ and `neon` is the secret dark theme. The tokens are swapped by the `data-theme` 
 
 | Token               | `midnight` (dark, default) | `console` (light) | `neon` (dark, secret) |
 |---------------------|----------------------------|-------------------|-----------------------|
-| `--color-bg`        | `#0D1117`                  | `#F4D6DA`         | `#141414`             |
-| `--color-surface`   | `#161B22`                  | `#FDF2EB`         | `#1E1E1E`             |
-| `--color-border`    | `#F9AE2F`                  | `#8A3450`         | `#FF2E63`             |
-| `--color-text`      | `#F0F6FC`                  | `#21212D`         | `#EDEDED`             |
-| `--color-muted`     | `#7FADAA`                  | `#8A3450`         | `#DDA8CF`             |
-| `--color-accent`    | `#FF7A00`                  | `#174820`         | `#00BFFF`             |
-| `--color-on-accent` | `#0D1117`                  | `#FFCD08`         | `#1E1E1E`             |
-| `--color-error`     | `#FF6B6B`                  | `#B00020`         | `#FF6B6B`             |
+| `--color-bg`        | `#100C08`                  | `#F4C2C2`         | `#141414`             |
+| `--color-surface`   | `#111117`                  | `#F4F0EC`         | `#1E1E1E`             |
+| `--color-border`    | `#F4C431`                  | `#8B004B`         | `#FF2E63`             |
+| `--color-text`      | `#EDEAE0`                  | `#2A3439`         | `#EDEDED`             |
+| `--color-muted`     | `#7FADAA`                  | `#702963`         | `#DDA8CF`             |
+| `--color-accent`    | `#FF7538`                  | `#004225`         | `#00BFFF`             |
+| `--color-on-accent` | `#100C08`                  | `#E4D00A`         | `#1E1E1E`             |
+| `--color-error`     | `#F08080`                  | `#66023C`         | `#FF6B6B`             |
+| `--color-score-good`| `#5BD67A`                  | `#1F7A3A`         | `#39E07A`             |
+| `--color-score-ok`  | `#FFD166`                  | `#8A5A00`         | `#FFD23F`             |
+| `--color-score-bad` | `#FF5C5C`                  | `#B3261E`         | `#FF5C7A`             |
 | `--glow`            | `55%`                      | `0%`              | `70%`                 |
+
+`--color-score-*` are the three bands of a rating (the Metacritic pill: 75 and over good, 50 to 74 ok, below 50 bad). They are separate from `--color-accent` on purpose:
+on `console` the accent is green too, so a good score drawn in the accent looked like any other link. Each is at least 4.5:1 on `--color-surface`
+(midnight 10.2 / 13.1 / 6.2, console 4.75 / 5.2 / 5.8, neon 9.6 / 11.5 / 5.6), and the pill always carries the number, so colour is never the only signal.
 
 `--glow` is not a color but a strength: the percentage of `--color-accent` mixed into a `text-shadow` with `color-mix`, so light text on a dark background gets a halo and the light theme gets none
 (a halo on a light page only blurs the letters). The account ID uses two layers: a tight one at `--glow` and a wide 20px one at `calc(var(--glow) * 10)`, which the browser clamps to 100%, so it is
 full strength on midnight and neon and zero on console (checked in Chromium; the clamping is what makes the trick work, so recheck it in Firefox and Safari). `--color-error` was added when theming was implemented, because the old hard-coded
-`#b00020` is unreadable on dark backgrounds. It is our own pick per theme (not
-from the owner's shortlist), chosen only for contrast.
+`#b00020` is unreadable on dark backgrounds. It is the owner's pick for `midnight` and `console` (2026-12-22) and ours for `neon`, chosen only for contrast.
+`--color-score-*` are ours in every theme.
 
-**Character:** `midnight` is GitHub-dark-style near-black with an amber outline and
-an orange accent. `console` is a warm blush-and-cream light theme with a deep
-forest-green accent and yellow button text. `neon` is near-black with a hot-pink
+**Character:** `midnight` is a warm near-black with a gold outline and
+an orange accent. `console` is a rose-pink light theme on a cream panel with a deep
+forest-green accent, plum text for secondary lines and yellow button text. `neon` is near-black with a hot-pink
 outline and electric-blue accent.
 
 **Measured contrast (WCAG 2.x ratios; text needs 4.5:1, UI boundaries 3:1):**
 
 | Pair                     | `midnight` | `console` | `neon` |
 |--------------------------|-----------:|----------:|-------:|
-| text on bg               | 17.4       | 11.7      | 15.7   |
-| text on surface          | 15.9       | 14.5      | 14.2   |
-| muted on bg              | 7.6        | 5.8       | 9.3    |
-| muted on surface         | 7.0        | 7.1       | 8.4    |
-| accent on bg             | 7.2        | 7.8       | 8.7    |
-| accent on surface        | 6.6        | 9.6       | 7.9    |
-| on-accent on accent      | 7.2        | 7.05      | 7.9    |
-| border on bg             | 10.0       | 5.8       | 5.1    |
-| error on bg              | 6.8        | 5.4       | 6.6    |
-| error on surface         | 6.2        | 6.65      | 6.0    |
+| text on bg               | 16.2       | 8.1       | 15.7   |
+| text on surface          | 15.6       | 11.2      | 14.2   |
+| muted on bg              | 7.85       | 6.1       | 9.3    |
+| muted on surface         | 7.6        | 8.5       | 8.4    |
+| accent on bg             | 7.3        | 7.4       | 8.7    |
+| accent on surface        | 7.0        | 10.3      | 7.9    |
+| on-accent on accent      | 7.3        | 7.4       | 7.9    |
+| border on bg             | 11.9       | 6.1       | 5.1    |
+| border on surface        | 11.45      | 8.4       | 4.6    |
+| error on bg              | 7.5        | 8.1       | 6.6    |
+| error on surface         | 7.3        | 11.3      | 6.0    |
 
 Every pair passes AA; nothing needs a caveat on contrast alone.
 
@@ -50,7 +58,7 @@ Every pair passes AA; nothing needs a caveat on contrast alone.
 - In `neon` the border is a saturated pink-red and the error color is a nearby
   red. Errors must never rely on color alone: the message text itself says what
   went wrong, and templates may add an icon or label.
-- In `console`, `--color-border` and `--color-muted` are the same color by design.
+- In `console`, `--color-border` (`#8B004B`, a deep magenta) and `--color-muted` (`#702963`, a plum) are two different colors since 2026-12-22; before that they were the same.
 - The **account ID** has no background: it is drawn in the pixel font in `--color-accent` with a glow (`--glow`), small, and has no border or outline on hover or tap; only keyboard focus draws a solid accent ring. Accent on bg
   passes AA in all three themes (table above). When copied, the ID turns transparent and the word "COPIED!" is spelled over it letter by letter for two seconds in the same font and color.
   The main title (`.brand-title`) uses the same pixel font; the small top-left site name stays in the normal font on purpose, because it is a navigation label that must stay readable at small sizes. Legal pages use only the normal tokens (`--color-border` for table lines and the contents box, `--color-accent` tints for table headers and the note).
