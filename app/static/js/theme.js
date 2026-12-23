@@ -21,9 +21,11 @@
   "use strict";
 
   var PUBLIC_THEMES = ["midnight", "console"];
+  /* name -> label shown in the dropdown.
+   * Same wording as the switch and the two public options in base.html: "<Name> mode". */
   var SECRET_THEMES = {
-    neon: "Neon",
-  }; /* name -> label shown in the dropdown */
+    neon: "Neon mode",
+  };
   var THEME_KEY = "theme";
   var UNLOCK_KEY = "unlockedThemes"; /* JSON array of secret theme names */
 

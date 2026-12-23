@@ -30,7 +30,9 @@
             {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over.
                Which label shows and where the knob sits is decided purely by CSS from <html data-theme>,
                so it is correct from the first paint (no flash) and can never get out of sync with the theme.
-               Both labels are always in the markup so they can be translated; the hidden one is not read by screen readers. #}
+               Both labels are always in the markup so they can be translated; the hidden one is not read by screen readers.
+               The dropdown uses the same words as the switch ("Dark mode", "Light mode"), and a secret theme is added in the same form ("Neon mode", js/theme.js),
+               so the person never sees the internal names (midnight, console) and the wording does not change when the switch becomes a dropdown. #}
             <button type="button" id="theme-toggle" class="theme-toggle">
                 <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
                 <span class="theme-toggle-label">
@@ -41,8 +43,8 @@
             <label id="theme-picker-label" hidden>
                 <span class="visually-hidden">Theme</span>
                 <select id="theme-picker" class="theme-picker">
-                    <option value="midnight">Midnight</option>
-                    <option value="console">Console</option>
+                    <option value="midnight">Dark mode</option>
+                    <option value="console">Light mode</option>
                 </select>
             </label>
         </div>

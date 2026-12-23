@@ -3,6 +3,7 @@
  *
  * Markup: <button type="button" data-opens-dialog="some-id">, and a <dialog id="some-id"> somewhere on the page.
  * Used by the settings page for the list of active sessions and the list of hidden games (templates/settings.html).
+ * Those two lists also close when the dimmed area around them is clicked (Esc and their own button work as before).
  *
  * The address can also ask for a dialog: for a <dialog class="dialog-wide"> the hash is its id without the "-dialog" ending,
  * so `/settings#sessions` opens `sessions-dialog`.
@@ -27,8 +28,36 @@
     });
   });
 
+  /* True when the point is on the dimmed backdrop: a modal <dialog> receives clicks on its backdrop as clicks on itself,
+   * so the target alone cannot tell the backdrop from its padding. */
+  function isOutside(dialog, event) {
+    var box = dialog.getBoundingClientRect();
+    return (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    );
+  }
+
   document.querySelectorAll("dialog.dialog-wide").forEach(function (dialog) {
     var name = dialog.id.replace(/-dialog$/, "");
+    /* Clicking the dimmed area closes the list, like Esc does.
+     * The press must START outside as well: selecting text inside and releasing the mouse outside would otherwise close it (that click lands on the dialog too). */
+    var pressedOutside = false;
+    dialog.addEventListener("pointerdown", function (event) {
+      pressedOutside = event.target === dialog && isOutside(dialog, event);
+    });
+    dialog.addEventListener("click", function (event) {
+      if (
+        pressedOutside &&
+        event.target === dialog &&
+        isOutside(dialog, event)
+      ) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    });
     dialog.addEventListener("close", function () {
       if (window.location.hash === "#" + name) {
         window.history.replaceState(
