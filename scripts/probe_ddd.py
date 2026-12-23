@@ -68,7 +68,7 @@ NAMING_GAMES = (
 )
 
 #: Games with plenty of animals in them, for `--creature-topics`: a topic nobody voted on even here is not worth a row.
-CREATURE_GAMES = ("Grounded:2022", "The Witcher 3: Wild Hunt:2015", "Red Dead Redemption 2:2019", "The Elder Scrolls V: Skyrim:2011", "Subnautica:2018", "Resident Evil 4:2023", "Elden Ring:2022")
+CREATURE_GAMES = ("Grounded:2022", "The Witcher 3: Wild Hunt:2015", "Red Dead Redemption 2:2019", "The Elder Scrolls V: Skyrim:2011", "Subnautica:2018", "Resident Evil 4:2023", "Elden Ring:2022", "Five Nights at Freddy's:2014", "Phasmophobia:2020", "Silent Hill 2:2024")
 
 #: Creature -> the words that point at one of its topics, matched as whole words with an optional plural ("rat" must not find "pirate", "bat" must not find "combat").
 #: Spiders and snakes already have badges of their own; they are listed as a control, since their ids (165, 214) are known.
@@ -95,6 +95,14 @@ CANDIDATE_CREATURES: dict[str, tuple[str, ...]] = {
     "dinosaurs": ("dinosaur",),
     "chickens": ("chicken", "rooster"),
     "butterflies": ("butterfly", "butterflies", "moth"),
+    # Not animals but what people fear in a game (the owner's list, 2026-12-22: "ghosts (possession), clowns, mannequins, dolls";
+    # rabbits and dragons were seen on Skyrim's page too).
+    # The word list is only a lead: `ghost` also finds "ghosts of the dead", the person picks the ids that really say the thing is on screen.
+    "ghosts": ("ghost", "possession", "possessed", "haunted", "poltergeist"),
+    "clowns": ("clown", "jester"),
+    "dolls": ("doll", "mannequin", "puppet", "ventriloquist"),
+    "rabbits": ("rabbit", "bunny", "bunnies", "hare"),
+    "dragons": ("dragon",),
 }
 
 #: What the documentation says an item has; anything else in an answer is reported as an extra field (a Steam link would show up there).
