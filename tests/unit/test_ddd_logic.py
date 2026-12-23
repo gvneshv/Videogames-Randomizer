@@ -75,6 +75,31 @@ def test_a_remake_is_found_under_its_own_name_and_the_old_game_is_not_taken_for_
     assert logic.pick_items([hit(1, "Portal Remake Edition", 2011)], "Portal Edition", 2011) == []  # only a trailing word is ignored
 
 
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("The Elder Scrolls V: Skyrim Special Edition", "The Elder Scrolls V: Skyrim"),  # the owner's own example
+        ("Fallout 4: Game of the Year Edition", "Fallout 4"),  # the whole phrase goes, not just "Year Edition"
+        ("The Witcher 3: Wild Hunt \u2013 Game of the Year Edition", "The Witcher 3: Wild Hunt"),
+        ("Borderlands 2 (Game of the Year Edition)", "Borderlands 2"),  # brackets go with it
+        ("Borderlands GOTY", "Borderlands"),  # no "Edition" at all
+        ("Borderlands: GOTY Edition", "Borderlands"),
+        ("Divinity: Original Sin 2 - Definitive Edition", "Divinity: Original Sin 2"),
+        ("Dishonored: Digital Deluxe Edition", "Dishonored"),
+        ("Mass Effect\u2122 Legendary Edition", "Mass Effect\u2122"),
+        ("Skyrim Special Edition: Anniversary", "Skyrim: Anniversary"),  # no stray space left in front of the colon
+    ],
+)
+def test_the_edition_part_of_a_store_name_is_removed(name, expected):
+    assert logic.without_edition(name) == expected
+
+
+@pytest.mark.parametrize("name", ["Grounded", "Hades", "Edition", "GOTY", "Editions of War", "Gotye"])
+def test_a_name_with_no_edition_part_or_nothing_left_has_no_shorter_name(name):
+    """Only the word "Edition" and "GOTY" as whole words count; a name that would be empty without them gives nothing to search for."""
+    assert logic.without_edition(name) is None
+
+
 def test_the_other_alone_in_the_dark_games_are_not_taken():
     hits = [hit(1, "Alone in the Dark", 1992), hit(2, "Alone in the Dark", 2008), hit(3, "Alone in the Dark", 2024), hit(4, "Alone in the Dark", 2024, kind=1)]
 

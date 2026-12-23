@@ -173,6 +173,41 @@ def pick_items(hits: list[Any], name: str, year: int | None) -> list[int]:
     return _nearest(hits, year, lambda theirs: _base_name(theirs) == _base_name(wanted), REMAKE_YEAR_TOLERANCE, need_years=True)
 
 
+#: The words a store puts after a game's name for a re-release that DoesTheDogDie keeps under the plain name.
+#: Order matters: the long phrase first, or "Year Edition" would be taken for "<word> Edition" and "Game of the" would be left behind.
+_EDITION_WORDS = re.compile(
+    r"""
+    [\s:,\-\u2013\u2014]*                                   # the separator in front ("Skyrim - Special Edition", "Fallout 4: GOTY")
+    \(?\s*                                                 # an opening bracket, if the edition is in brackets
+    (?:
+        (?:the\s+)?game\s+of\s+the\s+year(?:\s+edition)?     # "Game of the Year Edition", "The Game of the Year"
+      | \bgoty\b(?:\s+edition)?                            # "GOTY", "GOTY Edition"
+      | (?:digital\s+)?[\w'\u2019.&+]+\s+edition\b         # "Special Edition", "Legendary Edition", "Digital Deluxe Edition"
+    )
+    \s*\)?                                                 # the closing bracket
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+
+def without_edition(name: str) -> str | None:
+    """The name with its "... Edition" or "GOTY" part removed, or None when there is nothing to remove (or nothing would be left).
+
+    Steam sells re-releases under names such as "The Elder Scrolls V: Skyrim Special Edition", which DoesTheDogDie lists as "The Elder Scrolls V: Skyrim":
+    users vote on the game, not on each box it came in.
+    The caller asks for this name only after the full name found nothing, and the match rules (type, name, year) are the same as for any other name,
+    so a wrong guess shows up as "unlisted", never as another game's votes.
+    Only the "Edition" word and the one word before it go, plus the "Game of the Year" phrases and "GOTY" (see `_EDITION_WORDS`);
+    other suffixes ("Remastered", "Director's Cut") are left alone on purpose.
+    """
+    stripped = _EDITION_WORDS.sub(" ", name, count=1)
+    stripped = re.sub(r"\(\s*\)|\[\s*\]", " ", stripped)  # brackets that held nothing but the edition
+    stripped = re.sub(r"\s+([:,])", r"\1", re.sub(r"\s+", " ", stripped)).strip(" :,-\u2013\u2014")
+    if not normalise(stripped) or normalise(stripped) == normalise(name):
+        return None
+    return stripped
+
+
 @dataclass(frozen=True)
 class TopicVotes:
     yes: int

@@ -5,9 +5,9 @@ and the key goes in the `X-API-KEY` header.
 Only the game's name and release year leave our server, never anything about the person who pressed the button.
 
 Their free tier allows 30 requests a minute and 5,000 a month.
-We keep well under the minute figure ourselves (`MAX_REQUESTS_PER_MINUTE`, per process; a lookup is two to six requests)
+We keep well under the minute figure ourselves (`MAX_REQUESTS_PER_MINUTE`, per process; a lookup is two to eight requests)
 and answer "busy" instead of waiting when it is used up, so a burst of presses can never get the key blocked.
-The monthly figure is not counted here: stored answers are reused for `logic.FLAGS_MAX_AGE_DAYS` days and one game costs at most six requests (usually three),
+The monthly figure is not counted here: stored answers are reused for `logic.FLAGS_MAX_AGE_DAYS` days and one game costs at most eight requests (usually three),
 so 5,000 requests are roughly a thousand different games a month (docs/ARCHITECTURE.md, section 9).
 Everything that goes wrong (no key, network, a status other than 200, a body of the wrong shape, the local cap) is one exception, `ContentFlagsUnavailable`.
 """
@@ -104,23 +104,36 @@ def _stats(body: Any) -> Any:
     return None
 
 
+async def _search(client: httpx.AsyncClient, name: str, year: int | None) -> tuple[list[int], list[Any]]:
+    """The item ids that are the game called `name`, and every hit seen on the way (for the log).
+    The second search (a plain query) only runs when the first found fewer than two, to save requests: duplicates of one game are common there."""
+    first = _hits(await _get(client, "/items", {"name": name, **({"releaseYear": str(year)} if year else {})}))
+    item_ids = logic.pick_items(first, name, year)
+    if len(item_ids) < 2:
+        second = _hits(await _get(client, "/items", {"q": name}))
+        return logic.pick_items(first + second, name, year), first + second
+    return item_ids, first
+
+
 async def look_up(name: str, year: int | None) -> FlagResult:
     """Find the game's items by name and year, read each one's votes and add them up. Raises `ContentFlagsUnavailable`.
 
     Duplicate items for one game are common there (see `logic.pick_items`), so up to `logic.MAX_ITEMS` matching ones are read.
-    The second search (a plain query) only runs when the first found fewer than two, to save requests.
+    Only when the full name matches nothing and it has an "Edition" or "GOTY" in it, the name without it is searched too (`logic.without_edition`):
+    Steam's "Skyrim Special Edition" is "Skyrim" there.
+    That is up to two more requests, and never happens for a name that was found.
     `FlagResult.item_id` is the nearest item's id; no match gives zero votes for every topic.
     """
     if not enabled():
         raise ContentFlagsUnavailable("no API key")
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
-        first = _hits(await _get(client, "/items", {"name": name, **({"releaseYear": str(year)} if year else {})}))
-        item_ids = logic.pick_items(first, name, year)
-        if len(item_ids) < 2:
-            second = _hits(await _get(client, "/items", {"q": name}))
-            item_ids = logic.pick_items(first + second, name, year)
+        item_ids, seen = await _search(client, name, year)
+        shorter = logic.without_edition(name) if not item_ids else None
+        if shorter:
+            item_ids, more = await _search(client, shorter, year)
+            seen += more
         if not item_ids:
-            logger.info("DoesTheDogDie: no item matched %r (%s); %d hit(s) seen: %s", name, year, len(first), _describe(first))
+            logger.info("DoesTheDogDie: no item matched %r%s (%s); %d hit(s) seen: %s", name, f" or {shorter!r}" if shorter else "", year, len(seen), _describe(seen))
             return FlagResult(None, {topic_id: logic.TopicVotes(0, 0) for topic_id in logic.ALL_TOPIC_IDS})
         found = []
         for item_id in item_ids:

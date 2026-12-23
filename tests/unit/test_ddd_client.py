@@ -90,6 +90,77 @@ def test_no_match_after_both_searches_is_an_answer_with_zero_votes_not_an_error(
     assert len(calls) == 2  # two searches, no details request for a game that was not found
 
 
+SKYRIM = {"id": 5, "name": "The Elder Scrolls V: Skyrim", "releaseYear": 2011, "itemTypeId": 17}
+SKYRIM_ITEM = {"id": 5, "topicItemStats": [{"topicId": 165, "yesSum": 3, "noSum": 0}]}
+
+
+def edition_world(monkeypatch, listed_as):
+    """Their site lists the game as `listed_as` only: any search for another name finds nothing.
+    Returns the calls made."""
+    calls = []
+
+    async def fake_get(self, url, params=None, headers=None, **kwargs):
+        path = url.removeprefix(client.BASE_URL)
+        calls.append((path, params))
+        asked = (params or {}).get("name") or (params or {}).get("q")
+        body = SKYRIM_ITEM if path == "/items/5" else ([{**SKYRIM, "name": listed_as}] if asked == listed_as else [])
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    return calls
+
+
+def test_a_game_listed_without_its_edition_is_found_by_the_shorter_name(monkeypatch):
+    """Steam's "Skyrim Special Edition" (2016) is "Skyrim" (2011) on their site: the full name finds nothing, so the name without the edition is tried."""
+    calls = edition_world(monkeypatch, "The Elder Scrolls V: Skyrim")
+
+    result = run("The Elder Scrolls V: Skyrim Special Edition", 2016)
+
+    assert result.item_id == 5 and result.votes[165].yes == 3
+    asked = [(path, (params or {}).get("name") or (params or {}).get("q")) for path, params in calls]
+    assert asked == [("/items", "The Elder Scrolls V: Skyrim Special Edition")] * 2 + [("/items", "The Elder Scrolls V: Skyrim")] * 2 + [("/items/5", None)]
+
+
+def test_the_shorter_name_is_never_tried_when_the_full_name_was_found(monkeypatch):
+    calls = edition_world(monkeypatch, "The Elder Scrolls V: Skyrim Special Edition")  # listed under the full name this time
+
+    result = run("The Elder Scrolls V: Skyrim Special Edition", 2016)
+
+    assert result.item_id == 5
+    assert {(params or {}).get("name") or (params or {}).get("q") for path, params in calls if path == "/items"} == {"The Elder Scrolls V: Skyrim Special Edition"}
+
+
+def test_neither_name_found_is_still_an_answer_with_zero_votes_and_costs_four_searches(monkeypatch):
+    calls = edition_world(monkeypatch, "something else entirely")
+
+    result = run("The Elder Scrolls V: Skyrim Special Edition", 2016)
+
+    assert result.item_id is None and {(v.yes, v.no) for v in result.votes.values()} == {(0, 0)}
+    assert len(calls) == 4 and all(path == "/items" for path, _ in calls)  # two per name, no details request
+
+
+def test_a_name_without_an_edition_part_is_searched_only_under_its_own_name(monkeypatch):
+    calls = edition_world(monkeypatch, "something else entirely")
+
+    run("Grounded", 2022)
+
+    assert len(calls) == 2
+
+
+def test_the_shorter_name_does_not_widen_the_match_a_game_of_another_decade_is_still_refused(monkeypatch):
+    """The year rule is the guard against a wrong guess: a 1992 game of the shorter name is not the 2016 re-release."""
+    calls = []
+
+    async def fake_get(self, url, params=None, headers=None, **kwargs):
+        calls.append(url)
+        old = {"id": 9, "name": "Alone in the Dark", "releaseYear": 1992, "itemTypeId": 17}
+        return httpx.Response(200, json=[old] if (params or {}).get("name") == "Alone in the Dark" or (params or {}).get("q") == "Alone in the Dark" else [], request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    assert run("Alone in the Dark: Definitive Edition", 2024).item_id is None
+
+
 def test_duplicate_items_of_one_game_are_all_read_and_their_votes_added(monkeypatch):
     """Baldur's Gate 3 on their site: one item named "Baldur's Gate 3" and one "Baldur's Gate III", each with its own votes; the other game of that name is left alone."""
     calls = []
