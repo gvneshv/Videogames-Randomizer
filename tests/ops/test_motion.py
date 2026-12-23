@@ -165,4 +165,9 @@ def test_the_card_shows_the_ratings_as_pills_and_links_only_metacritic():
     assert 'return score >= 75 ? "good" : score >= 50 ? "ok" : "bad";' in card
     assert 'ratingPill(fill(text.infoPegi, { rating: info.pegi }), "pegi")' in card
     assert 'data-metacritic-open="Open the game on Metacritic"' in INDEX
-    assert ".gc-pill { display: inline-block;" in css and 'a.gc-pill:hover' in css
+    assert ".gc-rating { display: inline-block;" in css and 'a.gc-rating:hover' in css
+    # The rating badge must not share a class with the ProtonDB pill (`li.gc-pill`): that put a second, outer border on the ProtonDB pill.
+    assert 'pill.className = "gc-rating";' in card and 'item.className = "gc-pill";' in card
+    assert ".gc-pill { display: inline-block;" not in css
+    for tone in ("good", "ok", "bad"):
+        assert f'.gc-rating[data-tone="{tone}"] {{ color: var(--color-score-{tone}); }}' in css

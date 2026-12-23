@@ -308,12 +308,15 @@ a.gc-badge-btn { text-decoration: none; }
 .gc-info-link:hover, .gc-info-link:focus-visible { color: var(--color-accent); }
 /* A rating as a small badge: the Metacritic score (a link when its page is known) and the PEGI age.
    Text only, no logos (see NOTICE).
-   The tone is the colour of the text and the border; Metacritic's own bands decide which (js/game-card.js: criticTone). */
-.gc-pill { display: inline-block; padding: 0 0.55em; border: 1px solid currentColor; border-radius: 999px; color: var(--color-text); font-size: 0.85em; font-weight: 700; line-height: 1.5; text-decoration: none; white-space: nowrap; }
-.gc-pill[data-tone="good"] { color: var(--color-accent); }
-.gc-pill[data-tone="bad"] { color: var(--color-error); }
-.gc-pill[data-tone="pegi"] { color: var(--color-muted); }
-a.gc-pill:hover, a.gc-pill:focus-visible { background: color-mix(in srgb, currentColor 15%, transparent); }
+   The tone is the colour of the text and the border;
+   Metacritic's own bands decide which (js/game-card.js: criticTone), each band has its own per-theme token (themes.css).
+   NOT `.gc-pill`: that is the ProtonDB pill in the badge row (rules above), a list item with its own link inside; sharing the name put a second, outer border on it. */
+.gc-rating { display: inline-block; padding: 0 0.55em; border: 1px solid currentColor; border-radius: 999px; color: var(--color-text); font-size: 0.85em; font-weight: 700; line-height: 1.5; text-decoration: none; white-space: nowrap; }
+.gc-rating[data-tone="good"] { color: var(--color-score-good); }
+.gc-rating[data-tone="ok"] { color: var(--color-score-ok); }
+.gc-rating[data-tone="bad"] { color: var(--color-score-bad); }
+.gc-rating[data-tone="pegi"] { color: var(--color-muted); }
+a.gc-rating:hover, a.gc-rating:focus-visible { background: color-mix(in srgb, currentColor 15%, transparent); }
 /* The DLC pop-up's list: the store header (a fixed width, so names line up) and the name; long lists scroll inside the pop-up. */
 .gc-dlc { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 50vh; overflow-y: auto; }
 .gc-dlc li + li { margin-top: 0.4rem; }

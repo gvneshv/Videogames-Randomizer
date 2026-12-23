@@ -959,7 +959,7 @@
     var term = document.createElement("dt");
     term.textContent = label;
     var definition = document.createElement("dd");
-    if (control && control.classList.contains("gc-pill")) {
+    if (control && control.classList.contains("gc-rating")) {
       /* A pill carries its own text and styling (ratings), see ratingPill. */
       definition.appendChild(control);
     } else if (control) {
@@ -972,10 +972,11 @@
   }
 
   /* A small rounded badge for a rating: a link when `href` is given, plain text otherwise.
-   * `tone` is a data attribute the CSS colours (good, ok, bad; none for a plain one). */
+   * `tone` is a data attribute the CSS colours (good, ok, bad from the score tokens, pegi; none for a plain one).
+   * Its class is `gc-rating`, not `gc-pill`: that one is the ProtonDB pill in the badge row (see css/library.css). */
   function ratingPill(label, tone, href) {
     var pill = document.createElement(href ? "a" : "span");
-    pill.className = "gc-pill";
+    pill.className = "gc-rating";
     pill.textContent = label;
     if (tone) {
       pill.dataset.tone = tone;
