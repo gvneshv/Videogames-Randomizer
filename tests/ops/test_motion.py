@@ -163,7 +163,18 @@ def test_the_card_shows_the_ratings_as_pills_and_links_only_metacritic():
     assert 'pill.rel = "noopener noreferrer";' in card and 'pill.target = "_blank";' in card
     assert 'info.metacritic_url.indexOf("https://www.metacritic.com/") === 0' in card
     assert 'return score >= 75 ? "good" : score >= 50 ? "ok" : "bad";' in card
-    assert 'ratingPill(fill(text.infoPegi, { rating: info.pegi }), "pegi")' in card
+    flat = " ".join(card.split())  # Prettier wraps long lines; a pin must not depend on where
+    # PEGI is a picture of its own five marks (a fallback text badge for anything else), the score says it is the PC one.
+    assert 'infoRow(text.infoAge, "", pegiMark(info.pegi));' in flat
+    assert 'var PEGI_MARKS = ["3", "7", "12", "16", "18"];' in flat and 'picture.src = "/static/icons/icons8/pegi-" + rating + ".png";' in flat
+    assert 'return ratingPill(words, "pegi");' in flat and "picture.alt = words;" in flat
+    assert 'criticMark.dataset.platform = "pc";' in flat and "criticBox.append(criticMark, criticPill);" in flat
+    # infoRow must not wipe a control that already has children (it did: the Metacritic box came out empty).
+    assert "if (value) { control.textContent = value; }" in flat
+    # The mark is a picture, so a screen reader needs its words (what the score belongs to) on the element itself.
+    assert 'criticMark.setAttribute("aria-label", text.infoMetacriticPc);' in flat and 'criticMark.setAttribute("role", "img");' in flat
+    assert 'data-info-metacritic-pc="Score of the PC version"' in INDEX
+    assert '.gc-platform[data-platform="pc"] { -webkit-mask-image: url("../icons/icons8/pc.png");' in css and ".gc-pegi { display: inline-block;" in css
     assert 'data-metacritic-open="Open the game on Metacritic"' in INDEX
     assert ".gc-rating { display: inline-block;" in css and 'a.gc-rating:hover' in css
     # The rating badge must not share a class with the ProtonDB pill (`li.gc-pill`): that put a second, outer border on the ProtonDB pill.

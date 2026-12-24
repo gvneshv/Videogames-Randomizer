@@ -46,9 +46,10 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    app/templates/_icons.html. Lucide is ISC licensed and some of its icons are derived from Feather (MIT licensed, Cole Bemis).
    Both licence texts are in app/static/icons/LICENSE-lucide.txt, which ships with the site.
    The badge pictures of the game card are by Icons8 (https://icons8.com), used under its free licence, which asks for a visible link to icons8.com where the
-   icons appear; the site's footer carries it on every page. The files are app/static/icons/icons8/*.png (Linux, Mac, Steam Deck, spider, snake, bug, dog, cat,
-   horse, rat, shark, crocodile, single and multiplayer, the tick and the scales, and the Steam, database, tower and atom beside the card's links); the page uses them as
-   masks, so it paints them in its own theme colours. Two are altered: single.png is one gamepad cut out of the multiplayer icon, and tower.png is the coloured
+   icons appear; the site's footer carries it on every page. The files are app/static/icons/icons8/*.png (Linux, Mac, Steam Deck, PC, spider, snake, bug, dog, cat,
+   horse, rat, shark, crocodile, ghost, clown, doll, single and multiplayer, the tick and the scales, and the Steam, database, tower and atom beside the card's links);
+   the page uses them as masks, so it paints them in its own theme colours. The exception is the five PEGI age marks (pegi-3.png to pegi-18.png), which are shown as
+   the coloured pictures they are. Two are altered: single.png is one gamepad cut out of the multiplayer icon, and tower.png is the coloured
    PC tower reduced to one colour. The rest are unmodified.
    THEY ARE NOT COVERED BY THIS PROJECT'S LICENCE AND ARE NOT OFFERED FOR REUSE: they remain Icons8's, on Icons8's terms (https://icons8.com/license).
    Anyone who wants them must get them from Icons8.
@@ -60,7 +61,8 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    The link to a game's Steam store page on the game card carries the Steam logo (app/static/icons/icons8/steam.png, from Icons8), only to show where the link goes.
    Game names, cover images and other game-related material shown by the service belong to their respective owners (publishers, developers, Valve).
    They are shown only to help a person identify the games in their own library and are not licensed by this project.
-   Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc. ProtonDB is an independent community project. Metacritic and PEGI are the marks of their owners; the card shows their
-   score and age mark as text, as Steam reports them, and uses neither logo.
+   Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc. ProtonDB is an independent community project. Metacritic and PEGI are the marks of their owners; the card shows the
+   Metacritic score as text, as Steam reports it, with no logo, and the PEGI age mark as a picture by Icons8 (see section 3), as Steam reports it.
+   PEGI is a trademark of PEGI S.A.; this project is not affiliated with, endorsed by or sponsored by PEGI or Metacritic.
    This project is not affiliated with, endorsed by or sponsored by Apple or ProtonDB either, and uses none of their logos.
    The wording of these notices is ours, not the owners'; check it against their current terms before launch.
