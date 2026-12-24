@@ -1,12 +1,35 @@
-# Videogames Randomizer (MVP slice 4)
+# Videogames Randomizer
 
-Log in with Steam, fetch your owned games, choose which ones may be picked, get one picked at random.
-Games are persisted in PostgreSQL (behind PgBouncer), in development as well as in production.
+Log in with Steam, fetch your library and wishlist, decide which games may be picked, and let the app pick one at random.
+Games are persisted in PostgreSQL (behind PgBouncer), in development as well as in production. The code is FastAPI + SQLAlchemy 2 + Alembic, managed with Poetry (Python 3.11+).
 
-## What this does NOT do yet
+## What it does
 
-What is not built yet (a landing page, more game info, franchise order, a Ukrainian UI, wishlist sorting) is listed once, in order, in
-`docs/ROADMAP.md`.
+- **Library.** "Fetch my games" reads your Steam library once. Each game has an *Included* tick (may be picked) and a *Completed* tick. Re-fetching never resets your ticks; only newly bought games get the defaults.
+  Search, select/deselect all and **Apply** (one request saves every change). A game can be hidden; hiding keeps its wishlist and folder memberships.
+- **Random pick.** One button picks among the included games that are not completed. **Lock me in** is the promise mode: pick a game and the app keeps count of promises kept and broken
+  (hiding the game, losing it from your Steam library or pressing "Break my promise" breaks it; completing it keeps it). Only one game can be locked at a time for now.
+- **Wishlist.** Your Steam wishlist with sale information, its own ticks, pick and "Bought" buttons, and animated counters.
+- **Folders.** Your own named groups of games, with a pop-up to add games. A pick limited to folders only narrows the usual pool, it never widens it.
+- **Game card.** Click a game: cover, platform badges, Steam Deck status and ProtonDB tier, Metacritic (the PC score that Steam gives, marked with a PC pictogram), PEGI rating (shown as the official-style mark),
+  DLC and links to outside references. Optional content warnings (shown only when `DOESTHEDOGDIE_API_KEY` is set) come from DoesTheDogDie.com (spiders, snakes and other phobias, for example ghosts, clowns, dolls and mannequins),
+  cached for 30 days because their terms limit how long we may keep them.
+- **Look.** Three colour themes (`midnight` dark, `console` light, and a secret `neon` unlocked by the Konami code), a per-user collage wallpaper made from your covers, animated counters and row animations
+  (they respect "reduce motion"), and a landing page for signed-out visitors.
+- **Account.** Settings page with the account ID, signed-in devices (sessions) you can end, a copy of your data and self-service deletion. The Terms of Service and Privacy Policy are served at `/tos` and `/privacy`.
+
+What is planned and what is only an idea is listed once, in order, in `docs/ROADMAP.md`.
+
+## Where to read next
+
+| File | What it holds |
+|---|---|
+| `docs/ARCHITECTURE.md` | how it works and why: login, cost of a request, storage, scaling, data model, compliance, code layout and the rules that keep it tidy. Start here before changing code |
+| `docs/DESIGN.md` | colour palettes of the three themes, contrast measurements and the score tokens |
+| `docs/DEPLOYMENT.md` | operating the production stack: keys, TLS, backups, restores, acceptance checks |
+| `docs/LOCAL_DOCKER_TEST.md` | trying the production stack on a laptop |
+| `docs/ROADMAP.md` | what is next, and the small known problems |
+| `NOTICE` | third-party licences: fonts, libraries, the Icons8 pictures and trademark remarks |
 
 ## Setup
 
@@ -80,7 +103,7 @@ Open `.env` in an editor and fill in:
 | `STEAM_API_KEY` | the key from above |
 | `SESSION_SECRET_KEY` | `python3 -c "import secrets; print(secrets.token_hex(32))"` (Windows: `py -c ...`) |
 | `USER_ID_ENCRYPTION_KEY` | `poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. The app will not start without a valid one; keep a backup, because losing it makes every stored account ID unreadable |
-| `DOESTHEDOGDIE_API_KEY` | optional: a key from DoesTheDogDie.com (non-commercial free tier). Empty hides the card's spider and snake check |
+| `DOESTHEDOGDIE_API_KEY` | optional: a key from DoesTheDogDie.com (non-commercial free tier). Empty hides the card's content warnings (spiders, snakes, other phobias) |
 | `APP_BASE_URL` | leave `http://localhost:8000` for local development |
 | `CONTACT_EMAIL` | optional while developing; set it before launch: the privacy policy and the terms give it for questions and deletion requests |
 | `DATABASE_URL`, `MIGRATION_DATABASE_URL` | the example values already match `docker-compose.yml` (see "The local database" below). Keep `127.0.0.1` as the host: on Windows `localhost` is tried as IPv6 first, which Docker does not serve, and every new connection then waits ~2 s |
@@ -146,11 +169,14 @@ Do not develop on it: it accepts things PostgreSQL rejects (timestamps with time
 see `docs/ARCHITECTURE.md`, section 6).
 The test suite itself uses in-memory SQLite by default because that is fast; `scripts/check.ps1` (Windows) or `scripts/check.sh` (Linux) runs it on PostgreSQL as well.
 
-## Known limitations (by design, for this slice)
+## Known limitations (by design)
 
-- **Private/friends-only profiles return zero games.** Steam's
+- **Private/friends-only profiles return no games.** Steam's
   `GetOwnedGames` endpoint only returns data if the account's "game details"
-  privacy setting is Public. There's no API-level way around this.
+  privacy setting is Public. There's no API-level way around this, and an empty answer is also what an account with no games gives, so the app treats both the same.
+- **Metacritic is the PC score only.** Steam's store data carries no per-console scores, and scraping Metacritic is not acceptable here, so the card says "PC" next to the number.
+- **PEGI is stored per game when its card is opened**, not for the whole library, so the library cannot be searched by age rating.
+- **Content warnings are user votes** from DoesTheDogDie.com, shown as "reported by users" or "reported absent", never as confirmed or safe (their terms forbid it).
 - **Rate limits are per IP address and per worker process.** Login, its
   callback, `/games/refresh` (the one "Fetch my games", library and wishlist together), `/randomize`, the library's Apply button and the
   wishlist's ticks, pick and "Bought" buttons answer 429 when pressed too often (see `app/ratelimit.py` for the numbers). Behind Nginx, uvicorn must
@@ -242,14 +268,21 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `css/themes.css` - the three color themes (`midnight`, `console`, `neon`) as CSS custom properties.
   Colors and contrast measurements are documented in `docs/DESIGN.md` (the color palettes); change both together.
 - `css/app.css`, `css/library.css`, `css/folders.css` - layout and components; they contain no literal colors.
-- `js/theme.js` - dark-mode switch (saved in `localStorage`, falls back to the OS light/dark preference).
-- `js/konami.js` - easter egg: the Konami code unlocks a secret `neon` theme.
+- `css/fonts.css`, `css/landing.css` - the `@font-face` rules, and the signed-out landing page.
+- `js/theme.js` - the Dark / Light / Neon mode switch in the header (saved in `localStorage`, falls back to the OS light/dark preference).
+- `js/konami.js` - easter egg: the Konami code unlocks the secret `neon` theme.
 - `js/auto-open-dialog.js` - opens the server-rendered message dialog as a modal. Every message on the site is a dialog with a "Got it" button, built with the
   `alert` macro in `app/templates/_dialogs.html`; add new messages the same way, not as inline text.
-- `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request.
+- `js/open-dialog.js` - opens the dialogs a button asks for (settings lists, pop-ups) and closes the wide ones when the backdrop is clicked.
+- `js/library.js` - the library checklist: search, select/deselect all, tick/untick games, then **Apply** saves all changes in one request; also the promise tally.
+- `js/wishlist.js` - the same for the wishlist (ticks, pick, "Bought").
 - `js/folders.js` - the Folders panel under the library, the folder button on each library row and the pop-ups behind them (make, rename, delete, add games).
-- `icons/` - the licence text of the Lucide icons (inlined by `app/templates/_icons.html`), the two tick-box masks, and `icons8/`, the game card's badge pictures (see `NOTICE`: not covered by this project's licence).
-- `img/` - images you add yourself: `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
+- `js/game-card.js` - the game card: it asks `GET /games/<appid>/details` and, only when the person presses the button, `POST /games/<appid>/content-flags`, and draws the answer (covers, badges, Metacritic, PEGI mark, DLC, phobia warnings).
+- `js/motion.js` - the row and counter animations, driven by the word lists in `words/<lang>/` (`completed.txt`, `bought.txt`; yours to edit, never overwritten by the app).
+- `js/column-resizer.js`, `js/search-clear.js`, `js/account-id.js`, `js/wallpaper-form.js` - small helpers for the column divider, the search box's clear button, the account ID reveal and the wallpaper form.
+- `icons/` - the licence text of the Lucide icons (inlined by `app/templates/_icons.html`), the two tick-box masks, and `icons8/`, the game card's and the content warnings' pictures (see `NOTICE`: not covered by this project's licence). Most are used as CSS masks so the theme can recolour them;
+  the PEGI marks are shown as the coloured pictures they are. A test (`tests/api/test_folders_page.py`) fails when a file is unused or a name has no file.
+- `img/` - images: `brush-title.png`, `brush-toggle.png` and `apple-touch-icon.png` used by the landing page and the header, and the ones you add yourself: `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
 - `fonts/` - self-hosted Exo 2, Inter, Press Start 2P, Ruslan Display and Oi (latin + cyrillic) and a cut of M PLUS 1 Code, SIL OFL 1.1.
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
@@ -268,6 +301,12 @@ To try it on a Windows or Linux laptop before there is a server, follow `docs/LO
 ```
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
+
+## Developer scripts
+
+`scripts/` holds tools that are not part of the app: `check.ps1` / `check.sh` (the pre-commit check above), `load_test.py` and `db_latency.py` (below), `copy_sqlite_to_postgres.py` and `reset_scratch_database.py` (databases),
+and the `probe_*.py` scripts, which call the real Steam and DoesTheDogDie endpoints once and print what came back, so that the code is written from recorded answers and not from guesses.
+Each has a docstring at the top that says what it needs and what it does.
 
 ## Load test
 
@@ -347,8 +386,11 @@ Covers the randomizer, all DB/crud logic (idempotent upserts, flag
 preservation on re-sync, included/excluded filtering, batch include/exclude)
 the HTTP endpoints for the library checklist against an in-memory
 SQLite DB, and the wallpaper renderer/cover downloader (synthetic images and a
-mocked HTTP transport, so no network). The browser-side JavaScript has no automated tests yet. The Steam OpenID handshake itself still requires a live Steam
-login and browser redirect, so that part needs manual testing locally.
+mocked HTTP transport, so no network). The browser-side JavaScript has no browser test run: static "pin" tests read the files and fail when a rule the code relies on disappears (they collapse whitespace first, so Prettier's wrapping does not matter).
+The Steam OpenID handshake itself still requires a live Steam login and browser redirect, so that part needs manual testing locally. Neither Firefox nor Safari has been tried; see `docs/ROADMAP.md`.
+
+The tests live in `tests/unit` (pure logic), `tests/api` (a request through the whole app), `tests/db` (the database layer and the migrations) and `tests/ops` (operator commands, deployment files, NOTICE).
+A new test goes where its main subject lives. Rules for new code are in `docs/ARCHITECTURE.md`, section 11.
 
 ## License
 

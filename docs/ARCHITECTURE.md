@@ -489,8 +489,10 @@ It is derived data: if the volume is lost, users regenerate it.
       cover and badges on the left, name, status, release year, scrollable description, screenshot strip, tags and the four links on the right; Close stays outside the scrolling part.
       A rating the script does not know shows as "no data". The phobia area is not built yet.
     - **The card's look (second version):** the three platform badges (Linux, Mac, Steam Deck) are icons from a sprite (`_icons.html`: `platform_sprite`), and ProtonDB is a pill that links to the game's page there.
-      The badge pictures are Icons8 PNGs (`app/static/icons/icons8/`, free licence: visible link in the footer, files not ours to pass on, see `NOTICE`), used only as CSS masks on `<span>`s
-      (`badgeIcon` in `game-card.js`), so one file takes every theme's colours and is never edited. The "other creatures" tracks and the slash are our own vectors in the sprite (`_icons.html`).
+      The badge pictures are Icons8 PNGs (`app/static/icons/icons8/`, free licence: visible link in the footer, files not ours to pass on, see `NOTICE`), as CSS masks on `<span>`s
+      (`badgeIcon` in `game-card.js`), so one file takes every theme's colours and is never edited. One kind is shown as the picture it is, because the picture IS the information:
+      the PEGI marks (`pegi-3` ... `pegi-18`, `pegiMark` in `game-card.js`; PEGI is a trademark of PEGI S.A., see `NOTICE`; an unknown rating falls back to the text pill). `pc.png` is a mask that labels the Metacritic score as the PC version's
+      (Steam gives no per-console scores). The "other phobias" pop-up holds rats, ghosts, clowns, dolls and the like (`OTHER_CREATURES` in `doesthedogdie/logic.py`); rabbits and dragons were left out on purpose (the owner's choice), so their pictures are not in the repo. The "other creatures" tracks and the slash are our own vectors in the sprite (`_icons.html`).
       They are generic pictures, not Apple's or Valve's logos: brand logos may not be recoloured or marked, and these have to carry a state. State is never colour alone: a tick (yes) or
       scales (partly) in a disc, a slash (no), a greyed icon (no data), plus the words as a tooltip and hidden text, and a one-line legend. To add a creature: put its PNG (96 px or more) in the folder,
       add its `.gc-glyph[data-glyph=...]` rule and its entry in `WARNINGS` or `CREATURES` (a test keeps names, rules and files the same set).
