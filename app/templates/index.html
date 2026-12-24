@@ -402,7 +402,7 @@
                 data-loading="Loading details..." data-failed="The details could not be loaded." data-unavailable="Steam did not answer, so the details could not be loaded. Try again in a moment."
                 data-no-description="Steam has no description for this game." data-released="Released {year}" data-no-cover="No cover available"
                 data-info-developer="Developer" data-info-publisher="Publisher" data-info-reviews="Steam reviews" data-info-reviews-value="{label} ({percent}% of {count})"
-                data-info-dlc="DLC" data-info-dlc-count="{count} on the Steam store" data-dlc-more="and {count} more on the Steam store" data-dlc-open="Show the add-ons" data-info-dlc-of="An add-on for {game}" data-info-metacritic="Metacritic" data-metacritic-open="Open the game on Metacritic" data-info-age="Age rating" data-info-pegi="PEGI {rating}"
+                data-info-dlc="DLC" data-info-dlc-count="{count} on the Steam store" data-dlc-more="and {count} more on the Steam store" data-dlc-open="Show the add-ons" data-info-dlc-of="An add-on for {game}" data-info-metacritic="Metacritic" data-metacritic-open="Open the game on Metacritic" data-info-age="Age rating" data-info-pegi="PEGI {rating}" data-info-metacritic-pc="Score of the PC version"
                 data-cap-single="Single-player" data-badge-single="Has a single-player mode" data-badge-no-single="Steam lists no single-player mode" data-badge-single-unknown="Single-player: no data"
                 data-cap-multi="Multiplayer" data-badge-multi="Has a multiplayer or co-op mode" data-badge-no-multi="Steam lists no multiplayer mode" data-badge-multi-unknown="Multiplayer: no data"
                 data-cap-linux="Linux" data-cap-mac="Mac" data-cap-deck="Steam Deck"
@@ -412,10 +412,10 @@
                 data-legend="Tick: yes. Scales: partly. Slash: no. Greyed out: no data."
                 data-phobia-legend="Tick: reported by users. Scales: disputed. Slash: reported absent. Greyed out: no data."
                 data-cap-spiders="Spiders" data-cap-snakes="Snakes" data-cap-other="Other"
-                data-cap-bugs="Bugs" data-cap-dogs="Dogs" data-cap-cats="Cats" data-cap-horses="Horses" data-cap-rats="Rats and mice" data-cap-sharks="Sharks" data-cap-crocodiles="Crocodiles"
-                data-warn-other-reported="Other creatures: at least one is reported. Press for the list." data-warn-other-disputed="Other creatures: users disagree about at least one. Press for the list."
-                data-warn-other-absent="Other creatures: most users say none of those listed appears. Press for the list." data-warn-other-nodata="Other creatures: not everything has been voted on. Press for the list."
-                data-warn-other-unlisted="Other creatures: the game was not found on DoesTheDogDie.com, so nothing is known"
+                data-cap-bugs="Bugs" data-cap-dogs="Dogs" data-cap-cats="Cats" data-cap-horses="Horses" data-cap-rats="Rats and mice" data-cap-sharks="Sharks" data-cap-crocodiles="Crocodiles" data-cap-ghosts="Ghosts" data-cap-clowns="Clowns" data-cap-dolls="Dolls and mannequins"
+                data-warn-other-reported="Other phobias: at least one is reported. Press for the list." data-warn-other-disputed="Other phobias: users disagree about at least one. Press for the list."
+                data-warn-other-absent="Other phobias: most users say none of those listed appears. Press for the list." data-warn-other-nodata="Other phobias: not everything has been voted on. Press for the list."
+                data-warn-other-unlisted="Other phobias: the game was not found on DoesTheDogDie.com, so nothing is known"
                 data-warn-reported="{topic}: most users say it appears" data-warn-absent="{topic}: most users say it does not appear"
                 data-warn-disputed="{topic}: users disagree" data-warn-nodata="{topic}: the votes do not say, so nothing is known"
                 data-warn-unlisted="{topic}: the game was not found on DoesTheDogDie.com, so nothing is known"
@@ -487,7 +487,7 @@
         {# The "other" badge's pop-up: one badge per creature, filled by the script.
         A second modal on top of the card, like the larger view below. #}
         <dialog id="game-card-creatures" class="dialog" aria-labelledby="game-card-creatures-title">
-            <h2 id="game-card-creatures-title">Other creatures</h2>
+            <h2 id="game-card-creatures-title">Other phobias</h2>
             <ul class="gc-badges gc-creatures" id="game-card-creatures-list"></ul>
             <p class="gc-legend" id="game-card-creatures-legend"></p>
             <p class="gc-credit">Reports by <a href="https://www.doesthedogdie.com" target="_blank" rel="noopener noreferrer">DoesTheDogDie.com</a> visitors. A missing report does not mean the game is free of it.</p>

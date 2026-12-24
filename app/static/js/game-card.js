@@ -689,6 +689,9 @@
     { key: "rats", glyph: "rat", label: "capRats" },
     { key: "sharks", glyph: "shark", label: "capSharks" },
     { key: "crocodiles", glyph: "crocodile", label: "capCrocodiles" },
+    { key: "ghosts", glyph: "ghost", label: "capGhosts" },
+    { key: "clowns", glyph: "clown", label: "capClowns" },
+    { key: "dolls", glyph: "doll", label: "capDolls" },
   ];
   /* The states the server sends: the mark that goes on the icon ("" is none, the icon is greyed out), and the attribute with the full words.
    The words never carry vote counts: a game can have several items on DoesTheDogDie.com whose votes we add up,
@@ -963,7 +966,10 @@
       /* A pill carries its own text and styling (ratings), see ratingPill. */
       definition.appendChild(control);
     } else if (control) {
-      control.textContent = value;
+      /* A control that arrives with children (the Metacritic box, the PEGI picture) must keep them: only a control that is waiting for its words gets them. */
+      if (value) {
+        control.textContent = value;
+      }
       definition.appendChild(control);
     } else {
       definition.textContent = value;
@@ -987,6 +993,27 @@
       pill.rel = "noopener noreferrer";
     }
     return pill;
+  }
+
+  /* The five age marks PEGI uses; each has a picture, static/icons/icons8/pegi-N.png. */
+  var PEGI_MARKS = ["3", "7", "12", "16", "18"];
+
+  /* The PEGI age mark as its picture, with the words ("PEGI 16") as its text alternative and tooltip.
+   * The server only sends one of the five marks, and the page checks again (the answer is data);
+   * anything else falls back to the plain text badge. */
+  function pegiMark(rating) {
+    var words = fill(text.infoPegi, { rating: rating });
+    if (PEGI_MARKS.indexOf(String(rating)) === -1) {
+      return ratingPill(words, "pegi");
+    }
+    var picture = document.createElement("img");
+    picture.className = "gc-pegi";
+    picture.src = "/static/icons/icons8/pegi-" + rating + ".png";
+    picture.width = 96;
+    picture.height = 96;
+    picture.alt = words;
+    picture.title = words;
+    return picture;
   }
 
   /* Metacritic's own bands for a score: 75 and over is green there, 50 to 74 yellow, below 50 red. */
@@ -1119,14 +1146,19 @@
       if (criticHref) {
         criticPill.title = text.metacriticOpen;
       }
-      infoRow(text.infoMetacritic, "", criticPill);
+      /* Steam reports the score of the PC version only (its address is the PC page), so the badge says so with the PC mark in front. */
+      var criticMark = document.createElement("span");
+      criticMark.className = "gc-platform";
+      criticMark.dataset.platform = "pc";
+      criticMark.title = text.infoMetacriticPc;
+      criticMark.setAttribute("role", "img");
+      criticMark.setAttribute("aria-label", text.infoMetacriticPc);
+      var criticBox = document.createElement("span");
+      criticBox.append(criticMark, criticPill);
+      infoRow(text.infoMetacritic, "", criticBox);
     }
     if (info.pegi) {
-      infoRow(
-        text.infoAge,
-        "",
-        ratingPill(fill(text.infoPegi, { rating: info.pegi }), "pegi"),
-      );
+      infoRow(text.infoAge, "", pegiMark(info.pegi));
     }
     infoList.hidden = !infoList.firstChild;
   }

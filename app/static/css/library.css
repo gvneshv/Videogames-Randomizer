@@ -222,6 +222,9 @@ span.gc-glyph { background-color: currentColor; -webkit-mask: center / contain n
 .gc-glyph[data-glyph="single"] { -webkit-mask-image: url("../icons/icons8/single.png"); mask-image: url("../icons/icons8/single.png"); }
 .gc-glyph[data-glyph="multi"] { -webkit-mask-image: url("../icons/icons8/multi.png"); mask-image: url("../icons/icons8/multi.png"); }
 .gc-glyph[data-glyph="crocodile"] { -webkit-mask-image: url("../icons/icons8/crocodile.png"); mask-image: url("../icons/icons8/crocodile.png"); }
+.gc-glyph[data-glyph="ghost"] { -webkit-mask-image: url("../icons/icons8/ghost.png"); mask-image: url("../icons/icons8/ghost.png"); }
+.gc-glyph[data-glyph="clown"] { -webkit-mask-image: url("../icons/icons8/clown.png"); mask-image: url("../icons/icons8/clown.png"); }
+.gc-glyph[data-glyph="doll"] { -webkit-mask-image: url("../icons/icons8/doll.png"); mask-image: url("../icons/icons8/doll.png"); }
 /* "Yes" and "partly": a disc in the state's colour with the sign cut out of it in the dialog's colour, and a thin ring to keep it off the subject.
  * The tick file is already such a disc (the sign is a hole in it), so it sits on a dialog-coloured plate; the scales are bare lines, drawn onto a disc of ours. */
 .gc-mark { position: absolute; right: -8%; bottom: -8%; width: 46%; height: 46%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--color-surface); }
@@ -316,6 +319,12 @@ a.gc-badge-btn { text-decoration: none; }
 .gc-rating[data-tone="ok"] { color: var(--color-score-ok); }
 .gc-rating[data-tone="bad"] { color: var(--color-score-bad); }
 .gc-rating[data-tone="pegi"] { color: var(--color-muted); }
+/* The PEGI age mark is a picture (js/game-card.js: pegiMark), coloured by PEGI itself, so it is the same on every theme; it is a square of about two lines of text. */
+.gc-pegi { display: inline-block; width: 2.1em; height: 2.1em; vertical-align: middle; }
+/* The platform a rating belongs to, as a mask in the muted colour (PC: Steam reports the PC score only). */
+.gc-platform { display: inline-block; width: 1.3em; height: 1.3em; margin-right: 0.45em; vertical-align: -0.3em; background-color: var(--color-muted); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gc-platform[data-platform="pc"] { -webkit-mask-image: url("../icons/icons8/pc.png"); mask-image: url("../icons/icons8/pc.png"); }
+@media (forced-colors: active) { .gc-platform { forced-color-adjust: none; background-color: CanvasText; } }
 a.gc-rating:hover, a.gc-rating:focus-visible { background: color-mix(in srgb, currentColor 15%, transparent); }
 /* The DLC pop-up's list: the store header (a fixed width, so names line up) and the name; long lists scroll inside the pop-up. */
 .gc-dlc { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 50vh; overflow-y: auto; }

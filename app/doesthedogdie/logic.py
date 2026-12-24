@@ -43,7 +43,8 @@ class Creature:
 
 
 #: The creatures behind the third badge, "other", listed one by one in its pop-up and never added up with each other.
-#: Ids recorded by `scripts/probe_ddd.py --creature-topics`, 2026-12-05.
+#: Ids recorded by `scripts/probe_ddd.py --creature-topics`, 2026-12-05; ghosts, clowns and dolls added on 2026-12-23.
+#: Not all are creatures (a clown is a person, a doll a thing), which is why the badge and its pop-up are called "other" and "Other phobias".
 #: Topics that do not name the creature ("a pet dies", "an animal attacks someone") cannot be used: they do not say which one.
 OTHER_CREATURES: dict[str, Creature] = {
     "bugs": Creature(presence=(213,), implies=(400, 432)),  # "a bug is killed", "there are cockroaches" (a cockroach is a bug; no cockroaches is not no bugs)
@@ -53,6 +54,12 @@ OTHER_CREATURES: dict[str, Creature] = {
     "rats": Creature(presence=(409,)),
     "sharks": Creature(presence=(337,)),
     "crocodiles": Creature(presence=(332,)),
+    # "someone is possessed" is the possession side of a haunting: a "yes" means the fear is on screen, a "no" says nothing about ghosts.
+    "ghosts": Creature(presence=(207,), implies=(224,)),
+    "clowns": Creature(presence=(174,)),
+    # Mannequins and dolls are one fear here (they are figures of people):
+    # "there are mannequins" can only add to the dolls, never take away ("no mannequins" is not "no dolls").
+    "dolls": Creature(presence=(394,), implies=(295,)),
 }
 #: Every topic id we store, flat.
 #: A stored copy that lacks one of them was made before that topic was added and is asked for again (`service.stored_copy`).

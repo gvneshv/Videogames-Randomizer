@@ -537,7 +537,7 @@ def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_fil
     assert all((folder.parent / path).is_file() for path in links.values())
     link_files = {path.split("/")[1] for path in links.values() if path.startswith("icons8/")}
 
-    assert glyphs == {"linux", "mac", "deck", "spider", "snake", "bug", "dog", "cat", "horse", "rat", "shark", "crocodile", "single", "multi"}
+    assert glyphs == {"linux", "mac", "deck", "spider", "snake", "bug", "dog", "cat", "horse", "rat", "shark", "crocodile", "ghost", "clown", "doll", "single", "multi"}
     assert marks == {"tick", "scales"}
     for name in glyphs:
         rule = rf'\.gc-glyph\[data-glyph="{name}"\] \{{ -webkit-mask-image: url\("\.\./icons/icons8/{name}\.png"\); mask-image: url\("\.\./icons/icons8/{name}\.png"\); \}}'
@@ -545,7 +545,13 @@ def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_fil
     for name in marks:
         url = rf'url\("\.\./icons/icons8/{name}\.png"\)'  # both spellings: the prefixed one alone would hide a broken plain one
         assert re.search(rf'\.gc-mark\[data-mark="{name}"\]::after \{{[^}}]*-webkit-mask-image: {url}; mask-image: {url}; \}}', css), name
-    assert sorted(path.name for path in folder.iterdir()) == sorted({f"{name}.png" for name in glyphs | marks} | link_files)
+    # Two more kinds of file that are not CSS glyphs: the PEGI age marks (an <img>, coloured by PEGI) and the PC mark of the Metacritic score (its own mask, .gc-platform).
+    pegi_list = re.search(r"var PEGI_MARKS = \[(.*?)\];", GAME_CARD_JS, re.S)
+    assert pegi_list, "game-card.js lost its PEGI_MARKS list"
+    pegi_files = {f"pegi-{age}.png" for age in re.findall(r'"(\d+)"', pegi_list.group(1))}
+    assert pegi_files == {"pegi-3.png", "pegi-7.png", "pegi-12.png", "pegi-16.png", "pegi-18.png"}
+    assert set(re.findall(r'\.gc-platform\[data-platform="(\w+)"\]', css)) == {"pc"}
+    assert sorted(path.name for path in folder.iterdir()) == sorted({f"{name}.png" for name in glyphs | marks} | link_files | pegi_files | {"pc.png"})
     assert all((folder / f"{name}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for name in glyphs | marks)
 
 

@@ -180,7 +180,7 @@ def test_the_other_creatures_are_judged_one_by_one():
     assert summary["spiders"] == {"state": REPORTED, "yes": 10, "no": 0}
     assert summary["snakes"] == {"state": ABSENT, "yes": 0, "no": 9}
     creatures = summary["other"]["creatures"]
-    assert list(creatures) == ["bugs", "dogs", "cats", "horses", "rats", "sharks", "crocodiles"]
+    assert list(creatures) == ["bugs", "dogs", "cats", "horses", "rats", "sharks", "crocodiles", "ghosts", "clowns", "dolls"]
     assert creatures["bugs"] == {"state": REPORTED} and creatures["crocodiles"] == {"state": ABSENT}  # not added together
     assert creatures["sharks"]["state"] == NO_DATA and summary["other"]["state"] == REPORTED
     assert logic.summarise({})["spiders"]["state"] == NO_DATA
@@ -201,9 +201,20 @@ def test_the_other_creatures_are_judged_one_by_one():
         ("bugs", {432: (0, 9)}, "nodata"),  # no cockroaches is not no bugs
         ("bugs", {213: (1, 1), 400: (0, 9)}, "disputed"),
         ("rats", {409: (0, 2)}, "absent"),
+        ("ghosts", {207: (9, 1)}, "reported"),  # "there's ghosts"
+        ("ghosts", {207: (0, 9)}, "absent"),
+        ("ghosts", {224: (9, 1)}, "reported"),  # someone is possessed: the fear is on screen
+        ("ghosts", {224: (0, 9)}, "nodata"),  # nobody is possessed: says nothing about ghosts
+        ("clowns", {174: (3, 3)}, "disputed"),
+        ("clowns", {174: (0, 9)}, "absent"),
+        ("dolls", {394: (9, 1)}, "reported"),  # "there are dolls or puppets"
+        ("dolls", {295: (9, 1)}, "reported"),  # "there are mannequins" counts as dolls
+        ("dolls", {295: (0, 9)}, "nodata"),  # no mannequins is not no dolls
+        ("dolls", {394: (0, 9), 295: (3, 0)}, "reported"),
     ],
 )
 def test_harm_to_a_creature_counts_only_as_evidence_that_it_is_there(creature, rows, expected):
+    """Also the "implies" side of the newer ones: a possession or a mannequin is evidence for ghosts or dolls, its absence is not evidence against them."""
     assert logic.creature_state(rows, logic.OTHER_CREATURES[creature]) == expected
 
 
