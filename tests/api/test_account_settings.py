@@ -82,9 +82,10 @@ def test_the_page_offers_the_library_the_sessions_and_the_deletion(db, client, l
     assert 'data-opens-dialog="sessions-dialog"' in html and '<dialog id="sessions-dialog"' in html
     assert '<script src="/static/js/open-dialog.js" defer></script>' in html
     # Both lists close when the dimmed area around them is clicked; the press must start there too, so selecting text and letting go outside keeps it open.
-    script = (Path(__file__).resolve().parents[2] / "app" / "static" / "js" / "open-dialog.js").read_text(encoding="utf-8")
+    # Whitespace is collapsed first: the owner's formatter (Prettier) wraps a long condition over several lines, and a pin must not depend on that.
+    script = " ".join((Path(__file__).resolve().parents[2] / "app" / "static" / "js" / "open-dialog.js").read_text(encoding="utf-8").split())
     assert 'dialog.addEventListener("pointerdown"' in script and "dialog.close();" in script
-    assert "pressedOutside && event.target === dialog && isOutside(dialog, event)" in script
+    assert "pressedOutside && event.target === dialog && isOutside(dialog, event)" in script.replace("( ", "(").replace(" )", ")")
 
 
 def test_the_name_and_the_account_id_are_on_the_main_page_and_not_repeated_here(db, client, login_as):
