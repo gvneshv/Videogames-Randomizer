@@ -283,7 +283,8 @@ Everything the browser loads from `/static` lives in `app/static/` (the app must
 - `icons/` - the licence text of the Lucide icons (inlined by `app/templates/_icons.html`), the two tick-box masks, and `icons8/`, the game card's and the content warnings' pictures (see `NOTICE`: not covered by this project's licence). Most are used as CSS masks so the theme can recolour them;
   the PEGI marks are shown as the coloured pictures they are. A test (`tests/api/test_folders_page.py`) fails when a file is unused or a name has no file.
 - `img/` - images: `brush-title.png`, `brush-toggle.png` and `apple-touch-icon.png` used by the landing page and the header, and the ones you add yourself: `shuffle.png` (favicon) and Valve's unaltered `sits_01.png` sign-in button.
-- `fonts/` - self-hosted Exo 2, Inter, Press Start 2P, Ruslan Display and Oi (latin + cyrillic) and a cut of M PLUS 1 Code, SIL OFL 1.1.
+- `fonts/` - self-hosted Exo 2, Inter, Press Start 2P, Ruslan Display, Oi, and the three tagline candidates Great Vibes, Marck Script and Rampart One (latin + cyrillic), and a cut of M PLUS 1 Code, SIL OFL 1.1.
+  The landing tagline's face and size are the two `--tagline-*` tokens at the top of `css/landing.css`; once one is chosen, the other two can be removed (files, `@font-face`, `NOTICE`, the test).
   Keep the `OFL-*.txt` files next to the fonts.
 - `docs/theme-preview.html` is a standalone page (not served by the app) for trying palettes and fonts in a browser.
 - `docs/animation-preview.html` is a standalone page (not served by the app) that was used to choose the row and counter animations (speed, intensity, direction, reduced motion) in the real themes; the chosen ones live in `app/static/js/motion.js`.

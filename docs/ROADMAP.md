@@ -14,8 +14,7 @@ Order inside a section is the owner's order unless said otherwise.
 
 - **Achievements** (design in the owner's project notes): permanent, tiered, shown only once earned, with a notice when a new tier is reached.
   Needs a table for earned achievements, a counter of cooldown hits, and a privacy-policy and export update. Not built.
-- **Landing tagline fonts**: try a script or brush face for `.landing-tagline` (candidates under the SIL OFL), self-hosted like the others.
-- **Counters**: the library counters' digits should sit on one baseline and the first counter's pixel digits should be clearer.
+- **Landing tagline font**: three script faces are in (Marck Script is the default); pick one and delete the other two.
 - **Price refresh** when the wishlist page opens.
 
 ## Known small things
