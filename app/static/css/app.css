@@ -231,15 +231,18 @@ a { color: var(--color-accent); }
  * Decorative, so the button around it carries the name. */
 .icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
 
-/* Pixel-font badge for short numeric labels only. */
+/* Pixel-font badge for short numeric labels only.
+ * Press Start 2P is drawn on an 8-pixel grid: at 1rem (16px) every dot is exactly two screen pixels, so the digits are sharp and heavy;
+ * at the 0.65rem it had before, the dots fell between pixels and blurred.
+ * It sits on the text's baseline (not "middle"), so the number beside it is level with it. */
 .badge {
     display: inline-block;
-    padding: 0.35rem 0.5rem;
+    padding: 0.2rem 0.4rem;
     border-radius: 4px;
     background: var(--color-accent);
     color: var(--color-on-accent);
-    font: 0.65rem/1 var(--font-pixel);
-    vertical-align: middle;
+    font: 1rem/1 var(--font-pixel);
+    vertical-align: baseline;
 }
 
 .visually-hidden {

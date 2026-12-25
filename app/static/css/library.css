@@ -305,6 +305,8 @@ a.gc-badge-btn { text-decoration: none; }
 .gc-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.15rem 0.9rem; flex: 0 1 auto; min-width: 0; margin: 0; font-size: 0.9rem; }
 .gc-info[hidden] { display: none; }
 .gc-info dt { color: var(--color-muted); }
+/* A row with a picture in it (PEGI mark, the PC mark by the score) is taller than a line: the label sits in the middle of the row, level with the picture. */
+.gc-info dt.gc-info-centred { align-self: center; }
 .gc-info dd { margin: 0; overflow-wrap: anywhere; }
 /* A fact that opens something (the DLC list) or goes somewhere (the base game): plain text with a dotted underline, like the "other" badge's name. */
 .gc-info-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.2em; cursor: pointer; text-align: left; }
@@ -418,8 +420,15 @@ a.gc-rating:hover, a.gc-rating:focus-visible { background: color-mix(in srgb, cu
 @supports (height: round(1px, 1px)) {
     .odo { --odo-h: round(1.4em, 1px); }
 }
-.odo-d { display: inline-block; position: relative; height: var(--odo-h); overflow-x: visible; overflow-y: clip; vertical-align: top; }
-.odo-d::before { content: attr(data-digit); visibility: hidden; }
+/* In a pixel-font badge the cell is only a little taller than the digit: the font has no line gap, and 1.4em would make the badge tower over its sentence. */
+.badge .odo { --odo-h: 1.15em; }
+@supports (height: round(1px, 1px)) {
+    .badge .odo { --odo-h: round(1.15em, 1px); }
+}
+.odo-d { display: inline-block; position: relative; height: var(--odo-h); overflow-x: visible; overflow-y: clip; vertical-align: baseline; }
+/* The hidden digit is what gives the cell its baseline (the strips are absolutely placed), and it has the strips' line height,
+ * so the rolling digits sit on the same baseline as the text around the counter. */
+.odo-d::before { content: attr(data-digit); visibility: hidden; line-height: var(--odo-h); }
 .odo-strip { display: block; position: absolute; top: 0; right: 0; left: 0; text-align: center; }
 .odo-strip > span { display: block; height: var(--odo-h); line-height: var(--odo-h); }
 /* The sequence of a game that was just completed or bought (js/motion.js):
