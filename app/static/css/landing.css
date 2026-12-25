@@ -30,10 +30,19 @@
 .hero-lead { max-width: 64rem; margin: 0 auto 1.5rem; color: var(--color-muted); font-size: 1.1rem; }
 /* The sign-up promise sits on an accent-coloured brush stroke (the same artwork the header uses on small screens, here drawn as a mask so the colour is a theme token).
  * The stroke is stretched over the phrase, which may wrap on a phone: the padding keeps the letters inside the paint. */
+/* The face and size of the phrase.
+ * To change the face, name another family that has an @font-face in fonts.css (Great Vibes, Marck Script and Rampart One are there)
+ * and set the size that suits it: script faces have small letters for their height, so they need more than a sans face.
+ * None of them has a bold cut, hence weight 400. */
+:root { --tagline-font: "Marck Script"; --tagline-size: 1.8rem; }
+/* On a phone the same size would wrap the phrase onto five lines; the brush stroke stretches to the text, so it only gets taller. */
+@media (max-width: 480px) {
+    :root { --tagline-size: 1.4rem; }
+}
 .landing-tagline { margin: 0.5rem 0 1.5rem; text-align: center; }
 .landing-tagline span {
     position: relative; isolation: isolate; display: inline-block; max-width: 100%; padding: 0.9rem 2.2rem;
-    color: var(--color-on-accent); font-size: 1.4rem; font-weight: 700; line-height: 1.25; text-wrap: balance;
+    color: var(--color-on-accent); font-family: var(--tagline-font), "Exo 2", sans-serif; font-size: var(--tagline-size); font-weight: 400; line-height: 1.25; text-wrap: balance;
 }
 .landing-tagline span::before {
     content: ""; position: absolute; z-index: -1; inset: 0; background: var(--color-accent);

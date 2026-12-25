@@ -5,8 +5,8 @@ This file lists the third-party material the project includes or depends on, and
 It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_notice.py; each component's own licence text is the authority.
 
 1. FONTS (shipped in app/static/fonts/ and served to visitors' browsers)
-   Exo 2, Inter, Press Start 2P, Ruslan Display, Oi and M PLUS 1 Code, under the SIL Open Font License, Version 1.1.
-   The files come from the Fontsource npm packages @fontsource-variable/exo-2, @fontsource-variable/inter and @fontsource/press-start-2p (version 5.3.0), @fontsource/ruslan-display and @fontsource/oi (version 5.3.1, latin and cyrillic subsets) and @fontsource/m-plus-1-code (version 5.3.1;
+   Exo 2, Inter, Press Start 2P, Ruslan Display, Oi, M PLUS 1 Code, Great Vibes, Marck Script and Rampart One, under the SIL Open Font License, Version 1.1.
+   The files come from the Fontsource npm packages @fontsource-variable/exo-2, @fontsource-variable/inter and @fontsource/press-start-2p (version 5.3.0), @fontsource/ruslan-display and @fontsource/oi (version 5.3.1, latin and cyrillic subsets), @fontsource/great-vibes and @fontsource/marck-script (version 5.3.1) and @fontsource/rampart-one (version 5.3.2), the same two subsets, and @fontsource/m-plus-1-code (version 5.3.1;
    only the katakana, digits and signs of the loader on the game card were cut out of it, see app/static/css/fonts.css).
    The full licence texts, which carry the fonts' copyright notices and must travel with them, are in:
      app/static/fonts/OFL-exo-2.txt
@@ -15,6 +15,9 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
      app/static/fonts/OFL-ruslan-display.txt
      app/static/fonts/OFL-oi.txt
      app/static/fonts/OFL-m-plus-1-code.txt
+     app/static/fonts/OFL-great-vibes.txt
+     app/static/fonts/OFL-marck-script.txt
+     app/static/fonts/OFL-rampart-one.txt
 
 2. PYTHON LIBRARIES (installed from PyPI; not copied into this repository)
    Direct dependencies (see pyproject.toml): fastapi, uvicorn, httpx, pydantic-settings, jinja2, itsdangerous, sqlalchemy, alembic, pillow, psycopg,

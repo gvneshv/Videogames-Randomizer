@@ -15,6 +15,7 @@ INDEX = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
 LIBRARY_JS = (STATIC / "js" / "library.js").read_text(encoding="utf-8")
 WISHLIST_JS = (STATIC / "js" / "wishlist.js").read_text(encoding="utf-8")
 FOLDERS_JS = (STATIC / "js" / "folders.js").read_text(encoding="utf-8")
+GAME_CARD_JS = (STATIC / "js" / "game-card.js").read_text(encoding="utf-8")
 LIBRARY_CSS = (STATIC / "css" / "library.css").read_text(encoding="utf-8")
 FONTS_CSS = (STATIC / "css" / "fonts.css").read_text(encoding="utf-8")
 
@@ -82,6 +83,23 @@ def test_the_word_font_is_self_hosted_for_latin_and_cyrillic_and_its_licence_shi
     assert "https://" not in FONTS_CSS.split("*/", 1)[1]  # no request to Google Fonts
 
 
+def test_the_landing_tagline_font_is_one_of_the_three_self_hosted_faces_and_their_licences_ship():
+    fonts = STATIC / "fonts"
+    landing = (STATIC / "css" / "landing.css").read_text(encoding="utf-8")
+    chosen = re.search(r'--tagline-font: "([^"]+)";', landing)
+    assert chosen is not None and "font-family: var(--tagline-font)" in landing
+    offered = {"Great Vibes": "great-vibes", "Marck Script": "marck-script", "Rampart One": "rampart-one"}
+    assert chosen.group(1) in offered
+    for family, slug in offered.items():  # all three ship while the choice is open, so switching is one line (and a size)
+        for subset in ("latin", "cyrillic"):  # the phrase may be translated into Ukrainian
+            name = f"{slug}-{subset}-400-normal.woff2"
+            face = rf'font-family: "{family}";[^}}]*url\("\.\./fonts/{name}"\)'
+            assert (fonts / name).is_file() and re.search(face, FONTS_CSS), name
+        assert "SIL Open Font License" in (fonts / f"OFL-{slug}.txt").read_text(encoding="utf-8")
+    assert has_in(landing, "@media (max-width: 480px) { :root { --tagline-size: 1.4rem; } }")  # a smaller size on a phone, or the phrase wraps onto five lines
+    assert "font-weight: 700" not in landing.split(".landing-tagline span {", 1)[1].split("}", 1)[0]  # none of them has a bold cut: a bold request would be faked
+
+
 def test_the_script_keeps_its_rules():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", MOTION)  # no hex colour: the shapes take the theme's variables
     for token in ("var(--color-accent)", "var(--color-text)", "var(--color-error)"):
@@ -139,7 +157,7 @@ def test_a_word_narrower_than_the_row_is_spaced_out_with_a_capped_gap_on_both_co
 
 def test_a_counter_digit_is_only_as_wide_as_itself():
     """A column as wide as the widest digit left a gap beside every "1"."""
-    assert has_in(LIBRARY_CSS, '.odo-d::before { content: attr(data-digit); visibility: hidden; }')
+    assert has_in(LIBRARY_CSS, '.odo-d::before { content: attr(data-digit); visibility: hidden; line-height: var(--odo-h); }')
     assert has_in(LIBRARY_CSS, '.odo-strip { display: block; position: absolute;', 'overflow-x: visible; overflow-y: clip;')
     assert has_in(MOTION, 'box.dataset.digit = String(digit);', 'settle(box, to);', 'settle(box, digit);')
 
@@ -152,6 +170,22 @@ def test_the_odometer_cells_are_a_whole_number_of_pixels_and_the_strip_moves_by_
     assert has_in(LIBRARY_CSS, ".odo-d { display: inline-block; position: relative; height: var(--odo-h);")
     assert has_in(LIBRARY_CSS, ".odo-strip > span { display: block; height: var(--odo-h); line-height: var(--odo-h); }")
     assert "will-change" not in LIBRARY_CSS.split(".odo-strip")[1].split("}")[0]
+
+
+def test_a_counter_sits_on_the_baseline_of_the_text_around_it():
+    """The cell used to be `vertical-align: top`, which put a rolling digit above the baseline of "of 3 game(s)".
+    The hidden digit (same line height as the strips) now supplies the baseline."""
+    assert has_in(LIBRARY_CSS, "overflow-y: clip; vertical-align: baseline; }")
+    assert "vertical-align: top" not in LIBRARY_CSS.split(".odo-d {", 1)[1].split("}", 1)[0]
+    app_css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
+    badge = " ".join(app_css.split(".badge {", 1)[1].split("}", 1)[0].split())
+    assert "font: 1rem/1 var(--font-pixel);" in badge and "vertical-align: baseline;" in badge  # 16px: the pixel font's dots land on whole screen pixels
+    assert has_in(LIBRARY_CSS, ".badge .odo { --odo-h: 1.15em; }", ".badge .odo { --odo-h: round(1.15em, 1px); }")
+
+
+def test_the_label_of_a_row_with_a_picture_is_centred_on_it():
+    assert has_in(GAME_CARD_JS, 'infoRow(text.infoAge, "", pegiMark(info.pegi), true);', 'infoRow(text.infoMetacritic, "", criticBox, true);', 'term.className = "gc-info-centred";')
+    assert has_in(LIBRARY_CSS, ".gc-info dt.gc-info-centred { align-self: center; }")
     assert 'return "translateY(calc(var(--odo-h) * " + -index + "))";' in MOTION
     assert "%" not in MOTION.split("function at(index)")[1].split("}")[0]
 
@@ -165,7 +199,7 @@ def test_the_card_shows_the_ratings_as_pills_and_links_only_metacritic():
     assert 'return score >= 75 ? "good" : score >= 50 ? "ok" : "bad";' in card
     flat = " ".join(card.split())  # Prettier wraps long lines; a pin must not depend on where
     # PEGI is a picture of its own five marks (a fallback text badge for anything else), the score says it is the PC one.
-    assert 'infoRow(text.infoAge, "", pegiMark(info.pegi));' in flat
+    assert 'infoRow(text.infoAge, "", pegiMark(info.pegi), true);' in flat
     assert 'var PEGI_MARKS = ["3", "7", "12", "16", "18"];' in flat and 'picture.src = "/static/icons/icons8/pegi-" + rating + ".png";' in flat
     assert 'return ratingPill(words, "pegi");' in flat and "picture.alt = words;" in flat
     assert 'criticMark.dataset.platform = "pc";' in flat and "criticBox.append(criticMark, criticPill);" in flat
