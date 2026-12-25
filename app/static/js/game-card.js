@@ -958,9 +958,13 @@
   }
 
   /* `control` (optional) is a button or link that carries the value, instead of plain text. */
-  function infoRow(label, value, control) {
+  function infoRow(label, value, control, centred) {
     var term = document.createElement("dt");
     term.textContent = label;
+    if (centred) {
+      /* The row is taller than a line of text (a picture): its label sits in the middle of it, not at the top. */
+      term.className = "gc-info-centred";
+    }
     var definition = document.createElement("dd");
     if (control && control.classList.contains("gc-rating")) {
       /* A pill carries its own text and styling (ratings), see ratingPill. */
@@ -1155,10 +1159,10 @@
       criticMark.setAttribute("aria-label", text.infoMetacriticPc);
       var criticBox = document.createElement("span");
       criticBox.append(criticMark, criticPill);
-      infoRow(text.infoMetacritic, "", criticBox);
+      infoRow(text.infoMetacritic, "", criticBox, true);
     }
     if (info.pegi) {
-      infoRow(text.infoAge, "", pegiMark(info.pegi));
+      infoRow(text.infoAge, "", pegiMark(info.pegi), true);
     }
     infoList.hidden = !infoList.firstChild;
   }
