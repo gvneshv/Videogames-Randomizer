@@ -14,7 +14,7 @@ Two layers, so the same code serves the operator's command today (app/account/ex
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
-Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders`, `folder_games`, `wishlist_games` or `user_achievements`,
+Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders`, `folder_games`, `wishlist_games` or `user_achievements`, `user_achievement_steps`,
 it must be added here as well (or explicitly left out, with the reason):
 `tests/ops/test_data_export.py` fails until it is, and `tests/api/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
@@ -29,6 +29,7 @@ import re
 import zipfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,7 +37,7 @@ from sqlalchemy.orm import Session
 from app.account import account_id
 from app.config import settings
 from app.achievements.catalogue import BY_KEY
-from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserAchievementStep, UserGame, UserSession, WishlistGame
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
@@ -82,6 +83,7 @@ GAME_FIELDS: Mapping[str, str] = {
     "completed": "completed",
     "hidden": "hidden",
     "locked_at": "locked_in_at",
+    "kept_at": "promise_kept_at",
     "added_at": "added_at",
 }
 # Column of `user_sessions` -> name in the export (the signed-in devices, "sign_ins").
@@ -122,6 +124,13 @@ ACHIEVEMENT_FIELDS: Mapping[str, str] = {
     "earned_at": "reached_at",
     "seen_at": "notice_shown_at",
 }
+# Column of `user_achievement_steps` -> name in the export (a "steps" list inside each achievement).
+# `steamid` and `key` are the account and the achievement the list sits in; "tier" is the step.
+ACHIEVEMENT_STEP_FIELDS: Mapping[str, str] = {
+    "tier": "step",
+    "earned_at": "reached_at",
+}
+# The games.csv stays the short, spreadsheet-friendly list: it has no "promise_kept_at" (that is in the JSON only).
 GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "locked_in_at", "added_at"]
 
 # A spreadsheet treats a cell that starts with one of these as a formula, and a game's name comes from whoever published it
@@ -147,7 +156,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         return None
 
     rows = db.execute(
-        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.hidden, UserGame.locked_at, UserGame.added_at)
+        select(Game.appid, Game.name, UserGame.included_in_random, UserGame.completed, UserGame.hidden, UserGame.locked_at, UserGame.kept_at, UserGame.added_at)
         .join(UserGame, UserGame.appid == Game.appid)
         .where(UserGame.steamid == steamid)
     ).all()
@@ -160,6 +169,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
                 GAME_FIELDS["completed"]: row.completed,
                 GAME_FIELDS["hidden"]: row.hidden,
                 GAME_FIELDS["locked_at"]: _iso(row.locked_at),
+                GAME_FIELDS["kept_at"]: _iso(row.kept_at),
                 GAME_FIELDS["added_at"]: _iso(row.added_at),
             }
             for row in rows
@@ -199,6 +209,13 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         for s in db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id))
     ]
 
+    steps_by_key: dict[str, list[dict[str, Any]]] = {}
+    for step_row in db.scalars(
+        select(UserAchievementStep).where(UserAchievementStep.steamid == steamid).order_by(UserAchievementStep.key, UserAchievementStep.tier)
+    ):
+        steps_by_key.setdefault(step_row.key, []).append(
+            {ACHIEVEMENT_STEP_FIELDS["tier"]: step_row.tier, ACHIEVEMENT_STEP_FIELDS["earned_at"]: _iso(step_row.earned_at)}
+        )
     achievements = []
     for row in db.scalars(select(UserAchievement).where(UserAchievement.steamid == steamid)):
         family = BY_KEY.get(row.key)
@@ -210,6 +227,7 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
                 ACHIEVEMENT_FIELDS["tier"]: row.tier,
                 ACHIEVEMENT_FIELDS["earned_at"]: _iso(row.earned_at),
                 ACHIEVEMENT_FIELDS["seen_at"]: _iso(row.seen_at),
+                "steps": steps_by_key.get(row.key, []),
             }
         )
     achievements.sort(key=lambda entry: entry[ACHIEVEMENT_FIELDS["key"]])
@@ -294,6 +312,7 @@ FIELDS
     completed                Whether it is marked as completed.
     hidden                   Whether you hid it (or a fetch no longer found it in your Steam library); hidden games are kept, just not shown or picked.
     locked_in_at             When you locked yourself in with the game ("Lock me in"); empty unless it is locked in right now.
+    promise_kept_at          When you completed the game while locked in with it (a kept promise); empty otherwise, and emptied again if you take that completion back.
     added_at                 When the game first appeared in your library here.
   folders (one entry per folder you made; "games" lists the games in it, hidden ones too)
     name                     The folder's name, as you typed it.
@@ -311,6 +330,7 @@ FIELDS
     step_reached             The highest step you have reached (1 is the first); it never goes down, even if the number behind it does.
     reached_at               When you reached that step.
     notice_shown_at          When the page showed you the notice for it (empty if it has not yet).
+    steps                    Every step you have reached in it, each with step (1 is the first) and reached_at (when).
   sign_ins (one entry per browser or device where you are signed in; "Active sessions" in your settings)
     signed_in_at             When that sign-in started.
     last_used_at             The last day it was used (recorded at most once a day).

@@ -129,3 +129,43 @@ def test_deleting_the_account_data_removes_the_rows(client, db):
     from app.db.models import UserAchievement
 
     assert db.scalars(select(UserAchievement)).all() == []
+
+
+def _keys_of(client):
+    return {item["key"] for item in client.get("/achievements").json()["achievements"]}
+
+
+def _keep_a_promise(client, appid):
+    assert client.post(f"/games/{appid}/lock").status_code == 200
+    assert client.post("/games/completed", json={"complete": [appid], "uncomplete": []}).json()["kept"] >= 1
+
+
+def test_taking_back_a_kept_promise_earns_et_tu_brute_and_only_then(client):
+    _keep_a_promise(client, 10)
+    assert "dishonor" not in _keys_of(client)
+
+    client.post("/games/completed", json={"complete": [], "uncomplete": [10]})
+
+    items = {item["key"]: item for item in client.get("/achievements").json()["achievements"]}
+    assert items["dishonor"]["name"] == "Et tu, Brute?" and items["dishonor"]["new"] is True
+
+
+def test_un_completing_a_game_that_was_never_a_promise_is_just_un_completing(client):
+    client.post("/games/completed", json={"complete": [20], "uncomplete": []})
+    client.post("/games/completed", json={"complete": [], "uncomplete": [20]})
+
+    assert "dishonor" not in _keys_of(client)
+
+
+def test_a_chosen_one_who_cheats_gets_the_deceived_badge_and_the_list_pages_through_each_badge(client, db):
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=24))
+    db.commit()
+    _keep_a_promise(client, 10)
+    assert "chosen_one" in _keys_of(client)
+
+    client.post("/games/completed", json={"complete": [], "uncomplete": [10]})
+
+    items = {item["key"]: item for item in client.get("/achievements").json()["achievements"]}
+    assert {"chosen_one", "dishonor", "deceived"} <= set(items)
+    assert items["deceived"]["name"] == "I was the more deceived"
+    assert [step["tier"] for step in items["kept"]["history"]] == list(range(1, items["kept"]["tier"] + 1))

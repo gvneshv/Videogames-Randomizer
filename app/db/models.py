@@ -210,6 +210,11 @@ class UserGame(Base):
     # While at least `crud.MAX_LOCKED_GAMES` rows are locked, the library's random pick refuses (routers/pages.py).
     # It ends by "Completed" (a kept promise), "break the promise", or by hiding the game (neither counted); see crud.lock_in.
     locked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    # When this game was completed WHILE the person was locked in with it (a kept promise, crud.release_kept); NULL otherwise.
+    # It exists for one rule: taking that completion back is the "Et tu, Brute?" achievement (crud.take_back_kept), and the lock itself is gone by then,
+    # so nothing else remembers that the completion was a promise.
+    # Cleared when it has been used. Games completed before this column existed have none.
+    kept_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
     added_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -299,6 +304,24 @@ class UserAchievement(Base):
     tier: Mapped[int] = mapped_column(Integer, nullable=False)
     earned_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class UserAchievementStep(Base):
+    """When each step of an achievement was reached: one row per (person, family, step), written by service.award next to the `user_achievements` row.
+
+    `user_achievements` keeps only the highest step (and its date), which is enough for "what do I own".
+    This table is what lets the page show a person the EARLIER steps of a badge too, with the day each was reached:
+    steps reached in one go (a first visit with a big library) share one timestamp, which is true.
+    Rows are only ever added.
+    Same ownership rules as `user_achievements`: no cascade, `crud.delete_user` removes them first.
+    """
+
+    __tablename__ = "user_achievement_steps"
+
+    steamid: Mapped[str] = mapped_column(ForeignKey("users.steamid"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tier: Mapped[int] = mapped_column(Integer, primary_key=True)
+    earned_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
 
 class UserSession(Base):

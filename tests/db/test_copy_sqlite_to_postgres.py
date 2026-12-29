@@ -65,6 +65,7 @@ def _fill_source(engine):
                                                                      "protondb_tier": "platinum", "screenshots": ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"], "tag_ids": [19, 1685], "fetched_at": WHEN})
         conn.execute(Base.metadata.tables["game_content_flags"].insert(), [{"appid": 10, "topic_id": 165, "yes": 5, "no": 1, "ddd_item_id": 77, "fetched_at": WHEN}, {"appid": 10, "topic_id": 214, "yes": 0, "no": 0, "ddd_item_id": 77, "fetched_at": WHEN}])
         conn.execute(Base.metadata.tables["user_achievements"].insert(), {"steamid": "1", "key": "kept", "tier": 4, "earned_at": WHEN, "seen_at": None})
+        conn.execute(Base.metadata.tables["user_achievement_steps"].insert(), {"steamid": "1", "key": "kept", "tier": 3, "earned_at": WHEN})
         conn.execute(Base.metadata.tables["steam_tags"].insert(), [{"tagid": 19, "name": "Action"}, {"tagid": 1685, "name": "Co-op"}])
 
 
@@ -74,7 +75,7 @@ def test_every_row_arrives_with_its_values(engines):
 
     copied = copier.copy_database(source, target)
 
-    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1, "game_details": 1, "game_content_flags": 2, "steam_tags": 2, "user_achievements": 1}
+    assert copied == {"users": 1, "games": 3, "user_games": 2, "user_sessions": 1, "folders": 2, "folder_games": 1, "wishlist_games": 1, "game_details": 1, "game_content_flags": 2, "steam_tags": 2, "user_achievements": 1, "user_achievement_steps": 1}
     with target.connect() as conn:
         user = conn.execute(select(User.__table__)).mappings().one()
         assert user["persona_name"] == "Me" and user["created_at"] == WHEN
@@ -93,6 +94,8 @@ def test_every_row_arrives_with_its_values(engines):
         assert card["screenshots"] == ["steam/apps/10/ss_a.jpg?t=1", "steam/apps/10/ss_b.jpg?t=1"] and card["tag_ids"] == [19, 1685]
         flags_copied = {(r.topic_id, r.yes, r.no, r.ddd_item_id) for r in conn.execute(Base.metadata.tables["game_content_flags"].select())}
         assert flags_copied == {(165, 5, 1, 77), (214, 0, 0, 77)}
+        step = conn.execute(Base.metadata.tables["user_achievement_steps"].select()).mappings().one()
+        assert (step["steamid"], step["key"], step["tier"], step["earned_at"]) == ("1", "kept", 3, WHEN)
         badge = conn.execute(Base.metadata.tables["user_achievements"].select()).mappings().one()
         assert (badge["steamid"], badge["key"], badge["tier"], badge["earned_at"], badge["seen_at"]) == ("1", "kept", 4, WHEN, None)
         assert (card["linux"], card["mac"], card["deck_category"], card["protondb_tier"]) == (True, False, 3, "platinum")

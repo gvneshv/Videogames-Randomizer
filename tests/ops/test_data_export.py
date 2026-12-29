@@ -9,13 +9,14 @@ import stat
 import zipfile
 
 import pytest
+from sqlalchemy import select
 from cryptography.fernet import Fernet
 
 from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserAchievementStep, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreItem, WishlistEntry
 from tests.helpers import OTHER, STEAMID
@@ -48,6 +49,22 @@ def test_collect_returns_the_accounts_own_data(world):
     assert by_name["Half-Life"]["hidden"] is False
     assert by_name["Half-Life"]["completed"] is False and by_name["Half-Life"]["added_at"].endswith("Z")
     assert data["files"] == {"wallpaper": True}
+
+
+def test_the_copy_holds_every_reached_step_of_an_achievement_and_the_kept_promise_mark(world):
+    factory, _ = world
+    stamp = datetime.datetime(2026, 10, 1, 9, 30, 0)
+    later = datetime.datetime(2026, 10, 20, 8, 0, 0)
+    with factory() as db:
+        db.add(UserAchievement(steamid=STEAMID, key="kept", tier=2, earned_at=later))
+        db.add_all([UserAchievementStep(steamid=STEAMID, key="kept", tier=1, earned_at=stamp), UserAchievementStep(steamid=STEAMID, key="kept", tier=2, earned_at=later)])
+        db.query(UserGame).filter(UserGame.steamid == STEAMID, UserGame.appid == db.scalars(select(Game.appid).where(Game.name == "Half-Life")).one()).update({"kept_at": stamp})
+        db.commit()
+        data = data_export.collect(db, STEAMID, now=NOW)
+
+    assert data is not None
+    assert data["achievements"][0]["steps"] == [{"step": 1, "reached_at": "2026-10-01T09:30:00Z"}, {"step": 2, "reached_at": "2026-10-20T08:00:00Z"}]
+    assert {g["name"]: g["promise_kept_at"] for g in data["games"]}["Half-Life"] == "2026-10-01T09:30:00Z"
 
 
 def test_nothing_of_anybody_else_is_in_the_copy(world):
@@ -106,6 +123,7 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     assert set(data_export.FOLDER_FIELDS) | {"id", "steamid"} == {c.name for c in Folder.__table__.columns}
     assert set(data_export.FOLDER_GAME_FIELDS) | {"folder_id", "steamid"} == {c.name for c in FolderGame.__table__.columns}
     assert set(data_export.ACHIEVEMENT_FIELDS) | {"steamid"} == {c.name for c in UserAchievement.__table__.columns}
+    assert set(data_export.ACHIEVEMENT_STEP_FIELDS) | {"steamid", "key"} == {c.name for c in UserAchievementStep.__table__.columns}
     factory, _ = world
     with factory() as db:
         data = data_export.collect(db, STEAMID, now=NOW)

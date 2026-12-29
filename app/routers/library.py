@@ -189,6 +189,9 @@ async def update_completed(request: Request, changes: CompletedChanges, steamid:
     # The locks end first, while the games still count as "in play": the completion that follows is what the promise was about.
     released = await run_db(crud.release_kept, db, steamid, changes.complete)
     updated = await run_db(crud.set_completed, db, steamid, changes.complete, True)
+    # A completion that was a kept promise and is now taken back is a betrayal: checked before the flag goes back, while the game still counts as completed.
+    if await run_db(crud.take_back_kept, db, steamid, changes.uncomplete):
+        await run_db(achievements.dishonour, db, steamid)
     updated += await run_db(crud.set_completed, db, steamid, changes.uncomplete, False)
     pool_size = await run_db(crud.count_included, db, steamid)
     kept, _broken = await run_db(crud.get_promises, db, steamid)

@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.achievements import service
 from app.db import crud
-from app.db.models import User, UserAchievement
+from app.db.models import User, UserAchievement, UserAchievementStep, UserGame
 from app.db.session import Base
 from app.steam.client import Game as SteamGame
 
@@ -156,3 +156,124 @@ def test_deleting_the_account_removes_its_achievements(db):
     crud.delete_user(db, ME)
 
     assert _held(db) == {}
+
+
+def _steps(db, key):
+    return {row.tier: row.earned_at for row in db.scalars(select(UserAchievementStep).where(UserAchievementStep.steamid == ME, UserAchievementStep.key == key))}
+
+
+def test_every_step_reached_gets_its_own_dated_row_and_a_later_step_adds_only_the_new_ones(db):
+    _user(db, promises_kept=5)
+    service.refresh(db, ME, NOW)
+    assert _steps(db, "kept") == {1: NOW, 2: NOW}
+
+    later = NOW + datetime.timedelta(days=3)
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=25))
+    db.commit()
+    service.refresh(db, ME, later)
+
+    assert _steps(db, "kept") == {1: NOW, 2: NOW, 3: later, 4: later}
+
+
+def test_describe_lists_the_reached_steps_oldest_first_with_their_own_dates_and_the_current_one_last(db):
+    _user(db, promises_kept=1)
+    service.refresh(db, ME, NOW)
+    later = NOW + datetime.timedelta(days=3)
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=10))
+    db.commit()
+    values = service.refresh(db, ME, later)
+
+    kept = next(item for item in service.describe(db, ME, values) if item["key"] == "kept")
+
+    assert [(step["tier"], step["earned_at"]) for step in kept["history"]] == [
+        (1, "2026-12-26T12:00:00Z"),
+        (2, "2026-12-29T12:00:00Z"),
+        (3, "2026-12-29T12:00:00Z"),
+    ]
+    assert kept["earned_at"] == kept["history"][-1]["earned_at"] and kept["tier"] == 3
+    assert kept["history"][0]["name"] != kept["history"][-1]["name"] and all(step["icon"] and step["text"] for step in kept["history"])
+
+
+def test_a_step_with_no_row_of_its_own_falls_back_to_the_date_of_the_current_one(db):
+    _user(db)
+    db.add(UserAchievement(steamid=ME, key="kept", tier=2, earned_at=NOW))
+    db.commit()
+
+    kept = service.describe(db, ME, {})[0]
+
+    assert [step["earned_at"] for step in kept["history"]] == ["2026-12-26T12:00:00Z"] * 2
+
+
+def test_completing_a_locked_game_remembers_the_promise_and_taking_it_back_is_a_betrayal_once(db):
+    _user(db)
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=10, name="Game 10")])
+    crud.lock_in(db, ME, 10)
+    assert crud.release_kept(db, ME, [10]) == [10]
+    crud.set_completed(db, ME, [10], True)
+    assert db.get(UserGame, (ME, 10)).kept_at is not None
+
+    assert crud.take_back_kept(db, ME, [10]) == [10]
+    assert crud.take_back_kept(db, ME, [10]) == [], "the mark is used up"
+    assert db.get(UserGame, (ME, 10)).kept_at is None
+
+
+def test_taking_back_an_ordinary_completion_is_not_a_betrayal(db):
+    _user(db)
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=10, name="Game 10")])
+    crud.set_completed(db, ME, [10], True)
+
+    assert crud.take_back_kept(db, ME, [10]) == []
+
+
+def test_a_kept_promise_that_is_no_longer_completed_is_not_taken_back_twice(db):
+    _user(db)
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=10, name="Game 10")])
+    db.execute(update(UserGame).where(UserGame.appid == 10).values(kept_at=NOW, completed=False))
+    db.commit()
+
+    assert crud.take_back_kept(db, ME, [10]) == []
+
+
+def test_the_dishonour_badge_is_new_once_and_alone_without_honour_first(db):
+    _user(db)
+
+    assert service.dishonour(db, ME) is True
+    assert service.dishonour(db, ME) is False
+    assert set(_held(db)) == {"dishonor"}
+
+
+def test_falling_from_honour_adds_the_special_badge(db):
+    _user(db, promises_kept=25)
+    service.refresh(db, ME, NOW)
+    assert "chosen_one" in _held(db)
+
+    service.dishonour(db, ME)
+
+    assert {"chosen_one", "dishonor", "deceived"} <= set(_held(db))
+
+
+def test_the_chosen_one_needs_enough_kept_promises_none_broken_and_no_betrayal(db):
+    _user(db, promises_kept=24)
+    service.refresh(db, ME, NOW)
+    assert "chosen_one" not in _held(db)
+
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=25, promises_broken=1))
+    db.commit()
+    service.refresh(db, ME, NOW)
+    assert "chosen_one" not in _held(db), "one broken promise closes it"
+
+    db.execute(update(User).where(User.steamid == ME).values(promises_broken=0))
+    db.commit()
+    service.dishonour(db, ME)
+    service.refresh(db, ME, NOW)
+    assert "chosen_one" not in _held(db) and "deceived" not in _held(db), "honour cannot be earned after a betrayal"
+
+
+def test_deleting_the_account_removes_the_step_rows_too(db):
+    _user(db, promises_kept=5)
+    service.refresh(db, ME, NOW)
+    assert _steps(db, "kept")
+
+    crud.delete_user(db, ME)
+
+    assert db.scalars(select(UserAchievementStep)).all() == []

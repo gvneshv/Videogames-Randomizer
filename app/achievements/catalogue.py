@@ -70,6 +70,11 @@ def _years() -> Family:
 #: How many presses of "Fetch my games" during its cooldown earn "Yes, I'm special" (the 5th; the first four only get the usual "please wait").
 COOLDOWN_HITS_FOR_BADGE = 5
 
+#: Kept promises (and not one broken, and no betrayal) that make a person "The Chosen One".
+#: The owner's rule says only "all challenges have been beaten", so this number is our reading of it: the "Becoming invincible" step.
+#: Change it here; service.refresh reads it.
+CHOSEN_ONE_KEPT_PROMISES = 25
+
 FAMILIES: tuple[Family, ...] = (
     _family(
         "kept",
@@ -156,6 +161,47 @@ FAMILIES: tuple[Family, ...] = (
         [(COOLDOWN_HITS_FOR_BADGE, "joker-hat", "Yes, I'm special", "Apparently, patience is not my strongest side. Waiting for my big break like a skeleton in a waiting room.")],
     ),
     _family("konami", None, None, [(1, "nes", "Legends Never Die", "Try the infamous Konami code. Press F to pay respect.")]),
+    # Honour and dishonour (service.dishonour, service.refresh): the first is earned by keeping promises and never cheating, the second by taking a kept promise back,
+    # the third only by falling after being chosen.
+    _family(
+        "chosen_one",
+        None,
+        None,
+        [
+            (
+                1,
+                "crown",
+                "The Chosen One",
+                'All challenges have been beaten! God looked down at me, whispered, "You are my strongest soldier, chosen to endure great trials," and I immediately replied, "Put me back. Pick someone else."',
+            )
+        ],
+    ),
+    _family(
+        "dishonor",
+        None,
+        None,
+        [
+            (
+                1,
+                "fraud",
+                "Et tu, Brute?",
+                'You have betrayed the trust of those who do not know you. "Every betrayal is just a free masterclass in how to lower your expectations for the next person."',
+            )
+        ],
+    ),
+    _family(
+        "deceived",
+        None,
+        None,
+        [
+            (
+                1,
+                "vader",
+                "I was the more deceived",
+                "You were the Chosen One! It was said that you would destroy the Sith, not join them! Bring balance to the Force, not leave it in darkness!",
+            )
+        ],
+    ),
 )
 
 BY_KEY: dict[str, Family] = {family.key: family for family in FAMILIES}

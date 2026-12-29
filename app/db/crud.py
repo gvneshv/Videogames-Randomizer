@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.account import account_id
-from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserAchievement, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserAchievement, UserAchievementStep, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreDetails, StoreItem, WishlistEntry
 from app.steam.pricing import PRICE_MAX_AGE
@@ -679,10 +679,33 @@ def release_kept(db: Session, steamid: str, appids: Collection[int]) -> list[int
     locked = list(db.scalars(select(UserGame.appid).where(UserGame.steamid == steamid, UserGame.appid.in_(appids), UserGame.locked_at.is_not(None))))
     if not locked:
         return []
-    db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(locked)).values(locked_at=None))
+    # `kept_at` remembers that these completions were promises: taking one back later is a betrayal (take_back_kept).
+    db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(locked)).values(locked_at=None, kept_at=utcnow()))
     db.execute(update(User).where(User.steamid == steamid).values(promises_kept=User.promises_kept + len(locked)))
     db.commit()
     return sorted(locked)
+
+
+def take_back_kept(db: Session, steamid: str, appids: Collection[int]) -> list[int]:
+    """The games among `appids` that were completed as a kept promise (`user_games.kept_at`) and are now being un-completed; their mark is cleared. Returns their appids.
+    Called by routers/library.py before the completion flag goes back, and only for games that are still completed: a promise that was kept and is now undone is the
+    "Et tu, Brute?" achievement (achievements.service.dishonour).
+    Clearing the mark means one betrayal per kept promise, and un-completing an ordinary game is just that.
+    """
+    if not appids:
+        return []
+    taken = list(
+        db.scalars(
+            select(UserGame.appid).where(
+                UserGame.steamid == steamid, UserGame.appid.in_(appids), UserGame.kept_at.is_not(None), UserGame.completed.is_(True)
+            )
+        )
+    )
+    if not taken:
+        return []
+    db.execute(update(UserGame).where(UserGame.steamid == steamid, UserGame.appid.in_(taken)).values(kept_at=None))
+    db.commit()
+    return sorted(taken)
 
 
 def set_completed(db: Session, steamid: str, appids: Collection[int], completed: bool) -> int:
@@ -747,13 +770,15 @@ def delete_user(db: Session, steamid: str) -> int | None:
     Returns how many games they had, or None if there was no such user.
 
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
-    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid`, `folders.steamid`, `wishlist_games.steamid` or `user_achievements.steamid`
+    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid`, `folders.steamid`, `wishlist_games.steamid`,
+    `user_achievements.steamid` or `user_achievement_steps.steamid`
     (the migrations never added one), so the children go first (achievements, wishlist, memberships, folders, games, sessions), then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
     Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None
+    db.execute(delete(UserAchievementStep).where(UserAchievementStep.steamid == steamid))
     db.execute(delete(UserAchievement).where(UserAchievement.steamid == steamid))
     db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid))
     db.execute(delete(FolderGame).where(FolderGame.steamid == steamid))  # memberships point at `user_games` and `folders`, so they go before both
