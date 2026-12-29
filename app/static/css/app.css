@@ -51,6 +51,10 @@ a { color: var(--color-accent); }
 .shell {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto; /* minmax(0, ...) lets the middle row shrink so inner panels can scroll */
+    /* The one column may not grow past the screen:
+       with an auto column the header's own minimum width (title + the theme dropdown that replaces the switch once the secret theme is unlocked)
+       set the width of the whole page, and a 320px phone scrolled sideways by 10px. */
+    grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
 }
 
@@ -60,6 +64,7 @@ a { color: var(--color-accent); }
     justify-content: space-between;
     gap: 1rem;
     padding: 0.75rem var(--gap);
+    min-width: 0;
 }
 .site-title { position: relative; isolation: isolate; font: 800 1.25rem var(--font-head); color: var(--on-bg-text); text-shadow: var(--on-bg-shadow); text-decoration: none; }
 
@@ -219,6 +224,8 @@ a { color: var(--color-accent); }
 [data-theme="console"] .label-light { display: inline; }
 
 .theme-picker {
+    min-width: 0; /* a <select> is as wide as its longest option unless it is allowed to shrink: this is what keeps the header inside a 320px screen */
+    max-width: 100%;
     padding: 0.35rem 0.5rem;
     border: 2px solid var(--color-muted);
     border-radius: 8px;
@@ -254,7 +261,7 @@ a { color: var(--color-accent); }
     white-space: nowrap;
 }
 
-/* Achievement toast (js/konami.js). */
+/* Achievement toast (js/achievements.js and js/konami.js). */
 .toast {
     position: fixed;
     left: 50%;
@@ -274,6 +281,15 @@ a { color: var(--color-accent); }
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+}
+/* The small pixel label in front of a toast's name.
+   Its own class, not .badge: the badge is sized for the odometer and the error codes (1rem), far too wide for a sentence. */
+.toast-title {
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font: 0.65rem/1 var(--font-pixel);
 }
 
 /* Account ID (templates/index.html, js/account-id.js).

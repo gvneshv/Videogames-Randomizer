@@ -123,3 +123,11 @@ def test_a_signed_in_person_gets_the_app_and_not_the_landing_page(member):
     html = landing(member)
 
     assert "Logged in as" in html and "landing" not in html and 'href="#login"' not in html
+
+def test_the_page_column_may_not_grow_past_the_screen_so_a_phone_never_scrolls_sideways():
+    """With the secret theme unlocked the header holds a dropdown, and an `auto` grid column let the header's minimum width widen the whole page (330px on a 320px phone)."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: minmax(0, 1fr);\n    height: 100dvh;" in css.replace("\r\n", "\n")
+    assert ".theme-picker {\n    min-width: 0;" in css.replace("\r\n", "\n")
