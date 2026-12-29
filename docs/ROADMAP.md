@@ -12,8 +12,8 @@ Order inside a section is the owner's order unless said otherwise.
 
 ## Planned
 
-- **Achievements** (design in the owner's project notes): permanent, tiered, shown only once earned, with a notice when a new tier is reached.
-  Needs a table for earned achievements, a counter of cooldown hits, and a privacy-policy and export update. Not built.
+- **Achievements still to add:** `rattle` (the PEGI/phobia joke) and `broke`: "broke" needs to tell an empty Steam library from a private one, and `GetOwnedGames` answers the same empty list for both, so it stays out until that can be told apart.
+  Black one-colour pictures for them are the owner's to supply; `nes.png` is a stopgap derived from the coloured icon and should be replaced by a real black one.
 - **Landing tagline font**: three script faces are in (Marck Script is the default); pick one and delete the other two.
 - **Price refresh** when the wishlist page opens.
 
@@ -24,6 +24,8 @@ Order inside a section is the owner's order unless said otherwise.
   (it can today), and whether the wishlist's pick should ever lock (it does not: a game that is not owned cannot be completed).
 
 - A game whose `appdetails` keeps refusing, and that is saved with a DLC count but no names, is re-fetched at every card opening (`_lacks_dlc_names`) instead of once a week.
+- Achievements are worked out when the page asks (on load and after a change), not at the moment a counter moves: a count that crosses a step and falls back between two reads is never noticed.
+  The Konami badge is a claim from the browser (nothing on the server can see the keys); it is a joke badge, so that is accepted.
 - Metacritic scores of other devices are not available from Steam; only the PC score is shown (marked "PC").
 - The card's PCGamingWiki link can lead to a page that does not exist: the site refused the probe's requests (403), so the server cannot check first.
 - The game card's info section has only met recorded answers: how often `appdetails` refuses (its rate limit is undocumented) and whether our `GetItems` request
