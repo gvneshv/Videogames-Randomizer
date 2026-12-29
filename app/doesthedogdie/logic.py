@@ -215,6 +215,46 @@ def without_edition(name: str) -> str | None:
     return stripped
 
 
+def searchable_name(name: str) -> str:
+    """The name as it is asked for and compared: no trademark signs and no year in brackets, tidy spaces.
+
+    Steam sells "Call of Duty®: Modern Warfare®", their site lists "Call of Duty Modern Warfare", and their search does not find the first spelling.
+    A year in round brackets, "Prey (2006)", is how a store tells two games of one name apart;
+    it is not part of the name there, and the year we hold already does that job.
+    The signs are removed without leaving a gap ("Assassin's Creed®" stays one word), the same as `normalise` does when it compares.
+    """
+    text = re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)  # TM, (R), (C), SM
+    text = re.sub(r"\(\s*(?:19|20)\d{2}\s*\)", " ", text)
+    return re.sub(r"\s+([:,])", r"\1", re.sub(r"\s+", " ", text)).strip()
+
+
+#: Series names that Steam puts in front of each game's own title and that their site leaves out: "The Dark Pictures Anthology: Man of Medan" is "Man of Medan" there.
+#: A list and not "everything before the colon", because for most games the part before the colon IS the name
+#: ("Call of Duty: Modern Warfare" must not become "Modern Warfare").
+#: Add a series only after seeing, with `scripts/probe_ddd.py`, that their site lists it without the prefix.
+SERIES_PREFIXES: tuple[str, ...] = ("The Dark Pictures Anthology",)
+_SERIES_PREFIX = re.compile(r"^\s*(?:" + "|".join(re.escape(prefix) for prefix in SERIES_PREFIXES) + r")\s*[:\-\u2013\u2014]\s*", re.IGNORECASE)
+
+
+def without_series_prefix(name: str) -> str | None:
+    """The name without a listed series prefix (`SERIES_PREFIXES`) and its separator, or None when it has none or nothing would be left."""
+    stripped = _SERIES_PREFIX.sub("", name, count=1).strip()
+    return stripped if normalise(stripped) and stripped != name.strip() else None
+
+
+def alternative_names(name: str) -> list[str]:
+    """The other names to ask for, in order, when `name` (already `searchable_name`) found nothing: without its edition part, then also without its series prefix.
+    At most two, because each costs up to two requests and a game that is simply not listed pays for all of them."""
+    names: list[str] = []
+    shorter = without_edition(name)
+    if shorter:
+        names.append(shorter)
+    shortest = without_series_prefix(shorter or name)
+    if shortest:
+        names.append(shortest)
+    return names
+
+
 @dataclass(frozen=True)
 class TopicVotes:
     yes: int

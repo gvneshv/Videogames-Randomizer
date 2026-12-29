@@ -100,6 +100,64 @@ def test_a_name_with_no_edition_part_or_nothing_left_has_no_shorter_name(name):
     assert logic.without_edition(name) is None
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Call of Duty\u00ae: Modern Warfare\u00ae", "Call of Duty: Modern Warfare"),
+        ("Assassin's Creed\u2122 Chronicles: China", "Assassin's Creed Chronicles: China"),  # the apostrophe is part of the name and stays
+        ("Mass Effect\u2122 Legendary Edition", "Mass Effect Legendary Edition"),
+        ("Prey (2006)", "Prey"),
+        ("Prey  ( 2017 )  ", "Prey"),
+        ("Doom\u00a9 (1993) Classic", "Doom Classic"),
+        ("Grounded", "Grounded"),
+        ("Fallout (Beta)", "Fallout (Beta)"),  # a bracket that is not a year stays
+        ("Blade Runner (12345)", "Blade Runner (12345)"),  # five digits are not a year
+        ("1917 (2019)", "1917"),  # a year in the name itself stays
+    ],
+)
+def test_signs_and_a_year_in_brackets_are_removed_before_the_name_is_asked_for(name, expected):
+    assert logic.searchable_name(name) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("The Dark Pictures Anthology: Man of Medan", "Man of Medan"),
+        ("the dark pictures anthology - little hope", "little hope"),
+        ("The Dark Pictures Anthology: House of Ashes", "House of Ashes"),
+    ],
+)
+def test_a_listed_series_prefix_is_removed(name, expected):
+    assert logic.without_series_prefix(name) == expected
+
+
+@pytest.mark.parametrize("name", ["Call of Duty: Modern Warfare", "Man of Medan", "The Dark Pictures Anthology", "The Dark Pictures Anthology: ", "Dark Pictures: Man of Medan"])
+def test_a_name_without_a_listed_prefix_or_with_nothing_after_it_is_left_alone(name):
+    """Only the series in `SERIES_PREFIXES` go: the part before a colon is usually the game's real name."""
+    assert logic.without_series_prefix(name) is None
+
+
+def test_the_alternative_names_come_edition_first_then_without_the_prefix():
+    assert logic.alternative_names("The Dark Pictures Anthology: Man of Medan") == ["Man of Medan"]
+    assert logic.alternative_names("The Dark Pictures Anthology: Little Hope - Deluxe Edition") == ["The Dark Pictures Anthology: Little Hope", "Little Hope"]
+    assert logic.alternative_names("Skyrim Special Edition") == ["Skyrim"]
+    assert logic.alternative_names("Grounded") == []
+
+
+def test_the_sequels_of_a_game_are_not_taken_for_it():
+    """"Call of Duty Modern Warfare" is asked for; the same words with a 2 or a roman III after them are other games, whatever their year."""
+    hits = [
+        hit(1, "Call of Duty Modern Warfare", 2019),
+        hit(2, "Call of Duty Modern Warfare 2", 2022),
+        hit(3, "Call of Duty Modern Warfare 3", 2023),
+        hit(4, "Call of Duty Modern Warfare II", 2022),
+        hit(5, "Call of Duty Modern Warfare III", 2023),
+        hit(6, "Call of Duty Modern Warfare Remastered", 2016),
+    ]
+
+    assert logic.pick_items(hits, logic.searchable_name("Call of Duty\u00ae: Modern Warfare\u00ae"), 2023) == [1]  # 2019 against 2023: inside the ten years
+
+
 def test_the_other_alone_in_the_dark_games_are_not_taken():
     hits = [hit(1, "Alone in the Dark", 1992), hit(2, "Alone in the Dark", 2008), hit(3, "Alone in the Dark", 2024), hit(4, "Alone in the Dark", 2024, kind=1)]
 

@@ -119,21 +119,29 @@ async def look_up(name: str, year: int | None) -> FlagResult:
     """Find the game's items by name and year, read each one's votes and add them up. Raises `ContentFlagsUnavailable`.
 
     Duplicate items for one game are common there (see `logic.pick_items`), so up to `logic.MAX_ITEMS` matching ones are read.
-    Only when the full name matches nothing and it has an "Edition" or "GOTY" in it, the name without it is searched too (`logic.without_edition`):
-    Steam's "Skyrim Special Edition" is "Skyrim" there.
-    That is up to two more requests, and never happens for a name that was found.
+    The name is cleaned first (`logic.searchable_name`: no "®" or "™", no year in brackets), because "Call of Duty®: Modern Warfare®" is not found by that spelling.
+    Only when the name matches nothing, `logic.alternative_names` are searched in turn:
+    without an "Edition" or "GOTY" part (Steam's "Skyrim Special Edition" is "Skyrim" there)
+    and without a series prefix such as "The Dark Pictures Anthology:" ("Man of Medan" there).
+    That is up to two more requests for each, and never happens for a name that was found.
     `FlagResult.item_id` is the nearest item's id; no match gives zero votes for every topic.
     """
     if not enabled():
         raise ContentFlagsUnavailable("no API key")
+    name = logic.searchable_name(name)
+    if not logic.normalise(name):  # nothing but signs: nothing to ask
+        return FlagResult(None, {topic_id: logic.TopicVotes(0, 0) for topic_id in logic.ALL_TOPIC_IDS})
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
         item_ids, seen = await _search(client, name, year)
-        shorter = logic.without_edition(name) if not item_ids else None
-        if shorter:
-            item_ids, more = await _search(client, shorter, year)
+        tried = [name]
+        for other in logic.alternative_names(name) if not item_ids else []:
+            tried.append(other)
+            item_ids, more = await _search(client, other, year)
             seen += more
+            if item_ids:
+                break
         if not item_ids:
-            logger.info("DoesTheDogDie: no item matched %r%s (%s); %d hit(s) seen: %s", name, f" or {shorter!r}" if shorter else "", year, len(seen), _describe(seen))
+            logger.info("DoesTheDogDie: no item matched %s (%s); %d hit(s) seen: %s", " or ".join(repr(each) for each in tried), year, len(seen), _describe(seen))
             return FlagResult(None, {topic_id: logic.TopicVotes(0, 0) for topic_id in logic.ALL_TOPIC_IDS})
         found = []
         for item_id in item_ids:

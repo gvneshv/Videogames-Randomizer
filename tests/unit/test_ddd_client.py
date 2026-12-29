@@ -147,6 +147,54 @@ def test_a_name_without_an_edition_part_is_searched_only_under_its_own_name(monk
     assert len(calls) == 2
 
 
+def test_a_game_listed_without_the_series_prefix_is_found_by_the_shorter_name(monkeypatch):
+    calls = []
+    medan = {"id": 5, "name": "Man of Medan", "releaseYear": 2019, "itemTypeId": 17}
+
+    async def fake_get(self, url, params=None, headers=None, **kwargs):
+        asked = (params or {}).get("name") or (params or {}).get("q")
+        calls.append((url.removeprefix(client.BASE_URL), asked))
+        body = SKYRIM_ITEM if url.endswith("/items/5") else ([medan] if asked == "Man of Medan" else [])
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    result = run("The Dark Pictures Anthology: Man of Medan", 2019)
+
+    assert result.item_id == 5
+    assert calls == [("/items", "The Dark Pictures Anthology: Man of Medan")] * 2 + [("/items", "Man of Medan")] * 2 + [("/items/5", None)]
+
+
+def test_the_signs_and_the_year_in_brackets_never_reach_their_search(monkeypatch):
+    """"Call of Duty®: Modern Warfare®" (2023 on Steam, 2019 there: inside the ten years) is asked for as "Call of Duty: Modern Warfare"."""
+    asked_names = []
+    game = {"id": 5, "name": "Call of Duty Modern Warfare", "releaseYear": 2019, "itemTypeId": 17}
+
+    async def fake_get(self, url, params=None, headers=None, **kwargs):
+        asked = (params or {}).get("name") or (params or {}).get("q")
+        if asked:
+            asked_names.append(asked)
+        body = SKYRIM_ITEM if url.endswith("/items/5") else ([game] if asked == "Call of Duty: Modern Warfare" else [])
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    assert run("Call of Duty\u00ae: Modern Warfare\u00ae (2019)", 2023).item_id == 5
+    assert set(asked_names) == {"Call of Duty: Modern Warfare"}
+
+
+def test_a_name_of_nothing_but_signs_asks_nothing(monkeypatch):
+    calls = []
+
+    async def fake_get(self, url, params=None, headers=None, **kwargs):
+        calls.append(url)
+        raise AssertionError("no request expected")
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    assert run("\u2122\u00ae", 2020).item_id is None and not calls
+
+
 def test_the_shorter_name_does_not_widen_the_match_a_game_of_another_decade_is_still_refused(monkeypatch):
     """The year rule is the guard against a wrong guess: a 1992 game of the shorter name is not the 2016 re-release."""
     calls = []
