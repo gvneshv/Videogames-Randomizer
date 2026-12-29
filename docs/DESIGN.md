@@ -16,11 +16,25 @@ and `neon` is the secret dark theme. The tokens are swapped by the `data-theme` 
 | `--color-score-good`| `#5BD67A`                  | `#1F7A3A`         | `#39E07A`             |
 | `--color-score-ok`  | `#FFD166`                  | `#8A5A00`         | `#FFD23F`             |
 | `--color-score-bad` | `#FF5C5C`                  | `#B3261E`         | `#FF5C7A`             |
+| `--tier-1` (copper) | `#D8804F` | `#A8522A` | `#D8804F` |
+| `--tier-2` (bronze) | `#C9A06B` | `#8A6A3B` | `#C9A06B` |
+| `--tier-3` (silver) | `#BFC7D1` | `#5F6B78` | `#BFC7D1` |
+| `--tier-4` (gold) | `#FFD24A` | `#8A6A00` | `#FFD24A` |
+| `--tier-5` (emerald) | `#4FD28A` | `#1B7F4B` | `#4FD28A` |
+| `--tier-6` (sapphire) | `#5AA9FF` | `#1766C2` | `#5AA9FF` |
+| `--tier-7` (amethyst) | `#B882F0` | `#7A3FC0` | `#B882F0` |
+| `--tier-8` (ruby) | `#FF5C7A` | `#C2183A` | `#FF5C7A` |
+| `--tier-9` (diamond) | `#7FE7F5` | `#0F7488` | `#7FE7F5` |
 | `--glow`            | `55%`                      | `0%`              | `70%`                 |
 
 `--color-score-*` are the three bands of a rating (the Metacritic pill: 75 and over good, 50 to 74 ok, below 50 bad). They are separate from `--color-accent` on purpose:
 on `console` the accent is green too, so a good score drawn in the accent looked like any other link. Each is at least 4.5:1 on `--color-surface`
 (midnight 10.2 / 13.1 / 6.2, console 4.75 / 5.2 / 5.8, neon 9.6 / 11.5 / 5.6), and the pill always carries the number, so colour is never the only signal.
+
+`--tier-1` to `--tier-9` colour the achievement tiles (js/achievements.js, css/achievements.css): the ring and the icon tint of a tile take the colour of its step on the scale,
+copper, bronze, silver, gold, emerald, sapphire, amethyst, ruby, diamond. A family with fewer than nine steps spreads its steps over the scale (`app/achievements/catalogue.py`, `_levels`),
+so the last step is always the diamond. They are graphical objects, so the bar is 3:1 on `--color-surface`: midnight 6.3 to 13.1, console 4.4 to 5.6, neon 5.6 to 11.6 (computed with the WCAG formula here, not measured on screen).
+The step number and name are in the tile's tooltip and in the dialog, so colour is never the only signal. The values are ours in every theme.
 
 `--glow` is not a color but a strength: the percentage of `--color-accent` mixed into a `text-shadow` with `color-mix`, so light text on a dark background gets a halo and the light theme gets none
 (a halo on a light page only blurs the letters). The account ID uses two layers: a tight one at `--glow` and a wide 20px one at `calc(var(--glow) * 10)`, which the browser clamps to 100%, so it is

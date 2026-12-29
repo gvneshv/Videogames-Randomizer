@@ -3,6 +3,7 @@
 {% block head %}
     <link rel="stylesheet" href="/static/css/library.css">
     <link rel="stylesheet" href="/static/css/folders.css">
+    {% if steamid %}<link rel="stylesheet" href="/static/css/achievements.css">{% endif %}
     {# Not deferred, on purpose (like theme.js): a width the person chose is applied before the first paint, so the column does not jump. #}
     {% if library %}<script src="/static/js/column-resizer.js"></script>{% endif %}
 {% endblock %}
@@ -254,6 +255,18 @@
             </form>
         </div>
     </div>
+
+    {# The achievements the person has earned (js/achievements.js, css/achievements.css), hidden until there is one.
+       A locked badge is never listed, so its joke stays a surprise.
+       Every string the script shows is a data-* attribute here (a test keeps them equal to what the script reads). #}
+    {% if steamid %}
+    <section class="achievements" id="achievements" aria-labelledby="achievements-title" hidden
+             data-toast-title="Achievement unlocked" data-step="Step {n} of {total}"
+             data-top="The top step." data-next="Next one at {next} {unit} (you have {current}).">
+        <h2 id="achievements-title">Achievements</h2>
+        <ul class="achievement-grid" id="achievement-grid"></ul>
+    </section>
+    {% endif %}
 {% endblock %}
 {% block wishlist %}
     {% if steamid %}
@@ -518,6 +531,19 @@
             </div>
         </dialog>
         <script src="/static/js/game-card.js" defer></script>
+        {# One badge, small: its picture, name, text and, for a badge with more steps, how far the next one is (js/achievements.js). #}
+        <dialog id="achievement-dialog" class="dialog achievement-dialog" aria-labelledby="achievement-dialog-title">
+            <div id="achievement-dialog-tile"></div>
+            <h2 id="achievement-dialog-title"></h2>
+            <p id="achievement-dialog-text"></p>
+            <p class="achievement-step" id="achievement-dialog-step" hidden></p>
+            <p class="achievement-next" id="achievement-dialog-next" hidden></p>
+            <div class="achievement-bar" id="achievement-dialog-bar" role="progressbar" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1" hidden><span class="achievement-bar-fill"></span></div>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-primary" id="achievement-dialog-close">Close</button>
+            </div>
+        </dialog>
+        <script src="/static/js/achievements.js" defer></script>
     {% endif %}
     {% if library %}
         {# Shown by library.js instead of the browser's generic "leave site?" prompt when the user tries to navigate away

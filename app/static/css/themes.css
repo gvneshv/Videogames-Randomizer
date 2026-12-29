@@ -11,6 +11,9 @@
  *   --color-score-*    good / ok / bad: a rating's band (the Metacritic pill).
  *                      Not the accent, so a good score is never mistaken for a button or a link;
  *                      each is at least 4.5:1 on --color-surface, and the number is always in the pill too, so colour is never the only signal
+ *   --tier-1..9        achievement colours, one per step of the colour scale (copper, bronze, silver, gold, emerald, sapphire, amethyst, ruby, diamond).
+ *                      Used only as a ring and an icon tint (a graphical object, so at least 3:1 on --color-surface);
+ *                      the step number and name are always in the tile's title and in the dialog too, so colour is never the only signal
  *   --glow             how strongly accent-colored text may glow (a percentage of the accent, used in color-mix); 0% = no glow, which is what the light theme needs
  *
  * `color-scheme` tells the browser to draw native UI (scrollbars, checkboxes, <select> popups) in the matching light/dark style.
@@ -31,6 +34,15 @@
     --color-score-good: #5BD67A;
     --color-score-ok: #FFD166;
     --color-score-bad: #FF5C5C;
+    --tier-1: #D8804F;
+    --tier-2: #C9A06B;
+    --tier-3: #BFC7D1;
+    --tier-4: #FFD24A;
+    --tier-5: #4FD28A;
+    --tier-6: #5AA9FF;
+    --tier-7: #B882F0;
+    --tier-8: #FF5C7A;
+    --tier-9: #7FE7F5;
     --glow: 55%;
 }
 
@@ -47,6 +59,15 @@
     --color-score-good: #1F7A3A;
     --color-score-ok: #8A5A00;
     --color-score-bad: #B3261E;
+    --tier-1: #A8522A;
+    --tier-2: #8A6A3B;
+    --tier-3: #5F6B78;
+    --tier-4: #8A6A00;
+    --tier-5: #1B7F4B;
+    --tier-6: #1766C2;
+    --tier-7: #7A3FC0;
+    --tier-8: #C2183A;
+    --tier-9: #0F7488;
     --glow: 0%;
 }
 
@@ -63,6 +84,15 @@
     --color-score-good: #39E07A;
     --color-score-ok: #FFD23F;
     --color-score-bad: #FF5C7A;
+    --tier-1: #D8804F;
+    --tier-2: #C9A06B;
+    --tier-3: #BFC7D1;
+    --tier-4: #FFD24A;
+    --tier-5: #4FD28A;
+    --tier-6: #5AA9FF;
+    --tier-7: #B882F0;
+    --tier-8: #FF5C7A;
+    --tier-9: #7FE7F5;
     --glow: 70%;
 }
 

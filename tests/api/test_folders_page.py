@@ -18,6 +18,7 @@ from app.config import settings
 from app.db import crud
 from app.db.session import Base, get_db
 from app.doesthedogdie import logic
+from app.achievements.catalogue import FAMILIES
 from app.main import app
 from app.steam.client import Game as SteamGame
 
@@ -551,7 +552,9 @@ def test_every_picture_a_badge_names_has_a_stylesheet_rule_and_a_file_and_no_fil
     pegi_files = {f"pegi-{age}.png" for age in re.findall(r'"(\d+)"', pegi_list.group(1))}
     assert pegi_files == {"pegi-3.png", "pegi-7.png", "pegi-12.png", "pegi-16.png", "pegi-18.png"}
     assert set(re.findall(r'\.gc-platform\[data-platform="(\w+)"\]', css)) == {"pc"}
-    assert sorted(path.name for path in folder.iterdir()) == sorted({f"{name}.png" for name in glyphs | marks} | link_files | pegi_files | {"pc.png"})
+    # And the achievements' pictures (app/achievements/catalogue.py), drawn by js/achievements.js with the same mask trick.
+    achievement_files = {f"{tier.icon}.png" for family in FAMILIES for tier in family.tiers}
+    assert sorted(path.name for path in folder.iterdir()) == sorted({f"{name}.png" for name in glyphs | marks} | link_files | pegi_files | {"pc.png"} | achievement_files)
     assert all((folder / f"{name}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for name in glyphs | marks)
 
 

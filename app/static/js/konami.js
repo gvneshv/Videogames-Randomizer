@@ -1,7 +1,12 @@
 /*
  * Easter egg:
- * the Konami code (up up down down left right left right B A) unlocks the secret "neon" theme and shows an achievement toast the first time.
+ * the Konami code (up up down down left right left right B A) unlocks the secret "neon" theme and earns the "Legends Never Die" achievement.
  * See theme.js for what unlocking does and how to revert.
+ *
+ * Two cases, told apart by window.Achievements, which js/achievements.js defines only on a page where someone is signed in:
+ *   signed in:  the claim goes to the server through it, and the achievement toast (with a line about the theme) is drawn there.
+ *   signed out: nobody can own a badge, so a note is left in localStorage (PENDING_KEY, the same key achievements.js reads) to be claimed at the next signed-in page,
+ *               and a plain toast says the theme is unlocked.
  *
  * Desktop keyboards only (there is no touch equivalent yet).
  * Text/UI strings live in data-* attributes on #toast in base.html so they stay in the templates and can be translated there.
@@ -22,6 +27,7 @@
     "a",
   ];
   var TOAST_MS = 6000;
+  var PENDING_KEY = "konamiPending";
   var toast = document.getElementById("toast");
   var recent = []; /* The last SEQUENCE.length keys pressed. */
   var hideTimer = null;
@@ -33,7 +39,7 @@
     var data = toast.dataset;
     toast.textContent = "";
     var title = document.createElement("span");
-    title.className = "badge";
+    title.className = "toast-title";
     title.textContent = data.konamiTitle;
     var name = document.createElement("strong");
     name.textContent = data.konamiName;
@@ -68,7 +74,20 @@
 
     if (recent.join() === SEQUENCE.join()) {
       recent = [];
-      if (window.AppTheme && window.AppTheme.unlock("neon")) {
+      var unlocked = Boolean(window.AppTheme && window.AppTheme.unlock("neon"));
+      if (window.Achievements) {
+        /* Only a first unlock mentions the theme; the badge itself is shown once, whenever the server says it is new. */
+        window.Achievements.claimKonami(
+          unlocked ? toast.dataset.konamiText : "",
+        );
+        return;
+      }
+      try {
+        localStorage.setItem(PENDING_KEY, "1");
+      } catch (error) {
+        /* Storage blocked: the badge claim is lost, the theme still unlocks. */
+      }
+      if (unlocked) {
         showToast();
       }
     }

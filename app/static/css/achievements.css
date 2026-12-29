@@ -1,0 +1,80 @@
+/*
+ * Achievements (js/achievements.js, templates/index.html): the strip of earned badges under the main buttons and the small dialog behind each one.
+ *
+ * A tile is a round button with a ring and a picture in the colour of its step on the scale (--tier-1 copper ... --tier-9 diamond, per theme in themes.css).
+ * The pictures are the one-colour icons in /static/icons/icons8/, drawn as a CSS mask so that one file takes every theme's colour.
+ * The script sets --icon (a CSSOM property, which the page's CSP allows; a style attribute would not be) and the data-level that picks the colour.
+ * Colour is never the only signal: the step and the name are in the tile's tooltip and in the dialog.
+ */
+
+.achievements { margin: 1.25rem 0 0; text-align: center; }
+.achievements h2 { margin: 0 0 0.6rem; font-size: 1rem; color: var(--color-muted); font-weight: normal; }
+
+.achievement-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.achievement {
+    --tier: var(--tier-4);
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0;
+    border: 2px solid var(--tier);
+    border-radius: 50%;
+    background: var(--color-surface);
+    cursor: pointer;
+}
+.achievement:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.achievement[data-level="1"],
+.achievement-bar[data-level="1"] { --tier: var(--tier-1); }
+.achievement[data-level="2"],
+.achievement-bar[data-level="2"] { --tier: var(--tier-2); }
+.achievement[data-level="3"],
+.achievement-bar[data-level="3"] { --tier: var(--tier-3); }
+.achievement[data-level="4"],
+.achievement-bar[data-level="4"] { --tier: var(--tier-4); }
+.achievement[data-level="5"],
+.achievement-bar[data-level="5"] { --tier: var(--tier-5); }
+.achievement[data-level="6"],
+.achievement-bar[data-level="6"] { --tier: var(--tier-6); }
+.achievement[data-level="7"],
+.achievement-bar[data-level="7"] { --tier: var(--tier-7); }
+.achievement[data-level="8"],
+.achievement-bar[data-level="8"] { --tier: var(--tier-8); }
+.achievement[data-level="9"],
+.achievement-bar[data-level="9"] { --tier: var(--tier-9); }
+
+.achievement-icon {
+    display: block;
+    width: 1.8rem;
+    height: 1.8rem;
+    background-color: var(--tier);
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+}
+
+/* The dialog is small on purpose: a picture, a name, a sentence and at most one bar. */
+.achievement-dialog { width: min(22rem, calc(100vw - 2rem)); text-align: center; }
+.achievement-dialog .achievement { margin: 0 auto 0.75rem; cursor: default; width: 4.5rem; height: 4.5rem; }
+.achievement-dialog .achievement-icon { width: 2.6rem; height: 2.6rem; }
+.achievement-dialog h2 { margin-bottom: 0.4rem; }
+.achievement-dialog .achievement-step { margin: 0 0 0.5rem; color: var(--color-muted); font-size: 0.9rem; }
+.achievement-dialog .achievement-next { margin: 0 0 0.35rem; font-size: 0.9rem; }
+
+.achievement-bar {
+    height: 0.6rem;
+    --tier: var(--tier-4);
+    margin: 0 0 1rem;
+    border: 1px solid var(--tier);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.achievement-bar-fill { display: block; height: 100%; width: var(--progress, 0%); background: var(--tier); }

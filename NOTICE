@@ -52,8 +52,11 @@ It is a good-faith summary, kept in step with pyproject.toml by tests/ops/test_n
    icons appear; the site's footer carries it on every page. The files are app/static/icons/icons8/*.png (Linux, Mac, Steam Deck, PC, spider, snake, bug, dog, cat,
    horse, rat, shark, crocodile, ghost, clown, doll, single and multiplayer, the tick and the scales, and the Steam, database, tower and atom beside the card's links);
    the page uses them as masks, so it paints them in its own theme colours. The exception is the five PEGI age marks (pegi-3.png to pegi-18.png), which are shown as
-   the coloured pictures they are. Two are altered: single.png is one gamepad cut out of the multiplayer icon, and tower.png is the coloured
-   PC tower reduced to one colour. The rest are unmodified.
+   the coloured pictures they are. The achievement badges (app/achievements/catalogue.py) use more of the same files, in the same folder and drawn the same way, in
+   the colour of their step: a promise, a broken heart, prizes, laurels, medals, coins, banknotes, gold bars, a champion, a mythology figure, a genie lamp, a unicorn,
+   the moon, a dream catcher, Buzz Lightyear's silhouette, a jewel, the Statue of Liberty, a joker's hat, a game console and the numbers 1 to 20.
+   Three are altered: single.png is one gamepad cut out of the multiplayer icon, tower.png is the coloured PC tower reduced to one colour, and nes.png is the
+   coloured console reduced to one colour. The rest are unmodified.
    THEY ARE NOT COVERED BY THIS PROJECT'S LICENCE AND ARE NOT OFFERED FOR REUSE: they remain Icons8's, on Icons8's terms (https://icons8.com/license).
    Anyone who wants them must get them from Icons8.
    The tracks of the "other creatures" badge and the "no" line are drawn for this project, and so are the crooked tick box and the marker tick of the library and
