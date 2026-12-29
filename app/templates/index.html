@@ -261,7 +261,8 @@
        Every string the script shows is a data-* attribute here (a test keeps them equal to what the script reads). #}
     {% if steamid %}
     <section class="achievements" id="achievements" aria-labelledby="achievements-title" hidden
-             data-toast-title="Achievement unlocked" data-step="Step {n} of {total}"
+             data-toast-title="Achievement unlocked" data-toast-many-title="Achievements unlocked" data-toast-many="{n} new achievements"
+             data-unlocked="Unlocked {date}" data-step="Step {n} of {total}"
              data-top="The top step." data-next="Next one at {next} {unit} (you have {current}).">
         <h2 id="achievements-title">Achievements</h2>
         <ul class="achievement-grid" id="achievement-grid"></ul>
@@ -531,12 +532,17 @@
             </div>
         </dialog>
         <script src="/static/js/game-card.js" defer></script>
-        {# One badge, small: its picture, name, text and, for a badge with more steps, how far the next one is (js/achievements.js). #}
+        {# One badge, small: its picture, name, text, when it was reached and, for a badge with more steps, arrows to the steps reached before and how far the next one is (js/achievements.js). #}
         <dialog id="achievement-dialog" class="dialog achievement-dialog" aria-labelledby="achievement-dialog-title">
-            <div id="achievement-dialog-tile"></div>
+            <div class="achievement-pager">
+                <button type="button" class="achievement-arrow" id="achievement-dialog-earlier" aria-label="Earlier step" disabled>&#8249;</button>
+                <div id="achievement-dialog-tile"></div>
+                <button type="button" class="achievement-arrow" id="achievement-dialog-later" aria-label="Later step" disabled>&#8250;</button>
+            </div>
             <h2 id="achievement-dialog-title"></h2>
             <p id="achievement-dialog-text"></p>
             <p class="achievement-step" id="achievement-dialog-step" hidden></p>
+            <p class="achievement-date" id="achievement-dialog-date" hidden></p>
             <p class="achievement-next" id="achievement-dialog-next" hidden></p>
             <div class="achievement-bar" id="achievement-dialog-bar" role="progressbar" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1" hidden><span class="achievement-bar-fill"></span></div>
             <div class="dialog-actions">

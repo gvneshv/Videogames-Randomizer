@@ -269,28 +269,41 @@ a { color: var(--color-accent); }
     transform: translateX(-50%);
     z-index: 10;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    width: max-content;
-    max-width: calc(100vw - 2rem);
-    padding: 0.75rem 1rem;
+    flex-direction: column;
+    width: min(24rem, calc(100vw - 2rem));
     border: 2px solid var(--color-accent);
     border-radius: 10px;
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+    overflow: hidden;
 }
-/* The small pixel label in front of a toast's name.
-   Its own class, not .badge: the badge is sized for the odometer and the error codes (1rem), far too wide for a sentence. */
+/* A toast is a small card in three parts, so the name can never be mistaken for the text:
+   the pixel label, the name as a header with a rule under it, then the description.
+   The label has its own class, not .badge: the badge is sized for the odometer and the error codes (1rem), far too wide for a sentence. */
 .toast-title {
+    align-self: flex-start;
+    margin: 0.75rem 1rem 0.5rem;
     padding: 0.2rem 0.4rem;
     border-radius: 4px;
     background: var(--color-accent);
     color: var(--color-on-accent);
     font: 0.65rem/1 var(--font-pixel);
 }
+.toast-name {
+    display: block;
+    padding: 0 1rem 0.6rem;
+    border-bottom: 1px solid var(--color-accent);
+    font-size: 1.1rem;
+    line-height: 1.25;
+}
+.toast-text {
+    display: block;
+    padding: 0.65rem 1rem 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+.toast-text:last-child { padding-bottom: 0.85rem; }
 
 /* Account ID (templates/index.html, js/account-id.js).
  * No box and no background: just the ID in the theme's accent with a glow, in the pixel font (every character the same width, easy to read out loud or copy by eye).

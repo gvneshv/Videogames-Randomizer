@@ -42,8 +42,10 @@
     title.className = "toast-title";
     title.textContent = data.konamiTitle;
     var name = document.createElement("strong");
+    name.className = "toast-name";
     name.textContent = data.konamiName;
     var text = document.createElement("span");
+    text.className = "toast-text";
     text.textContent = data.konamiText;
     toast.append(title, name, text);
 

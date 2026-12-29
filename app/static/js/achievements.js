@@ -12,6 +12,11 @@
  * Pages that submit a plain form reload and so read on load.
  * Not counted: the script's own calls, and the game card's content-flags lookups (they change nothing the counters see).
  *
+ * The dialog pages through the steps a person has already reached (`history` in the server's answer, oldest first):
+ * a badge reached in one go (a first visit with a big library) would otherwise hide its earlier steps for good.
+ * Only reached steps are offered, never a locked one.
+ * Several badges that arrive together become ONE toast with their names: a queue of one toast per badge could run for half a minute.
+ *
  * Text lives in data-* attributes on #achievements and #achievement-dialog in templates/index.html, so it can be translated there.
  * Pictures are one-colour PNGs drawn as a CSS mask (css/achievements.css), so --icon is set with the CSSOM, which the page's CSP allows.
  *
@@ -25,6 +30,7 @@
   var PENDING_KEY = "konamiPending";
   var REFRESH_DELAY_MS = 600;
   var TOAST_MS = 6000;
+  var TOAST_MANY_MS = 8000; /* a list takes longer to read */
 
   var section = document.getElementById("achievements");
   var grid = document.getElementById("achievement-grid");
@@ -95,26 +101,60 @@
     section.hidden = items.length === 0;
   }
 
+  /* The badge the dialog shows and which of its reached steps (an index into item.history; the last one is the current step). */
+  var shown = null;
+  var position = 0;
+
   function openDialog(item) {
+    shown = item;
+    position = item.history.length - 1;
+    showStep();
+    if (typeof dialog.showModal === "function" && !dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  function showStep() {
+    var item = shown;
+    var entry = item.history[position];
+    var latest = position === item.history.length - 1;
     var tile = document.getElementById("achievement-dialog-tile");
     tile.textContent = "";
-    tile.appendChild(makeTile(item, false));
-    document.getElementById("achievement-dialog-title").textContent = item.name;
-    document.getElementById("achievement-dialog-text").textContent = item.text;
+    tile.appendChild(makeTile(entry, false));
+    document.getElementById("achievement-dialog-title").textContent =
+      entry.name;
+    document.getElementById("achievement-dialog-text").textContent = entry.text;
 
     var step = document.getElementById("achievement-dialog-step");
     step.hidden = item.tiers < 2;
-    step.textContent = item.top
-      ? stepText(item) + ". " + text.top
-      : stepText(item);
+    var stepLabel = stepText({ tier: entry.tier, tiers: item.tiers });
+    step.textContent =
+      latest && item.top ? stepLabel + ". " + text.top : stepLabel;
 
-    /* Progress toward the NEXT step only; a one-step badge and the top step have none. */
+    var date = document.getElementById("achievement-dialog-date");
+    var when = new Date(entry.earned_at);
+    date.hidden = isNaN(when.getTime());
+    if (!date.hidden) {
+      date.textContent = fill(text.unlocked, {
+        date: when.toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      });
+    }
+
+    /* Arrows only where there is somewhere to go.
+       A button that goes away under the finger takes the focus with it, so the focus moves to Close. */
+    setArrow("achievement-dialog-earlier", position > 0);
+    setArrow("achievement-dialog-later", !latest);
+
+    /* Progress toward the NEXT step only, and only on the current step: a one-step badge, the top step and an earlier step have none. */
     var next = document.getElementById("achievement-dialog-next");
     var bar = document.getElementById("achievement-dialog-bar");
-    var progress = item.progress;
+    var progress = latest ? item.progress : null;
     next.hidden = bar.hidden = !progress;
-    dialog.dataset.level = item.level;
-    bar.dataset.level = item.level;
+    dialog.dataset.level = entry.level;
+    bar.dataset.level = entry.level;
     if (progress) {
       var percent = Math.max(
         0,
@@ -129,10 +169,41 @@
       bar.setAttribute("aria-valuemax", String(progress.next_at));
       bar.firstElementChild.style.setProperty("--progress", percent + "%");
     }
-    if (typeof dialog.showModal === "function" && !dialog.open) {
-      dialog.showModal();
+  }
+
+  function setArrow(id, available) {
+    var arrow = document.getElementById(id);
+    if (!available && document.activeElement === arrow) {
+      document.getElementById("achievement-dialog-close").focus();
+    }
+    arrow.disabled = !available;
+  }
+
+  function go(direction) {
+    var target = position + direction;
+    if (shown && target >= 0 && target < shown.history.length) {
+      position = target;
+      showStep();
     }
   }
+
+  document
+    .getElementById("achievement-dialog-earlier")
+    .addEventListener("click", function () {
+      go(-1);
+    });
+  document
+    .getElementById("achievement-dialog-later")
+    .addEventListener("click", function () {
+      go(1);
+    });
+  dialog.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowLeft") {
+      go(-1);
+    } else if (event.key === "ArrowRight") {
+      go(1);
+    }
+  });
 
   document
     .getElementById("achievement-dialog-close")
@@ -168,47 +239,72 @@
     if (!toast || toastBusy || queue.length === 0) {
       return;
     }
-    var item = queue.shift();
+    var batch = queue.shift();
     toastBusy = true;
     toast.textContent = "";
     var title = document.createElement("span");
     title.className = "toast-title";
-    title.textContent = text.toastTitle;
     var name = document.createElement("strong");
-    name.textContent = item.name;
+    name.className = "toast-name";
     var body = document.createElement("span");
-    body.textContent = item.text;
+    body.className = "toast-text";
+    if (batch.length === 1) {
+      title.textContent = text.toastTitle;
+      name.textContent = batch[0].name;
+      body.textContent = batch[0].text;
+    } else {
+      title.textContent = text.toastManyTitle;
+      name.textContent = fill(text.toastMany, { n: batch.length });
+      body.textContent = batch
+        .map(function (item) {
+          return item.name;
+        })
+        .join(", ");
+    }
     toast.append(title, name, body);
-    if (item.key === "konami" && konamiNote) {
+    if (konamiNote && batch.some(isKonami)) {
       var note = document.createElement("span");
+      note.className = "toast-text";
       note.textContent = konamiNote;
       toast.appendChild(note);
       konamiNote = "";
     }
     toast.hidden = false;
-    setTimeout(function () {
-      toast.hidden = true;
-      toastBusy = false;
-      showNextToast();
-    }, TOAST_MS);
+    setTimeout(
+      function () {
+        toast.hidden = true;
+        toastBusy = false;
+        showNextToast();
+      },
+      batch.length > 1 ? TOAST_MANY_MS : TOAST_MS,
+    );
+  }
+
+  function isKonami(item) {
+    return item.key === "konami";
   }
 
   function announce(fresh) {
-    var keys = [];
+    var batch = [];
     fresh.forEach(function (item) {
       var id = item.key + ":" + item.tier;
       if (!announced[id]) {
         announced[id] = true;
-        queue.push(item);
-        keys.push(item.key);
+        batch.push(item);
       }
     });
-    if (keys.length === 0) {
+    if (batch.length === 0) {
       return;
     }
+    /* One toast for everything that arrived together, not one after another. */
+    queue.push(batch);
     showNextToast();
     /* Marked as seen as soon as the notice is queued, not when it has faded: a reload in between must not show it twice. */
-    post("/achievements/seen", { keys: keys });
+    post("/achievements/seen", {
+      keys: batch.map(function (item) {
+        return item.key;
+      }),
+    });
   }
 
   /* ---- talking to the server ---- */

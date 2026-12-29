@@ -68,17 +68,18 @@ def test_every_string_the_script_reads_is_a_data_attribute_on_the_strip(pages):
     assert found
     strip = found.group(0)
     read = set(re.findall(r"text\.(\w+)", SCRIPT))
-    assert read == {"step", "top", "next", "toastTitle"}
+    assert read == {"step", "top", "next", "toastTitle", "toastMany", "toastManyTitle", "unlocked"}
     for name in read:
         attribute = "data-" + re.sub(r"([A-Z])", lambda m: "-" + m.group(1).lower(), name)
         assert attribute + "=" in strip, attribute
-    assert "{n}" in strip and "{total}" in strip and "{next}" in strip and "{unit}" in strip and "{current}" in strip
+    for placeholder in ("{n}", "{total}", "{next}", "{unit}", "{current}", "{date}"):
+        assert placeholder in strip, placeholder
 
 
 def test_every_id_the_script_looks_up_is_in_the_page(pages):
     html = pages[0].get("/", headers=BROWSER).text
     ids = set(re.findall(r'getElementById\("([\w-]+)"\)', SCRIPT))
-    assert ids >= {"achievements", "achievement-grid", "achievement-dialog", "toast", "achievement-dialog-close"}
+    assert ids >= {"achievements", "achievement-grid", "achievement-dialog", "toast", "achievement-dialog-close", "achievement-dialog-earlier", "achievement-dialog-later", "achievement-dialog-date"}
     for name in ids:
         assert f'id="{name}"' in html, name
 
@@ -96,8 +97,28 @@ def test_the_dialog_shows_the_step_as_stored_and_hides_the_bar_when_there_is_no_
     assert "Math.round((progress.current / progress.next_at) * 100)" in SCRIPT
 
 
+def test_badges_that_arrive_together_make_one_toast_with_a_header_and_a_separate_description():
+    assert "queue.push(batch);" in SCRIPT and "batch.length === 1" in SCRIPT
+    assert "batch.length > 1 ? TOAST_MANY_MS : TOAST_MS" in SCRIPT, "a list stays longer than one sentence"
+    assert 'name.className = "toast-name"' in SCRIPT and 'body.className = "toast-text"' in SCRIPT
+    assert 'name.className = "toast-name"' in KONAMI and 'text.className = "toast-text"' in KONAMI
+    app_css = (STATIC / "css" / "app.css").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert ".toast-name {\n    display: block;" in app_css and "border-bottom: 1px solid var(--color-accent);" in app_css
+    assert "flex-direction: column;" in app_css.split(".toast {")[1].split("}")[0]
+
+
+def test_the_dialog_pages_through_reached_steps_only_and_shows_when_each_was_reached():
+    assert "position = item.history.length - 1;" in SCRIPT, "it opens on the current step"
+    assert "target >= 0 && target < shown.history.length" in SCRIPT, "never past what was reached"
+    assert 'setArrow("achievement-dialog-earlier", position > 0);' in SCRIPT
+    assert 'setArrow("achievement-dialog-later", !latest);' in SCRIPT
+    assert "var progress = latest ? item.progress : null;" in SCRIPT, "the bar belongs to the current step only"
+    assert "fill(text.unlocked, {" in SCRIPT and "new Date(entry.earned_at)" in SCRIPT
+    assert "disabled { visibility: hidden; }" in CSS
+
+
 def test_the_script_marks_notices_seen_when_it_queues_them_and_claims_a_pending_konami():
-    assert 'post("/achievements/seen", { keys: keys })' in SCRIPT
+    assert 'post("/achievements/seen", {' in SCRIPT and "keys: batch.map(function (item) { return item.key; })" in SCRIPT
     assert 'var PENDING_KEY = "konamiPending"' in SCRIPT and 'var PENDING_KEY = "konamiPending"' in KONAMI
     assert "window.Achievements = { claimKonami: claimKonami }" in SCRIPT
 
