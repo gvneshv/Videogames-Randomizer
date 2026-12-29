@@ -13,7 +13,7 @@ Order inside a section is the owner's order unless said otherwise.
 ## Planned
 
 - **Achievements still to add:** `rattle` (the PEGI/phobia joke) and `broke`: "broke" needs to tell an empty Steam library from a private one, and `GetOwnedGames` answers the same empty list for both, so it stays out until that can be told apart.
-  Black one-colour pictures for them are the owner's to supply; `nes.png` is a stopgap derived from the coloured icon and should be replaced by a real black one.
+  Black one-colour pictures for them are the owner's to supply.
 - **Landing tagline font**: three script faces are in (Marck Script is the default); pick one and delete the other two.
 - **Price refresh** when the wishlist page opens.
 

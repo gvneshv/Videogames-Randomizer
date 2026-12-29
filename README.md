@@ -9,8 +9,8 @@ Games are persisted in PostgreSQL (behind PgBouncer), in development as well as 
   Search, select/deselect all and **Apply** (one request saves every change). A game can be hidden; hiding keeps its wishlist and folder memberships.
 - **Random pick.** One button picks among the included games that are not completed. **Lock me in** is the promise mode: pick a game and the app keeps count of promises kept and broken
   (hiding the game, losing it from your Steam library or pressing "Break my promise" breaks it; completing it keeps it). Only one game can be locked at a time for now.
-- **Achievements.** Permanent, tiered badges for promises kept and broken, games completed, library and wishlist size, years with the app and a few jokes. They appear under the main buttons once earned;
-  click one for its text and how far the next step is. Details: `docs/ARCHITECTURE.md`, "Achievements".
+- **Achievements.** Permanent, tiered badges for promises kept and broken, games completed, library and wishlist size, years with the app, honour and dishonour (keep your promises, or take one back) and a few jokes. They appear under the main buttons once earned;
+  click one for its text, when you got it, the steps you passed on the way (arrows) and how far the next step is. Details: `docs/ARCHITECTURE.md`, "Achievements".
 - **Wishlist.** Your Steam wishlist with sale information, its own ticks, pick and "Bought" buttons, and animated counters.
 - **Folders.** Your own named groups of games, with a pop-up to add games. A pick limited to folders only narrows the usual pool, it never widens it.
 - **Game card.** Click a game: cover, platform badges, Steam Deck status and ProtonDB tier, Metacritic (the PC score that Steam gives, marked with a PC pictogram), PEGI rating (shown as the official-style mark),
