@@ -14,7 +14,7 @@ Two layers, so the same code serves the operator's command today (app/account/ex
 Neither prints, logs or decides who may ask:
 the caller must already have established that the requester owns the account (the command does it with the account ID; a signed-in session does it by itself).
 
-Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders`, `folder_games` or `wishlist_games`,
+Whenever a column is added to `users`, `user_games`, `user_sessions`, `folders`, `folder_games`, `wishlist_games` or `user_achievements`,
 it must be added here as well (or explicitly left out, with the reason):
 `tests/ops/test_data_export.py` fails until it is, and `tests/api/test_legal.py` fails until the privacy policy mentions it, so a copy can never silently be incomplete.
 """
@@ -35,7 +35,8 @@ from sqlalchemy.orm import Session
 
 from app.account import account_id
 from app.config import settings
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
+from app.achievements.catalogue import BY_KEY
+from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserGame, UserSession, WishlistGame
 from app.wallpaper.storage import wallpaper_path
 
 FORMAT_VERSION = 1
@@ -67,6 +68,7 @@ USER_FIELDS: Mapping[str, str] = {
     "wishlist_fetched_at": "wishlist_last_fetched_at",
     "promises_kept": "promises_kept",
     "promises_broken": "promises_broken",
+    "cooldown_hits": "fetch_presses_during_cooldown",
     # Stored encrypted; the person gets the readable form (they could read it on the main page anyway).
     # Exported under another name, see `collect`.
     "account_id_encrypted": "account_id",
@@ -109,6 +111,16 @@ WISHLIST_FIELDS: Mapping[str, str] = {
     "priority": "priority",
     "date_added": "added_to_steam_wishlist_at",
     "included_in_pick": "ticked_for_next_purchase",
+}
+# Column of `user_achievements` -> name in the export ("achievements").
+# `steamid` is the account itself.
+# "key" is the achievement's family in the catalogue and "tier" the step reached;
+# the name and text the person saw are added from the catalogue (not stored), so the copy is readable on its own.
+ACHIEVEMENT_FIELDS: Mapping[str, str] = {
+    "key": "achievement",
+    "tier": "step_reached",
+    "earned_at": "reached_at",
+    "seen_at": "notice_shown_at",
 }
 GAME_CSV_COLUMNS = ["steam_app_id", "name", "in_random_pool", "completed", "hidden", "locked_in_at", "added_at"]
 
@@ -187,6 +199,21 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
         for s in db.scalars(select(UserSession).where(UserSession.steamid == steamid).order_by(UserSession.last_used.desc(), UserSession.id))
     ]
 
+    achievements = []
+    for row in db.scalars(select(UserAchievement).where(UserAchievement.steamid == steamid)):
+        family = BY_KEY.get(row.key)
+        step = family.tiers[min(row.tier, len(family.tiers)) - 1] if family else None
+        achievements.append(
+            {
+                ACHIEVEMENT_FIELDS["key"]: row.key,
+                "name": step.name if step else None,
+                ACHIEVEMENT_FIELDS["tier"]: row.tier,
+                ACHIEVEMENT_FIELDS["earned_at"]: _iso(row.earned_at),
+                ACHIEVEMENT_FIELDS["seen_at"]: _iso(row.seen_at),
+            }
+        )
+    achievements.sort(key=lambda entry: entry[ACHIEVEMENT_FIELDS["key"]])
+
     generated = (now or datetime.datetime.now(datetime.timezone.utc)).replace(tzinfo=None)
     return {
         "export": {"format_version": FORMAT_VERSION, "service": settings.site_name, "generated_at": _iso(generated)},
@@ -202,10 +229,12 @@ def collect(db: Session, steamid: str, media_dir: str | Path | None = None, now:
             USER_FIELDS["wishlist_fetched_at"]: _iso(user.wishlist_fetched_at),
             USER_FIELDS["promises_kept"]: user.promises_kept,
             USER_FIELDS["promises_broken"]: user.promises_broken,
+            USER_FIELDS["cooldown_hits"]: user.cooldown_hits,
         },
         "games": games,
         "folders": folders,
         "wishlist": wishlist,
+        "achievements": achievements,
         "sign_ins": sign_ins,
         "files": {"wallpaper": wallpaper_path(steamid, media_dir).is_file()},
     }
@@ -257,6 +286,7 @@ FIELDS
     use_wallpaper            true if your own wallpaper is your page background, false if the default background is.
     promises_kept            How many times you locked yourself in with a game and then completed it.
     promises_broken          How many times you gave up on a game you had locked yourself in with (including hiding it, or Steam no longer listing it).
+    fetch_presses_during_cooldown  How many times you pressed "Fetch my games" while it was still cooling down and were asked to wait.
   games (one entry per game in your library)
     steam_app_id             Steam's number for the game.
     name                     The game's name, from Steam.
@@ -275,6 +305,12 @@ FIELDS
     priority                 The order number Steam gives the game on your wishlist (0 if you never ordered it).
     added_to_steam_wishlist_at  When you put the game on your Steam wishlist, as Steam reports it (empty if Steam did not say).
     ticked_for_next_purchase Whether the game is ticked to be picked by "Next I'm buying".
+  achievements (one entry per achievement you have earned)
+    achievement              Which achievement it is (a short code).
+    name                     Its name on the page, at the step you have reached.
+    step_reached             The highest step you have reached (1 is the first); it never goes down, even if the number behind it does.
+    reached_at               When you reached that step.
+    notice_shown_at          When the page showed you the notice for it (empty if it has not yet).
   sign_ins (one entry per browser or device where you are signed in; "Active sessions" in your settings)
     signed_in_at             When that sign-in started.
     last_used_at             The last day it was used (recorded at most once a day).

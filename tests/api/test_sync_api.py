@@ -425,3 +425,19 @@ def test_a_wishlist_steam_will_not_show_is_logged_by_its_number_and_never_by_the
     client.post("/games/refresh")
 
     assert "eresult 15" in caplog.text and settings.steam_api_key not in caplog.text
+
+
+def test_the_fifth_press_during_the_cooldown_earns_the_impatient_badge_and_the_fourth_does_not(client, db, steam, login_as, monkeypatch):
+    from app.ratelimit import limiter
+
+    monkeypatch.setattr(limiter, "enabled", False)  # the route's own 5 a minute would stop the sixth press before the cooldown sees it
+    login_as(client, "steam1")
+    client.post("/games/refresh")
+    for _ in range(4):
+        client.post("/games/refresh")
+    assert db.get(User, "steam1").cooldown_hits == 4
+    assert "impatient" not in [item["key"] for item in client.get("/achievements").json()["achievements"]]
+
+    client.post("/games/refresh")
+
+    assert "impatient" in [item["key"] for item in client.get("/achievements").json()["achievements"]]

@@ -54,6 +54,14 @@ COMPLETED_LIMIT = "30/minute"
 # "Lock me in" and "Break my promise" on the game card: one small UPDATE per press, like the other toggles.
 LOCK_LIMIT = "30/minute"
 
+# The page asks for the person's achievements when it loads and after each change it makes (a few small counts and at most one write),
+# and tells the server which notices it showed.
+# Every change the page makes can be followed by one such request, and changes are limited to 30 a minute each, so this sits above them.
+ACHIEVEMENTS_LIMIT = "90/minute"
+
+# The Konami code claim: a person enters the code once, ever (it is remembered), so this only has to stop a script.
+KONAMI_LIMIT = "5/minute"
+
 # Making, renaming and deleting folders, and putting games in and out of them: each press is one or two small statements, so the same ceiling as the other toggles.
 FOLDERS_LIMIT = "30/minute"
 

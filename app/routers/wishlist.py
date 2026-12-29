@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.achievements import service as achievements
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
@@ -124,6 +125,7 @@ async def pick_next_purchase(request: Request, steamid: CurrentSteamId, db: Sess
         has_games = bool(await run_db(crud.get_wishlist_games, db, owner))
         raise HTTPException(status_code=404, detail="none_ticked" if has_games else "wishlist_empty")
     chosen = pick_random_game(pool)
+    await run_db(achievements.grant, db, owner, "first_pick")  # any pick counts, the library's or the wishlist's
     shown = price_parts(chosen.price_usd_cents, chosen.price_original_usd_cents, chosen.price_discount_pct, chosen.price_discount_ends_at)
     return {"appid": chosen.appid, "name": chosen.name, "price_usd_cents": chosen.price_usd_cents, "price": shown["price"]}
 

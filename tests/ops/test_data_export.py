@@ -15,7 +15,7 @@ from app.account import data_export
 from app.account import export as export_account
 from app.config import settings
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, User, UserAchievement, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreItem, WishlistEntry
 from tests.helpers import OTHER, STEAMID
@@ -105,6 +105,7 @@ def test_every_column_that_is_stored_is_in_the_copy(world):
     # `id` and `folder_id` only mean something inside our database; `steamid` is the account itself.
     assert set(data_export.FOLDER_FIELDS) | {"id", "steamid"} == {c.name for c in Folder.__table__.columns}
     assert set(data_export.FOLDER_GAME_FIELDS) | {"folder_id", "steamid"} == {c.name for c in FolderGame.__table__.columns}
+    assert set(data_export.ACHIEVEMENT_FIELDS) | {"steamid"} == {c.name for c in UserAchievement.__table__.columns}
     factory, _ = world
     with factory() as db:
         data = data_export.collect(db, STEAMID, now=NOW)

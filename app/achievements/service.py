@@ -1,0 +1,210 @@
+"""Awarding achievements and describing them for the page.
+
+Two ways a badge is earned:
+- by a count: `refresh` reads the person's counters (games in the library, wishlist size, promises kept ...),
+  works out the step each family has reached (`evaluate`, pure) and stores any step that is higher than what they already hold (`award`).
+  It runs when the page is shown and whenever the page asks again after a change (routers/achievements.py),
+  so there is no hook to remember in each endpoint that changes a counter.
+- by an event: `grant` gives a one-step badge (the first pick, the first folder, the Konami code) at the moment it happens.
+
+A badge is never taken back: `award` only ever raises a step.
+The number can fall again (a game leaves the library) and the badge stays.
+That has one consequence worth knowing: a count is only noticed when `refresh` runs, so a game that was added and removed again between two runs earns nothing.
+The page runs it on load and after every change it makes, which is as close as a person can get.
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.achievements.catalogue import BY_KEY, FAMILIES, Family
+from app.db.models import User, UserAchievement, UserGame, WishlistGame
+
+
+def utcnow() -> datetime.datetime:
+    """Naive UTC, the way the database holds time (see models.utcnow)."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def years_with_us(created_at: datetime.datetime, now: datetime.datetime) -> float:
+    """Whole years since `created_at` plus how far the next year has got (0.0 to just under 1.0), by anniversary and not by 365 days.
+
+    An account made on 29 February has its anniversary on 28 February in the years that have none.
+    A clock that is behind `created_at` (a restored backup, say) counts as zero.
+    """
+    if now <= created_at:
+        return 0.0
+
+    def anniversary(year: int) -> datetime.datetime:
+        try:
+            return created_at.replace(year=year)
+        except ValueError:  # 29 February
+            return created_at.replace(year=year, day=28)
+
+    whole = now.year - created_at.year
+    if anniversary(created_at.year + whole) > now:
+        whole -= 1
+    start, end = anniversary(created_at.year + whole), anniversary(created_at.year + whole + 1)
+    return whole + (now - start) / (end - start)
+
+
+def counters(db: Session, steamid: str, now: datetime.datetime | None = None) -> dict[str, float]:
+    """What each counted family counts, for this person, as of now.
+
+    `library` counts every game of theirs, hidden ones too (a hidden game is still in their Steam library);
+    `completed` is the games ticked completed.
+    """
+    now = now or utcnow()
+    user = db.get(User, steamid)
+    if user is None:
+        return {}
+    in_library = db.scalar(select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid)) or 0
+    completed = db.scalar(select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid, UserGame.completed.is_(True))) or 0
+    on_wishlist = db.scalar(select(func.count()).select_from(WishlistGame).where(WishlistGame.steamid == steamid)) or 0
+    return {
+        "promises_kept": user.promises_kept,
+        "promises_broken": user.promises_broken,
+        "completed": completed,
+        "library": in_library,
+        "wishlist": on_wishlist,
+        "years": years_with_us(user.created_at, now),
+        "cooldown_hits": user.cooldown_hits,
+    }
+
+
+def evaluate(values: Mapping[str, float]) -> dict[str, int]:
+    """The step (1-based) each counted family has reached for these counter values; a family that has reached none is left out.
+    Pure: no database, so the rules are easy to test."""
+    reached: dict[str, int] = {}
+    for family in FAMILIES:
+        if family.counter is None or family.counter not in values:
+            continue
+        steps = sum(1 for tier in family.tiers if values[family.counter] >= tier.at)
+        if steps:
+            reached[family.key] = steps
+    return reached
+
+
+def award(db: Session, steamid: str, reached: Mapping[str, int], now: datetime.datetime | None = None) -> None:
+    """Store the steps in `reached` that are new or higher than what the person holds.
+    Never lowers a step.
+
+    A new step clears `seen_at`, so the person is told about it.
+    Two requests at the same moment can both find a row missing and both insert it: the primary key stops the second, which then reads again and finds the row.
+    """
+    if not reached:
+        return
+    now = now or utcnow()
+    for attempt in (1, 2):
+        held = {row.key: row for row in db.scalars(select(UserAchievement).where(UserAchievement.steamid == steamid))}
+        changed = False
+        for key, tier in reached.items():
+            row = held.get(key)
+            if row is None:
+                db.add(UserAchievement(steamid=steamid, key=key, tier=tier, earned_at=now, seen_at=None))
+                changed = True
+            elif tier > row.tier:
+                row.tier, row.earned_at, row.seen_at = tier, now, None
+                changed = True
+        if not changed:
+            return
+        try:
+            db.commit()
+            return
+        except IntegrityError:
+            db.rollback()
+            if attempt == 2:
+                raise
+
+
+def grant(db: Session, steamid: str, key: str) -> bool:
+    """Give a one-step badge that is earned by an event.
+    True if it is new for this person.
+
+    Raises KeyError for a key that is not in the catalogue and ValueError for one that is earned by a count (those go through `refresh`).
+    """
+    family = BY_KEY[key]
+    if family.counter is not None or len(family.tiers) != 1:
+        raise ValueError(f"{key!r} is earned by a count, not granted")
+    already = db.get(UserAchievement, (steamid, key)) is not None
+    award(db, steamid, {key: 1})
+    return not already
+
+
+def count_cooldown_hit(db: Session, steamid: str) -> None:
+    """One more press of "Fetch my games" while it was cooling down.
+    One atomic UPDATE, so two presses at once both count."""
+    db.execute(update(User).where(User.steamid == steamid).values(cooldown_hits=User.cooldown_hits + 1))
+    db.commit()
+
+
+def refresh(db: Session, steamid: str, now: datetime.datetime | None = None) -> dict[str, float]:
+    """Award whatever the person's counters now add up to; returns the counters (for `describe`)."""
+    now = now or utcnow()
+    values = counters(db, steamid, now)
+    award(db, steamid, evaluate(values), now)
+    return values
+
+
+def mark_seen(db: Session, steamid: str, keys: Sequence[str], now: datetime.datetime | None = None) -> int:
+    """Record that the notice was shown for these badges (only the ones still unannounced).
+    Returns how many rows changed."""
+    if not keys:
+        return 0
+    result = db.execute(
+        update(UserAchievement)
+        .where(UserAchievement.steamid == steamid, UserAchievement.key.in_(list(keys)), UserAchievement.seen_at.is_(None))
+        .values(seen_at=now or utcnow())
+    )
+    db.commit()
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+def _number(value: float) -> int | float:
+    """A whole count as an int, the years with two decimals."""
+    return int(value) if float(value).is_integer() else round(value, 2)
+
+
+def _progress(family: Family, step: int, values: Mapping[str, float]) -> dict[str, Any] | None:
+    """How far the person is from the NEXT step of a counted family, or None for a one-step badge and for the top step."""
+    if family.counter is None or family.counter not in values or len(family.tiers) == 1 or step >= len(family.tiers):
+        return None
+    return {"current": _number(min(values[family.counter], family.tiers[step].at)), "next_at": family.tiers[step].at, "unit": family.unit}
+
+
+def describe(db: Session, steamid: str, values: Mapping[str, float]) -> list[dict[str, Any]]:
+    """The earned badges in catalogue order, as the page needs them: name, text, picture, colour level, progress and whether the notice is still to be shown.
+
+    Only what the person has earned is listed (a locked badge would give the jokes away).
+    A badge whose family the catalogue no longer has, or whose stored step is beyond the catalogue's last, is skipped or clamped rather than failing the page.
+    """
+    held = {row.key: row for row in db.scalars(select(UserAchievement).where(UserAchievement.steamid == steamid))}
+    out: list[dict[str, Any]] = []
+    for family in FAMILIES:
+        row = held.get(family.key)
+        if row is None or row.tier < 1:
+            continue
+        step = min(row.tier, len(family.tiers))
+        tier = family.tiers[step - 1]
+        out.append(
+            {
+                "key": family.key,
+                "tier": step,
+                "tiers": len(family.tiers),
+                "icon": tier.icon,
+                "name": tier.name,
+                "text": tier.text,
+                "level": tier.level,
+                "earned_at": row.earned_at.replace(microsecond=0).isoformat() + "Z",
+                "new": row.seen_at is None,
+                "top": len(family.tiers) > 1 and step == len(family.tiers),
+                "progress": _progress(family, step, values),
+            }
+        )
+    return out

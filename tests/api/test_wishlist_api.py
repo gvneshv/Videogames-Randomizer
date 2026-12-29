@@ -165,6 +165,16 @@ def test_the_pick_is_one_of_the_ticked_games_only(client):
     assert picks == {20}
 
 
+def test_a_wishlist_pick_earns_the_same_first_pick_badge_as_a_library_pick_and_an_empty_one_does_not(client):
+    assert client.post("/wishlist/pick").status_code == 404
+    assert "first_pick" not in [item["key"] for item in client.get("/achievements").json()["achievements"]]
+    fetch(client)
+
+    assert client.post("/wishlist/pick").status_code == 200
+
+    assert "first_pick" in [item["key"] for item in client.get("/achievements").json()["achievements"]]
+
+
 def test_the_pick_carries_the_name_and_the_price(client):
     fetch(client)
     client.post("/wishlist/ticks", json={"untick": [20]})

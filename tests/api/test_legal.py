@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import crud
-from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserAchievement, UserGame, UserSession, WishlistGame
 from app.db.session import Base, get_db
 from app.main import app
 from app.routers.common import templates
@@ -154,7 +154,8 @@ def test_the_legal_pages_do_not_show_the_account_id_even_to_its_owner(db, db_cli
 
 # What the app stores per user today, and the privacy policy's table (section 3) that accounts for it.
 # Adding, renaming or removing a column fails this test on purpose: update templates/privacy.html first, then this set.
-EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "account_id_encrypted", "last_seen", "use_wallpaper", "terms_accepted_at", "wishlist_fetched_at", "promises_kept", "promises_broken"}
+EXPECTED_USER_COLUMNS = {"steamid", "created_at", "persona_name", "last_synced_at", "account_id_encrypted", "last_seen", "use_wallpaper", "terms_accepted_at", "wishlist_fetched_at", "promises_kept", "promises_broken", "cooldown_hits"}
+EXPECTED_ACHIEVEMENT_COLUMNS = {"steamid", "key", "tier", "earned_at", "seen_at"}
 EXPECTED_USER_GAME_COLUMNS = {"steamid", "appid", "included_in_random", "completed", "hidden", "locked_at", "added_at"}
 EXPECTED_SESSION_COLUMNS = {"id", "steamid", "created_at", "last_used", "device"}
 EXPECTED_FOLDER_COLUMNS = {"id", "steamid", "name", "created_at"}
@@ -168,6 +169,7 @@ EXPECTED_STEAM_TAG_COLUMNS = {"tagid", "name"}  # shared, nothing personal
 
 def test_the_columns_the_policy_describes_are_the_columns_that_exist():
     assert {c.name for c in User.__table__.columns} == EXPECTED_USER_COLUMNS, "users changed: update the 'What we collect' table in templates/privacy.html"
+    assert {c.name for c in UserAchievement.__table__.columns} == EXPECTED_ACHIEVEMENT_COLUMNS, "user_achievements changed: update the 'Your achievements' row in templates/privacy.html"
     assert {c.name for c in UserGame.__table__.columns} == EXPECTED_USER_GAME_COLUMNS, "user_games changed: update templates/privacy.html"
     assert {c.name for c in UserSession.__table__.columns} == EXPECTED_SESSION_COLUMNS, "user_sessions changed: update the 'signed-in devices' row in templates/privacy.html"
     assert {c.name for c in Folder.__table__.columns} == EXPECTED_FOLDER_COLUMNS, "folders changed: update the 'Your folders' row in templates/privacy.html"
@@ -177,7 +179,7 @@ def test_the_columns_the_policy_describes_are_the_columns_that_exist():
     assert {c.name for c in GameDetails.__table__.columns} == EXPECTED_GAME_DETAILS_COLUMNS, "game_details changed: update the 'Game details' row in templates/privacy.html (it must stay free of personal data)"
     assert {c.name for c in GameContentFlag.__table__.columns} == EXPECTED_GAME_CONTENT_FLAG_COLUMNS, "game_content_flags changed: update the 'Content warnings' row in templates/privacy.html (it must stay free of personal data)"
     assert {c.name for c in SteamTag.__table__.columns} == EXPECTED_STEAM_TAG_COLUMNS, "steam_tags changed: it is shared and must stay free of personal data"
-    expected_tables = {"users", "games", "user_games", "user_sessions", "folders", "folder_games", "wishlist_games", "game_details", "game_content_flags", "steam_tags"}
+    expected_tables = {"users", "games", "user_games", "user_sessions", "user_achievements", "folders", "folder_games", "wishlist_games", "game_details", "game_content_flags", "steam_tags"}
     assert {t.name for t in Base.metadata.sorted_tables} == expected_tables, "a new table: add it to templates/privacy.html"
 
 
@@ -274,7 +276,7 @@ def test_the_policy_lists_every_browser_storage_key_the_scripts_use(client):
         source = script.read_text(encoding="utf-8")
         keys |= set(re.findall(r'(?:THEME_KEY|UNLOCK_KEY|[A-Z_]+_KEY)\s*=\s*"([^"]+)"', source))
         keys |= set(re.findall(r'(?:localStorage|sessionStorage)\.(?:get|set|remove)Item\(\s*"([^"]+)"', source))
-    assert keys == {"theme", "unlockedThemes", "libraryWidth"}, f"scripts use storage keys the policy does not list: {keys}"
+    assert keys == {"theme", "unlockedThemes", "libraryWidth", "konamiPending"}, f"scripts use storage keys the policy does not list: {keys}"
     for key in keys:
         assert f"<code>{key}</code>" in html
 

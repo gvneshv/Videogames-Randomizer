@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.achievements import service as achievements
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.ratelimit import FOLDERS_LIMIT, limiter
@@ -73,6 +74,7 @@ async def create_folder(request: Request, body: FolderName, steamid: CurrentStea
         folder = await run_db(crud.create_folder, db, owner, body.name, max_folders=settings.max_folders_per_user)
     except crud.FolderError as error:
         raise _refuse(error) from None
+    await run_db(achievements.grant, db, owner, "first_folder")  # "First drug try is always for free"; a no-op after the first
     return {"id": folder.id, "name": folder.name}
 
 

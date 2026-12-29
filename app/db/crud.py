@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.account import account_id
-from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserGame, UserSession, WishlistGame
+from app.db.models import Folder, FolderGame, Game, GameContentFlag, GameDetails, SteamTag, User, UserAchievement, UserGame, UserSession, WishlistGame
 from app.steam.client import Game as SteamGame
 from app.steam.client import StoreDetails, StoreItem, WishlistEntry
 from app.steam.pricing import PRICE_MAX_AGE
@@ -747,13 +747,14 @@ def delete_user(db: Session, steamid: str) -> int | None:
     Returns how many games they had, or None if there was no such user.
 
     The user's rows only: `games` is shared by everyone and holds nothing personal, so it stays.
-    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid`, `folders.steamid` or `wishlist_games.steamid` (the migrations never added one),
-    so the children go first (wishlist, memberships, folders, games, sessions), then the user;
+    There is no ON DELETE CASCADE on `user_games.steamid`, `user_sessions.steamid`, `folders.steamid`, `wishlist_games.steamid` or `user_achievements.steamid`
+    (the migrations never added one), so the children go first (achievements, wishlist, memberships, folders, games, sessions), then the user;
     PostgreSQL enforces that order. Both deletes are one transaction: all or nothing.
     Files are not this function's business (see app/account/delete.py for the wallpaper).
     """
     if db.get(User, steamid) is None:
         return None
+    db.execute(delete(UserAchievement).where(UserAchievement.steamid == steamid))
     db.execute(delete(WishlistGame).where(WishlistGame.steamid == steamid))
     db.execute(delete(FolderGame).where(FolderGame.steamid == steamid))  # memberships point at `user_games` and `folders`, so they go before both
     db.execute(delete(Folder).where(Folder.steamid == steamid))

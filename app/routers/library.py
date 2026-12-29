@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.achievements import service as achievements
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, LOCK_LIMIT, REFRESH_LIMIT, limiter
@@ -108,6 +109,7 @@ async def refresh_games(request: Request, steamid: CurrentSteamId, db: Session =
     async with _sync_slots:
         claim = await run_db(crud.claim_sync, db, steamid, settings.sync_cooldown_seconds)
         if not claim.granted:
+            await run_db(achievements.count_cooldown_hit, db, steamid)  # the fifth press earns "Yes, I'm special"; the notice itself never changes
             wait_minutes = math.ceil(claim.retry_after / 60)
             return RedirectResponse(f"/?notice=sync_cooldown&wait={wait_minutes}", status_code=303)
 

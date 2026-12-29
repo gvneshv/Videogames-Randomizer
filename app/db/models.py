@@ -76,6 +76,9 @@ class User(Base):
     # Only counts, no list of which games: a game that is locked right now is `user_games.locked_at`.
     promises_kept: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     promises_broken: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # How many times the person pressed "Fetch my games" while its cooldown was still running and was told to wait (app/achievements: "Yes, I'm special").
+    # A bare count, like the two above; it is never reset.
+    cooldown_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     games: Mapped[list["UserGame"]] = relationship(back_populates="user")
     # No relationship to `UserSession` on purpose: sessions are read and written through crud functions that never need the User,
@@ -277,6 +280,25 @@ class WishlistGame(Base):
     # The tick in the wishlist panel: whether the game is a candidate for "Next I'm buying".
     # New games start ticked, like `user_games.included_in_random`.
     included_in_pick: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=expression.true())
+
+
+class UserAchievement(Base):
+    """An achievement a person has earned: one row per (person, family), holding the highest step reached (app/achievements/catalogue.py).
+
+    `tier` only ever goes UP (service.award): that is what "permanent" means, the number behind a badge (games in the library, say) can fall and the badge stays.
+    `earned_at` is when the CURRENT step was reached, and `seen_at` when the person was shown the notice for it; a new step clears `seen_at` again,
+    so a badge that grew is announced once more. NULL `seen_at` is "not announced yet".
+    The `key` is the family's key in the catalogue; a key the catalogue no longer knows is ignored when reading, never deleted.
+    No ON DELETE CASCADE, like the other child tables: `crud.delete_user` removes these rows first.
+    """
+
+    __tablename__ = "user_achievements"
+
+    steamid: Mapped[str] = mapped_column(ForeignKey("users.steamid"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tier: Mapped[int] = mapped_column(Integer, nullable=False)
+    earned_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class UserSession(Base):

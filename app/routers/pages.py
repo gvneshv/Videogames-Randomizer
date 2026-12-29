@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.achievements import service as achievements
 from app.db import crud
 from app.db.session import get_db, run_db
 from app.randomizer import pick_random_game
@@ -235,4 +236,5 @@ async def randomize(request: Request, steamid: CurrentSteamId, scope: PickScope 
         has_games = bool(await run_db(crud.get_user_games, db, steamid))
         raise HTTPException(status_code=404, detail="none_included" if has_games else "no_games")
     chosen = pick_random_game(games)
+    await run_db(achievements.grant, db, steamid, "first_pick")  # "Do I really decide anything?"; a no-op after the first
     return {"appid": chosen.appid, "name": chosen.name}
