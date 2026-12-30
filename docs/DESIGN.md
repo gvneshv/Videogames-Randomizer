@@ -25,6 +25,9 @@ and `neon` is the secret dark theme. The tokens are swapped by the `data-theme` 
 | `--tier-7` (amethyst) | `#B882F0` | `#7A3FC0` | `#B882F0` |
 | `--tier-8` (ruby) | `#FF5C7A` | `#C2183A` | `#FF5C7A` |
 | `--tier-9` (diamond) | `#7FE7F5` | `#0F7488` | `#7FE7F5` |
+| `--matrix-bg` | `#04120A` | `#04120A` | `#04120A` |
+| `--matrix-glyph` | `#1FE06A` | `#1FE06A` | `#1FE06A` |
+| `--matrix-head` | `#D8FFE6` | `#D8FFE6` | `#D8FFE6` |
 | `--glow`            | `55%`                      | `0%`              | `70%`                 |
 
 `--color-score-*` are the three bands of a rating (the Metacritic pill: 75 and over good, 50 to 74 ok, below 50 bad). They are separate from `--color-accent` on purpose:
@@ -35,6 +38,10 @@ on `console` the accent is green too, so a good score drawn in the accent looked
 copper, bronze, silver, gold, emerald, sapphire, amethyst, ruby, diamond. A family with fewer than nine steps spreads its steps over the scale (`app/achievements/catalogue.py`, `_levels`),
 so the last step is always the diamond. They are graphical objects, so the bar is 3:1 on `--color-surface`: midnight 6.3 to 13.1, console 4.4 to 5.6, neon 5.6 to 11.6 (computed with the WCAG formula here, not measured on screen).
 The step number and name are in the tile's tooltip and in the dialog, so colour is never the only signal. The values are ours in every theme.
+
+`--matrix-bg`, `--matrix-glyph` and `--matrix-head` colour the loading screen of the game card, the falling characters drawn by js/matrix-rain.js on a canvas (it reads them from its own computed style).
+They are the same in all three themes on purpose: the screen is meant to look like green rain on black wherever it appears. It is decoration only (`aria-hidden`, no text), so no contrast bar applies;
+it is covered for a moment and never carries information. With `prefers-reduced-motion` it is one still picture.
 
 `--glow` is not a color but a strength: the percentage of `--color-accent` mixed into a `text-shadow` with `color-mix`, so light text on a dark background gets a halo and the light theme gets none
 (a halo on a light page only blurs the letters). The account ID uses two layers: a tight one at `--glow` and a wide 20px one at `calc(var(--glow) * 10)`, which the browser clamps to 100%, so it is

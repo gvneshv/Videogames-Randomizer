@@ -14,6 +14,9 @@
  *   --tier-1..9        achievement colours, one per step of the colour scale (copper, bronze, silver, gold, emerald, sapphire, amethyst, ruby, diamond).
  *                      Used only as a ring and an icon tint (a graphical object, so at least 3:1 on --color-surface);
  *                      the step number and name are always in the tile's title and in the dialog too, so colour is never the only signal
+ *   --matrix-bg/-glyph/-head  the loading screen of the game card (js/matrix-rain.js): background, the trail of falling characters and the bright head of each trail.
+ *                      The same in every theme on purpose: it is a green-on-black screen, whatever the page around it looks like,
+ *                      and it is decoration only (aria-hidden, no text), so there is no contrast bar to meet.
  *   --glow             how strongly accent-colored text may glow (a percentage of the accent, used in color-mix); 0% = no glow, which is what the light theme needs
  *
  * `color-scheme` tells the browser to draw native UI (scrollbars, checkboxes, <select> popups) in the matching light/dark style.
@@ -44,6 +47,9 @@
     --tier-8: #FF5C7A;
     --tier-9: #7FE7F5;
     --glow: 55%;
+    --matrix-bg: #04120A;
+    --matrix-glyph: #1FE06A;
+    --matrix-head: #D8FFE6;
 }
 
 [data-theme="console"] {
@@ -69,6 +75,9 @@
     --tier-8: #C2183A;
     --tier-9: #0F7488;
     --glow: 0%;
+    --matrix-bg: #04120A;
+    --matrix-glyph: #1FE06A;
+    --matrix-head: #D8FFE6;
 }
 
 [data-theme="neon"] {
@@ -94,6 +103,9 @@
     --tier-8: #FF5C7A;
     --tier-9: #7FE7F5;
     --glow: 70%;
+    --matrix-bg: #04120A;
+    --matrix-glyph: #1FE06A;
+    --matrix-head: #D8FFE6;
 }
 
 /*

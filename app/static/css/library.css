@@ -172,6 +172,12 @@
 @media (forced-colors: active) { .dialog.game-card { background: Canvas; border-color: CanvasText; animation: none; } }
 .dialog.game-card[open] { display: flex; flex-direction: column; }
 /* The layout takes the height that is left after the Close row and scrolls inside (each column on a wide screen, the whole layout on a narrow one). */
+.gc-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.gc-body > .gc-layout { flex: 1 1 auto; min-width: 0; }
+/* The loading screen (js/matrix-rain.js) covers the whole body of the card, not the buttons below it, so Close works while it runs. */
+.gc-loading { position: absolute; inset: 0; z-index: 2; overflow: hidden; border-radius: 0.5rem; background: var(--matrix-bg); }
+.gc-loading[hidden] { display: none; }
+.gc-loading canvas { display: block; width: 100%; height: 100%; }
 .gc-layout { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(11rem, 20rem) minmax(0, 1fr); gap: 1.5rem; }
 .dialog.game-card .dialog-actions { flex: none; margin-top: 0.75rem; }
 .gc-side { min-width: 0; overflow: auto; }
