@@ -6,6 +6,7 @@ from sqlalchemy import create_engine, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.achievements.catalogue import CHOSEN_ONE_KEPT_PROMISES
 from app.config import settings
 from app.db import crud
 from app.db.models import User
@@ -158,7 +159,7 @@ def test_un_completing_a_game_that_was_never_a_promise_is_just_un_completing(cli
 
 
 def test_a_chosen_one_who_cheats_gets_the_deceived_badge_and_the_list_pages_through_each_badge(client, db):
-    db.execute(update(User).where(User.steamid == ME).values(promises_kept=24))
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=CHOSEN_ONE_KEPT_PROMISES - 1))
     db.commit()
     _keep_a_promise(client, 10)
     assert "chosen_one" in _keys_of(client)

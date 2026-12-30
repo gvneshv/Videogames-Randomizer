@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.achievements import service
+from app.achievements.catalogue import CHOSEN_ONE_KEPT_PROMISES
 from app.db import crud
 from app.db.models import User, UserAchievement, UserAchievementStep, UserGame
 from app.db.session import Base
@@ -243,7 +244,7 @@ def test_the_dishonour_badge_is_new_once_and_alone_without_honour_first(db):
 
 
 def test_falling_from_honour_adds_the_special_badge(db):
-    _user(db, promises_kept=25)
+    _user(db, promises_kept=CHOSEN_ONE_KEPT_PROMISES)
     service.refresh(db, ME, NOW)
     assert "chosen_one" in _held(db)
 
@@ -253,11 +254,11 @@ def test_falling_from_honour_adds_the_special_badge(db):
 
 
 def test_the_chosen_one_needs_enough_kept_promises_none_broken_and_no_betrayal(db):
-    _user(db, promises_kept=24)
+    _user(db, promises_kept=CHOSEN_ONE_KEPT_PROMISES - 1)
     service.refresh(db, ME, NOW)
     assert "chosen_one" not in _held(db)
 
-    db.execute(update(User).where(User.steamid == ME).values(promises_kept=25, promises_broken=1))
+    db.execute(update(User).where(User.steamid == ME).values(promises_kept=CHOSEN_ONE_KEPT_PROMISES, promises_broken=1))
     db.commit()
     service.refresh(db, ME, NOW)
     assert "chosen_one" not in _held(db), "one broken promise closes it"

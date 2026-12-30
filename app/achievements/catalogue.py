@@ -71,9 +71,11 @@ def _years() -> Family:
 COOLDOWN_HITS_FOR_BADGE = 5
 
 #: Kept promises (and not one broken, and no betrayal) that make a person "The Chosen One".
-#: The owner's rule says only "all challenges have been beaten", so this number is our reading of it: the "Becoming invincible" step.
-#: Change it here; service.refresh reads it.
-CHOSEN_ONE_KEPT_PROMISES = 25
+#: The owner's rule says only "all challenges have been beaten", so this number is our reading of it.
+#: It is the "HTTP 200 OK" step of the kept-promises family: the point is a clean record (not one broken promise) over a long road, and 25 was too easy to reach.
+#: Once earned the badge stays, even if the library grows later.
+#: A one-line change here; service.refresh reads it (the owner's thoughts: 200, 500, or the last step of 1000).
+CHOSEN_ONE_KEPT_PROMISES = 200
 
 FAMILIES: tuple[Family, ...] = (
     _family(

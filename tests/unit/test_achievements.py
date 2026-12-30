@@ -95,3 +95,12 @@ def test_years_with_us_counts_whole_anniversaries_then_the_part_of_the_next_year
 
 def test_the_catalogue_texts_do_not_hold_a_stray_placeholder():
     assert not any(re.search(r"[{}]", tier.text + tier.name) for _, tier in _tiers())
+
+
+def test_the_chosen_one_threshold_is_a_step_of_the_kept_family_and_far_beyond_the_first_ones():
+    """The owner wanted a long clean record (25 was too easy): 200 is the "HTTP 200 OK" step.
+    Change both together, on purpose."""
+    from app.achievements.catalogue import BY_KEY, CHOSEN_ONE_KEPT_PROMISES
+
+    assert CHOSEN_ONE_KEPT_PROMISES == 200
+    assert CHOSEN_ONE_KEPT_PROMISES in [tier.at for tier in BY_KEY["kept"].tiers]
