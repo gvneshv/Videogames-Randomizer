@@ -10,6 +10,9 @@
  *   - secret:  hidden until unlocked (see SECRET_THEMES).
  *              Unlocking is remembered per browser in localStorage and is triggered from js/konami.js via window.AppTheme.unlock().
  *              With three themes an on/off switch no longer makes sense, so the switch is replaced by a dropdown that lists all unlocked themes.
+ * grant() is the quiet version of unlock(): it only adds the theme to the list.
+ * js/achievements.js uses it for a signed-in person who holds the Konami achievement but whose browser forgot the theme (cleared site data, another browser),
+ * so the dropdown offers it again without switching their theme under them.
  * Reverting from a secret theme is just picking another one in the dropdown;
  * the secret theme stays listed once unlocked.
  *
@@ -133,7 +136,20 @@
     return isNew;
   }
 
-  window.AppTheme = { unlock: unlock, select: select };
+  /* Make a secret theme available again without choosing it (see the header comment). */
+  function grant(theme) {
+    if (!(theme in SECRET_THEMES)) {
+      return false;
+    }
+    if (unlockedThemes().indexOf(theme) === -1) {
+      writeStorage(UNLOCK_KEY, JSON.stringify(unlockedThemes().concat(theme)));
+      syncControls();
+      return true;
+    }
+    return false;
+  }
+
+  window.AppTheme = { unlock: unlock, select: select, grant: grant };
 
   document.addEventListener("DOMContentLoaded", function () {
     syncControls();

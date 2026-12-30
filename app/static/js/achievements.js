@@ -334,6 +334,11 @@
       if (response.ok) {
         items = (await response.json()).achievements || [];
         render();
+        /* The Konami achievement belongs to the account, the neon theme to the browser: after a cleared cache or on another device,
+         * the account still has the achievement, so the theme is handed back (without switching to it). */
+        if (window.AppTheme && items.some(isKonami)) {
+          window.AppTheme.grant("neon");
+        }
         announce(
           items.filter(function (item) {
             return item.new;
