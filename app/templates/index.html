@@ -437,6 +437,7 @@
                 data-ddd-page="https://www.doesthedogdie.com/media/" data-warn-check="{topic}: open the game's page on DoesTheDogDie.com to read the votes yourself (new tab)"
                 data-warn-checked="Reports by DoesTheDogDie.com visitors. A missing report does not mean the game is free of it."
                 data-locked-sign="Locked in. Complete this game to open the randomizer again." data-status-locked="Locked in, so it is not picked at random."
+                data-hide="Hide this game" data-hide-break-sure="Press again: hiding it breaks your promise" data-hide-error="That could not be hidden. Please try again."
                 data-lock-in="Lock me in" data-lock-break="Break my promise" data-lock-break-sure="Press again to break it"
                 data-lock-saved="Locked in. The randomizer stays closed until you complete this game. Hiding it, or losing it from Steam, counts as a broken promise." data-lock-broken="Promise broken. The randomizer is open again."
                 data-lock-full="You are already locked in with another game." data-lock-completed="This game is completed." data-lock-error="That could not be saved. Please try again."
@@ -445,6 +446,9 @@
                 data-strip-prev="Show earlier screenshots" data-strip-next="Show more screenshots"
                 data-shot-prev="Previous screenshot" data-shot-next="Next screenshot" data-shot-close="Close the larger view">
             {{ platform_sprite() }}
+            {# .gc-body holds the layout and, on top of it while the card loads, the falling-characters screen (js/matrix-rain.js, game-card.js).
+                Decoration only. #}
+            <div class="gc-body">
             <div class="gc-layout">
                 <aside class="gc-side">
                     <div class="gc-cover-box">
@@ -491,8 +495,11 @@
                     <ul class="card-links" id="game-card-links"></ul>
                 </div>
             </div>
+            <div class="gc-loading" id="game-card-loading" aria-hidden="true" hidden><canvas id="game-card-rain"></canvas></div>
+            </div>
             {# Outside the scrolling layout, so Close is always in view. #}
             <div class="dialog-actions">
+                <button type="button" class="btn" id="game-card-hide" hidden>Hide this game</button>
                 <button type="button" class="btn" id="game-card-lock" hidden>Lock me in</button>
                 <button type="button" class="btn btn-primary" id="game-card-again" hidden>Pick again</button>
                 <button type="button" class="btn" id="game-card-close">Close</button>
@@ -531,6 +538,7 @@
                 <button type="button" class="btn" id="game-card-lightbox-close">Close</button>
             </div>
         </dialog>
+        <script src="/static/js/matrix-rain.js" defer></script>
         <script src="/static/js/game-card.js" defer></script>
         {# One badge, small: its picture, name, text, when it was reached and, for a badge with more steps, arrows to the steps reached before and how far the next one is (js/achievements.js). #}
         <dialog id="achievement-dialog" class="dialog achievement-dialog" aria-labelledby="achievement-dialog-title">

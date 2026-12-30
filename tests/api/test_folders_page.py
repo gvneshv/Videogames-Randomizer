@@ -464,7 +464,7 @@ def test_the_game_card_asks_the_server_for_the_details_of_that_game_only_and_ign
     # the request is made only for a numeric appid, after the card is open
     squashed = squash(GAME_CARD_JS)
     assert squashed.index(squash("dialog.showModal();")) < squashed.index(squash("loadDetails(appid);"))
-    assert has("if (/^\\d+$/.test(appid)) {\n      loadDetails(appid);")
+    assert has("if (/^\\d+$/.test(appid)) { startLoading(); loadDetails(appid); }")
     # an answer for a game that is no longer shown (another card opened, or the card closed) is dropped
     assert has("var mine = generation;") and squash(GAME_CARD_JS).count(squash("if (mine === generation)")) == 4  # details: answer and failure; warnings: answer and failure
     assert has('dialog.addEventListener("close", function () {\n    generation += 1;')

@@ -44,6 +44,15 @@
  * with no card on the page (or no <dialog> support) nobody cancels it and the plain dialog is used as before.
  * A card opened by a pick says why at the top ("You're playing..." / "Next I'm buying") and has a "Pick again" button.
  *
+ * Loading screen: until the card has everything it shows on its own (the answer, the cover, the first screenshots), falling characters cover the card's body
+ * (js/matrix-rain.js; the buttons stay usable).
+ * The content-warnings field is not waited for: it has its own loader and its own button.
+ * A timer (GATE_TIMEOUT_MS) opens the card anyway, so a picture that never arrives cannot keep the person out.
+ *
+ * "Hide" (library games only) hides the game as the row's own Hide button does (this script presses it, so the list, the counters and folders.js stay right).
+ * On a card that a pick opened, the hidden game is replaced at once by a new pick.
+ * A locked-in game needs a second press, because hiding it breaks the promise.
+ *
  * Clicking the name does not tick the game (the name sits inside the row's <label>, so the click is cancelled here);
  * clicking anywhere else on the row still does.
  * The name is a button for the keyboard (role, tabindex, Enter and Space).
@@ -65,6 +74,9 @@
   var pickNote = document.getElementById("game-card-pick");
   var againBtn = document.getElementById("game-card-again");
   var lockBtn = document.getElementById("game-card-lock");
+  var hideBtn = document.getElementById("game-card-hide");
+  var loading = document.getElementById("game-card-loading");
+  var rainCanvas = document.getElementById("game-card-rain");
   var lockNote = document.getElementById("game-card-lock-note");
   var cover = document.getElementById("game-card-cover");
   var coverEmpty = document.getElementById("game-card-cover-empty");
@@ -232,8 +244,20 @@
     }
   }
 
+  /* "Hide" is for a game in the library list (the wishlist has no hiding). */
+  var hideSure = false;
+  function refreshHide() {
+    var eligible = !!lockRow && !!lockRow.closest("#library");
+    hideBtn.hidden = !eligible;
+    hideBtn.textContent =
+      eligible && lockRow.classList.contains("locked-in") && hideSure
+        ? text.hideBreakSure
+        : text.hide;
+  }
+
   function refreshLock() {
     refreshLockSign();
+    refreshHide();
     var eligible =
       lockRow &&
       lockRow.closest("#library") &&
@@ -253,6 +277,51 @@
     lockNote.textContent = message;
     lockNote.hidden = !message;
   }
+
+  var HIDE_WAIT_MS = 4000;
+  hideBtn.addEventListener("click", function () {
+    if (!lockRow || hideBtn.disabled) {
+      return;
+    }
+    var row = lockRow;
+    var appid = Number(lockAppid);
+    var rowButton = row.querySelector(".row-hide");
+    if (!rowButton || !appid) {
+      return;
+    }
+    if (row.classList.contains("locked-in") && !hideSure) {
+      hideSure = true;
+      refreshHide();
+      return;
+    }
+    /* The row's own button does the saving and the list's bookkeeping; the card waits for its "library:hidden" and then closes.
+     * If that never comes (busy, refused, offline) the person is told, and the card stays. */
+    var replacement = pickAgain;
+    var timer = 0;
+    function finished(event) {
+      if (event.detail && event.detail.appid === appid) {
+        forget();
+        dialog.close();
+        if (replacement) {
+          replacement();
+        }
+      }
+    }
+    function forget() {
+      window.clearTimeout(timer);
+      document.removeEventListener("library:hidden", finished);
+    }
+    hideBtn.disabled = true;
+    document.addEventListener("library:hidden", finished);
+    timer = window.setTimeout(function () {
+      forget();
+      hideBtn.disabled = false;
+      hideSure = false;
+      lockMessage(text.hideError);
+      refreshLock();
+    }, HIDE_WAIT_MS);
+    rowButton.click();
+  });
 
   lockBtn.addEventListener("click", function () {
     if (!lockRow || !/^\d+$/.test(lockAppid) || lockBtn.disabled) {
@@ -359,6 +428,8 @@
     lockRow = li;
     lockAppid = appid;
     lockSure = false;
+    hideSure = false;
+    hideBtn.disabled = false;
     lockNote.hidden = true;
     refreshLock();
     links.replaceChildren();
@@ -386,8 +457,56 @@
     }
     dialog.showModal();
     if (/^\d+$/.test(appid)) {
+      startLoading();
       loadDetails(appid);
     }
+  }
+
+  /* ---- the loading screen ---- */
+
+  /* How many of the first screenshots the card waits for (the ones the strip shows without scrolling), and the longest it makes anybody wait. */
+  var GATE_THUMBS = 4;
+  var GATE_TIMEOUT_MS = 8000;
+  /* What the loading screen is still waiting for, or null when it is not up.
+     A new card makes a new object, so a late picture for the old card changes nothing. */
+  var gate = null;
+  var stopRain = null;
+
+  function startLoading() {
+    stopLoading();
+    var mine = { details: false, thumbs: 0, timer: 0 };
+    gate = mine;
+    loading.hidden = false;
+    stopRain = window.MatrixRain ? window.MatrixRain.start(rainCanvas) : null;
+    mine.timer = window.setTimeout(function () {
+      if (gate === mine) {
+        stopLoading();
+      }
+    }, GATE_TIMEOUT_MS);
+  }
+
+  function stopLoading() {
+    if (gate) {
+      window.clearTimeout(gate.timer);
+      gate = null;
+    }
+    if (stopRain) {
+      stopRain();
+      stopRain = null;
+    }
+    loading.hidden = true;
+  }
+
+  /* Called whenever something it waits for may have finished: the answer (success or failure), a screenshot, the cover.
+   * The cover is judged by the page itself: shown, or the "no cover" box shown; neither means a picture is still on its way. */
+  function checkLoading(mine) {
+    if (!mine || gate !== mine || !mine.details || mine.thumbs > 0) {
+      return;
+    }
+    if (cover.hidden && coverEmpty.hidden) {
+      return;
+    }
+    stopLoading();
   }
 
   /* ---- the cover ---- */
@@ -400,6 +519,7 @@
       cover.removeAttribute("src");
       coverEmpty.textContent = text.noCover;
       coverEmpty.hidden = false;
+      checkLoading(gate);
       return;
     }
     cover.dataset.generation = String(generation);
@@ -432,6 +552,7 @@
       cover.hidden = false;
       coverEmpty.hidden = true;
       coverWorked[appidShown] = cover.src;
+      checkLoading(gate);
     }
   });
   cover.addEventListener("error", function () {
@@ -623,11 +744,27 @@
       );
       var image = document.createElement("img");
       image.alt = "";
-      image.loading = "lazy";
+      /* The first few are waited for by the loading screen, so they are fetched at once; the rest stay lazy. */
+      var waited = gate && index < GATE_THUMBS ? gate : null;
+      var settled = false;
+      function finish() {
+        if (waited && !settled) {
+          settled = true;
+          waited.thumbs -= 1;
+          checkLoading(waited);
+        }
+      }
+      if (waited) {
+        waited.thumbs += 1;
+      }
+      image.loading = waited ? "eager" : "lazy";
       image.decoding = "async";
+      image.addEventListener("load", finish);
       image.addEventListener("error", function () {
         if (image.src !== url) {
           image.src = url;
+        } else {
+          finish();
         }
       });
       image.src = thumbUrl(url);
@@ -1238,8 +1375,17 @@
   }
 
   function loadDetails(appid) {
+    var waiting = gate;
+    /* The answer is in (or has failed): the loading screen no longer waits for it, only for what it started (cover, screenshots). */
+    function answered() {
+      if (waiting && gate === waiting) {
+        waiting.details = true;
+        checkLoading(waiting);
+      }
+    }
     if (answers[appid]) {
       fillDetails(answers[appid]);
+      answered();
       return;
     }
     var mine = generation;
@@ -1257,11 +1403,13 @@
         answers[appid] = data;
         if (mine === generation) {
           fillDetails(data);
+          answered();
         }
       })
       .catch(function (failure) {
         if (mine === generation) {
           showNote(failure === 503 ? text.unavailable : text.failed);
+          answered();
         }
       });
   }
@@ -1400,6 +1548,7 @@
   /* Whatever closes the card (button, Escape), an answer still on its way is for a card nobody is looking at. */
   dialog.addEventListener("close", function () {
     generation += 1;
+    stopLoading();
   });
 
   /* A click on the dimmed page around the card closes it, like the Close button.
