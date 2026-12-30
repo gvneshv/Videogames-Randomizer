@@ -16,6 +16,7 @@ Games are persisted in PostgreSQL (behind PgBouncer), in development as well as 
 - **Game card.** Click a game: cover, platform badges, Steam Deck status and ProtonDB tier, Metacritic (the PC score that Steam gives, marked with a PC pictogram), PEGI rating (shown as the official-style mark),
   DLC and links to outside references. Optional content warnings (shown only when `DOESTHEDOGDIE_API_KEY` is set) come from DoesTheDogDie.com (spiders, snakes and other phobias, for example ghosts, clowns, dolls and mannequins),
   cached for 30 days because their terms limit how long we may keep them.
+  The card shows falling characters while it loads and has a Hide button; a game hidden from a random pick is replaced by a new pick at once.
 - **Look.** Three colour themes (`midnight` dark, `console` light, and a secret `neon` unlocked by the Konami code), a per-user collage wallpaper made from your covers, animated counters and row animations
   (they respect "reduce motion"), and a landing page for signed-out visitors.
 - **Account.** Settings page with the account ID, signed-in devices (sessions) you can end, a copy of your data and self-service deletion. The Terms of Service and Privacy Policy are served at `/tos` and `/privacy`.
