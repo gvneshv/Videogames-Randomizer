@@ -3,30 +3,27 @@
 What is decided, what is next and what is still only an idea. Written for the owner and for a future contributor or chat session; keep it short and move items out when they ship.
 Order inside a section is the owner's order unless said otherwise.
 
-## Next
+## Next, in the owner's order
 
-Nothing is in progress; the owner picks from Planned.
+1. **Achievement `rattle`** (the PEGI/phobia joke), decided meaning: "completed a game rated PEGI 3 or 7". PEGI is known only for games whose card was opened, so the rating is fetched when a game is completed (best effort),
+   and like every achievement it stays once earned. The achievement `broke` is dropped (an empty Steam library cannot be told from a private one). The black one-colour picture is the owner's to supply.
+2. **Price refresh** when the wishlist page opens.
+3. **Landing tagline font**: Marck Script stays; delete the other two script faces (Great Vibes, Rampart One: files, `@font-face`, `font-src` if listed, `NOTICE`, the OFL texts, tests that pin fonts).
 
 ## At the end, on purpose
 
-Both wait until everything else is settled, so that nothing has to be redone.
+The owner's part first (landing screenshots), then in this order. Each waits until everything before it is settled, so that nothing has to be redone.
 
-1. **Landing page screenshots** (`pick.png` and the others): retaken last, once the app looks final. The page itself and its wording are done.
+1. **Landing page screenshots** (`pick.png` and the others): retaken by the owner once the app looks final. The page itself and its wording are done.
    Later, once the domain is known: a page description and a social preview image.
 2. **Ukrainian UI** (`<html lang="uk">`) and other languages: the animation word lists are already per language (`static/words/<lang>/`); the rest of the text is still English only.
 3. **First real deployment**: the production stack (Nginx with TLS and HSTS, PgBouncer, backups, log rotation) is built and has run against real uvicorn and PostgreSQL, but never on a real host. `docs/DEPLOYMENT.md` has the steps and the acceptance list.
 
-## Planned
-
-- **Achievement `rattle`** (the PEGI/phobia joke): the definition is the owner's to choose; see the options in the chat of 2026-12-31 (PEGI is known only for games whose card was opened, so "no 18+ game in the library" cannot be measured).
-  The achievement `broke` is dropped (an empty Steam library cannot be told from a private one). Black one-colour pictures are the owner's to supply.
-- **Series order** (idea, awaiting the owner's go): a game whose earlier part is owned and not completed is not offered by the randomizer.
-  Needs a table of who follows whom (filled by hand with a helper script, perhaps suggested by IGDB), the pool rule, a note on the card and a way to switch it off. Not built.
-- **Landing tagline font**: three script faces are in (Marck Script is the default); pick one and delete the other two.
-- **Price refresh** when the wishlist page opens.
-
 ## Ideas, not decided
 
+- **Series order, postponed (maybe dropped).** The idea: never offer part 2 while part 1 is owned and not completed. The owner's second thought: many people do not own, or do not want, the earlier parts (a game received as a gift, say),
+  so any rule that blocks a game would be wrong for them. No API says "needs the previous part" (IGDB, RAWG and Steam franchise data only say "same series"), so it would also need hand-kept links. If it ever returns,
+  the safest form is a NOTE on the card ("part of a series; an earlier part is in your library") and never a block, perhaps with the links kept by hand and a daily e-mail about new franchises.
 - Choosing the random pool by genre, single-player, controller support and so on: the data exists only for games whose card was opened, so it would need a crawl of every library game's store page (rate limited) first.
 
 ## Known small things
