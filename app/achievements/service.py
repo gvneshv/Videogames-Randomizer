@@ -27,7 +27,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.achievements.catalogue import BY_KEY, CHOSEN_ONE_KEPT_PROMISES, FAMILIES, Family
-from app.db.models import User, UserAchievement, UserAchievementStep, UserGame, WishlistGame
+from app.db.models import GameDetails, User, UserAchievement, UserAchievementStep, UserGame, WishlistGame
+
+#: The PEGI ratings (as Steam words them) that make a completed game count for "rattle".
+YOUNG_PEGI = ("3", "7")
 
 
 def utcnow() -> datetime.datetime:
@@ -61,7 +64,8 @@ def counters(db: Session, steamid: str, now: datetime.datetime | None = None) ->
     """What each counted family counts, for this person, as of now.
 
     `library` counts every game of theirs, hidden ones too (a hidden game is still in their Steam library);
-    `completed` is the games ticked completed.
+    `completed` is the games ticked completed;
+    `completed_young` is those of them whose stored age rating is in `YOUNG_PEGI` (a game whose rating was never stored is not counted here).
     """
     now = now or utcnow()
     user = db.get(User, steamid)
@@ -69,16 +73,40 @@ def counters(db: Session, steamid: str, now: datetime.datetime | None = None) ->
         return {}
     in_library = db.scalar(select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid)) or 0
     completed = db.scalar(select(func.count()).select_from(UserGame).where(UserGame.steamid == steamid, UserGame.completed.is_(True))) or 0
+    completed_young = db.scalar(
+        select(func.count())
+        .select_from(UserGame)
+        .join(GameDetails, GameDetails.appid == UserGame.appid)
+        .where(UserGame.steamid == steamid, UserGame.completed.is_(True), GameDetails.info["page"]["pegi"].as_string().in_(YOUNG_PEGI))
+    ) or 0
     on_wishlist = db.scalar(select(func.count()).select_from(WishlistGame).where(WishlistGame.steamid == steamid)) or 0
     return {
         "promises_kept": user.promises_kept,
         "promises_broken": user.promises_broken,
         "completed": completed,
+        "completed_young": completed_young,
         "library": in_library,
         "wishlist": on_wishlist,
         "years": years_with_us(user.created_at, now),
         "cooldown_hits": user.cooldown_hits,
     }
+
+
+def completed_without_rating(db: Session, steamid: str, appids: Sequence[int]) -> list[int]:
+    """The games among `appids` that this person has completed and for which no age rating answer is stored (so it is worth asking Steam).
+
+    "No rating" as an answer from Steam is an answer: a stored store page whose `pegi` is None is not asked about again.
+    Only the person's own completed games come back, so an arbitrary appid in a request costs no call to Steam and earns nothing.
+    """
+    if not appids:
+        return []
+    rows = db.execute(
+        select(UserGame.appid, GameDetails.info)
+        .outerjoin(GameDetails, GameDetails.appid == UserGame.appid)
+        .where(UserGame.steamid == steamid, UserGame.appid.in_(appids), UserGame.completed.is_(True))
+        .order_by(UserGame.appid)
+    )
+    return [appid for appid, info in rows if "pegi" not in ((info or {}).get("page") or {})]
 
 
 def evaluate(values: Mapping[str, float]) -> dict[str, int]:

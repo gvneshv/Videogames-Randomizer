@@ -68,6 +68,18 @@ def _fresh_rate_limits():
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _no_store_page_on_completion(monkeypatch):
+    """Completing a game may ask Steam's store for its age rating (routers/library.py, "rattle").
+    Off for every test, which would otherwise try the real network; the tests of that lookup put their own stand-in over this one."""
+    from app.routers import library  # imported here, like the limiter above
+
+    async def nothing(appid):
+        return None
+
+    monkeypatch.setattr(library, "get_store_page", nothing)
+
+
 @pytest.fixture
 def accept_terms():
     """Return a function that makes a TestClient do what a browser does when the terms box is ticked and "Sign in through Steam" is pressed: it ends up with the cookie that says so.

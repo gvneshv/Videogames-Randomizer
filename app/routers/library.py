@@ -24,7 +24,7 @@ from app.db import crud
 from app.db.session import get_db, run_db
 from app.ratelimit import COMPLETED_LIMIT, HIDDEN_LIMIT, INCLUSION_LIMIT, LOCK_LIMIT, REFRESH_LIMIT, limiter
 from app.routers.common import CurrentSteamId, refresh_persona_name
-from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_wishlist
+from app.steam.client import SteamUnavailableError, WishlistAccessError, get_owned_games, get_store_items, get_store_page, get_wishlist
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,12 @@ router = APIRouter()
 # At most this many library syncs run at once in THIS worker process; see Settings.max_concurrent_syncs.
 # Created at import time, which is fine: since Python 3.10 a Semaphore only binds to an event loop when it actually has to wait.
 _sync_slots = asyncio.Semaphore(settings.max_concurrent_syncs)
+
+
+#: The "rattle" age-rating lookup at completion: at most this many games of one request are asked about, and the completion waits no longer than this for them.
+# The page completes one game at a time; the cap is for a hand-made request, and Steam's store endpoint is rate limited.
+PEGI_LOOKUPS_PER_REQUEST = 3
+PEGI_WAIT_SECONDS = 3.0
 
 
 class InclusionChanges(BaseModel):
@@ -80,6 +86,28 @@ async def _fetch_wishlist(db: Session, steamid: str) -> str | None:
         logger.warning("Steam would not show a wishlist (eresult %s)", error.eresult)
         return "unreadable"
     return "truncated" if result.truncated else None
+
+
+async def _notice_young_rating(db: Session, steamid: str, appids: list[int]) -> None:
+    """Award "rattle" for a just-completed game whose age rating is not stored yet (stored ratings are counted by achievements.counters).
+
+    A rating is stored only once somebody has opened the game's card, so without this most completions would never be noticed.
+    Best effort: get_store_page never raises, and a slow Steam is abandoned after PEGI_WAIT_SECONDS; the completion is already saved by then.
+    The answer is not stored (a card row needs more than the store page gives), only the badge it earns.
+    The wait happens before the reply on purpose: the page reads the achievements right after it, so the notice appears with the completion.
+    """
+    if not appids or await run_db(achievements.holds, db, steamid, "rattle"):
+        return
+    unrated = await run_db(achievements.completed_without_rating, db, steamid, appids)
+    if not unrated:
+        return
+    try:
+        async with asyncio.timeout(PEGI_WAIT_SECONDS):
+            pages = await asyncio.gather(*(get_store_page(appid) for appid in unrated[:PEGI_LOOKUPS_PER_REQUEST]))
+    except TimeoutError:
+        return
+    if any(page is not None and page["pegi"] in achievements.YOUNG_PEGI for page in pages):
+        await run_db(achievements.award, db, steamid, {"rattle": 1})
 
 
 @router.post("/games/refresh")
@@ -195,6 +223,7 @@ async def update_completed(request: Request, changes: CompletedChanges, steamid:
     updated += await run_db(crud.set_completed, db, steamid, changes.uncomplete, False)
     pool_size = await run_db(crud.count_included, db, steamid)
     kept, _broken = await run_db(crud.get_promises, db, steamid)
+    await _notice_young_rating(db, steamid, changes.complete)
     return {"updated": updated, "pool_size": pool_size, "released": released, "kept": kept}
 
 

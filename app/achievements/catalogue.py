@@ -153,6 +153,15 @@ FAMILIES: tuple[Family, ...] = (
         ],
     ),
     _years(),
+    # A game for small children beaten (service.YOUNG_PEGI).
+    # Counted from the stored age ratings; routers/library.py also awards it at the moment of completion for a game whose card was never opened.
+    # The picture is a stand-in (a copy of the doll) until the owner draws the rattle: replace rattle.png, nothing else.
+    _family(
+        "rattle",
+        "completed_young",
+        None,
+        [(1, "rattle", "Can I play, Mommy?", "A game rated PEGI 3 or 7 is beaten. Finally, a fair fight: me against a difficulty curve built for a seven-year-old.")],
+    ),
     # The badges below are handed out by an event, not by a count: `counter` is None and `service.grant` gives them (except the cooldown one, which counts presses).
     _family("first_pick", None, None, [(1, "jewel", "Do I really decide anything?", "Well, try it at least on some site.")]),
     _family("first_folder", None, None, [(1, "statue-of-liberty", "First drug try is always for free", "Amazing! I have inhabited a new addiction.")]),

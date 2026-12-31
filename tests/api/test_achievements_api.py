@@ -1,5 +1,9 @@
 """The achievement endpoints over HTTP, and the places that earn a badge: who may call them, what they answer, and that each hook fires."""
 
+import asyncio
+import time
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, update
@@ -9,9 +13,10 @@ from sqlalchemy.pool import StaticPool
 from app.achievements.catalogue import CHOSEN_ONE_KEPT_PROMISES
 from app.config import settings
 from app.db import crud
-from app.db.models import User
+from app.db.models import GameDetails, User
 from app.db.session import Base, get_db
 from app.main import app
+from app.routers import library
 from app.steam.client import Game as SteamGame
 
 ME = "76561198000000001"
@@ -170,3 +175,145 @@ def test_a_chosen_one_who_cheats_gets_the_deceived_badge_and_the_list_pages_thro
     assert {"chosen_one", "dishonor", "deceived"} <= set(items)
     assert items["deceived"]["name"] == "I was the more deceived"
     assert [step["tier"] for step in items["kept"]["history"]] == list(range(1, items["kept"]["tier"] + 1))
+
+# ---- "rattle": a completed game rated PEGI 3 or 7 ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def store(monkeypatch):
+    """A stand-in for the store website: set `ratings[appid]`, then read `asked` to see which games were looked up."""
+    ratings, asked = {}, []
+
+    async def page(appid):
+        asked.append(appid)
+        return {"pegi": ratings.get(appid)}
+
+    monkeypatch.setattr(library, "get_store_page", page)
+    return SimpleNamespace(ratings=ratings, asked=asked)
+
+
+def _store_rating(db, appid, info):
+    db.add(GameDetails(appid=appid, info=info))
+    db.commit()
+
+
+def _complete(client, *appids):
+    response = client.post("/games/completed", json={"complete": list(appids), "uncomplete": []})
+    assert response.status_code == 200
+    return response
+
+
+@pytest.mark.parametrize(("rating", "earned"), [("3", True), ("7", True), ("12", False), ("16", False), ("18", False), (None, False)])
+def test_completing_a_game_asks_the_store_and_only_pegi_3_and_7_earn_the_rattle(client, store, rating, earned):
+    store.ratings[10] = rating
+
+    _complete(client, 10)
+
+    assert store.asked == [10]
+    assert ("rattle" in _keys_of(client)) is earned
+
+
+@pytest.mark.parametrize(("rating", "earned"), [("3", True), ("7", True), ("12", False), (None, False)])
+def test_a_stored_rating_is_counted_and_not_asked_again(client, db, store, rating, earned):
+    _store_rating(db, 10, {"page": {"pegi": rating}})
+
+    _complete(client, 10)
+
+    assert store.asked == []
+    assert ("rattle" in _keys_of(client)) is earned
+
+
+def test_a_game_completed_before_the_badge_existed_counts_from_its_stored_rating(client, db, store):
+    crud.set_completed(db, ME, [20], True)
+    _store_rating(db, 20, {"page": {"pegi": "3"}})
+
+    assert "rattle" in _keys_of(client)
+
+
+def test_a_stored_rating_of_a_game_that_is_not_completed_earns_nothing(client, db, store):
+    _store_rating(db, 10, {"page": {"pegi": "3"}})
+
+    assert "rattle" not in _keys_of(client)
+
+
+def test_somebody_elses_completion_earns_me_nothing(client, db, store):
+    crud.upsert_owned_games(db, OTHER, [SteamGame(appid=10, name="Game 10")])
+    crud.set_completed(db, OTHER, [10], True)
+    _store_rating(db, 10, {"page": {"pegi": "3"}})
+
+    assert "rattle" not in _keys_of(client)
+
+
+@pytest.mark.parametrize("info", [None, {}, {"page": None}, {"page": {"metacritic": 90}}])
+def test_a_stored_row_without_a_rating_answer_is_asked_about(client, db, store, info):
+    _store_rating(db, 10, info)
+    store.ratings[10] = "3"
+
+    _complete(client, 10)
+
+    assert store.asked == [10] and "rattle" in _keys_of(client)
+
+
+def test_a_game_that_is_not_mine_is_never_looked_up(client, store):
+    store.ratings[999] = "3"
+
+    _complete(client, 999)
+
+    assert store.asked == [] and "rattle" not in _keys_of(client)
+
+
+def test_un_completing_looks_nothing_up(client, store):
+    client.post("/games/completed", json={"complete": [], "uncomplete": [10]})
+
+    assert store.asked == []
+
+
+def test_a_game_completed_and_un_completed_in_one_request_earns_nothing(client, store):
+    """`uncomplete` wins, so there is no completed game to reward."""
+    store.ratings[10] = "3"
+
+    client.post("/games/completed", json={"complete": [10], "uncomplete": [10]})
+
+    assert store.asked == [] and "rattle" not in _keys_of(client)
+
+
+def test_holding_the_rattle_already_costs_no_more_calls(client, store):
+    store.ratings[10] = "3"
+    _complete(client, 10)
+
+    _complete(client, 20)
+
+    assert store.asked == [10]
+
+
+def test_one_request_looks_up_a_bounded_number_of_games(client, db, store):
+    crud.upsert_owned_games(db, ME, [SteamGame(appid=n, name=f"Game {n}") for n in (30, 40, 50)])
+
+    _complete(client, 10, 20, 30, 40, 50)
+
+    assert store.asked == [10, 20, 30]
+
+
+def test_a_store_that_does_not_answer_leaves_the_completion_alone(client, monkeypatch):
+    async def silent(appid):
+        return None
+
+    monkeypatch.setattr(library, "get_store_page", silent)
+
+    assert _complete(client, 10).json()["pool_size"] == 1
+    assert "rattle" not in _keys_of(client)
+
+
+def test_a_slow_store_is_abandoned_and_the_completion_still_succeeds(client, monkeypatch):
+    async def slow(appid):
+        await asyncio.sleep(30)
+        return {"pegi": "3"}
+
+    monkeypatch.setattr(library, "get_store_page", slow)
+    monkeypatch.setattr(library, "PEGI_WAIT_SECONDS", 0.05)
+    started = time.monotonic()
+
+    assert _complete(client, 10).json()["pool_size"] == 1
+
+    assert time.monotonic() - started < 10
+    assert "rattle" not in _keys_of(client)

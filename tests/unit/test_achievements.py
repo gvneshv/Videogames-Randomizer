@@ -78,7 +78,7 @@ def test_evaluate_gives_the_highest_step_reached(values, expected):
 
 
 def test_evaluate_ignores_families_without_a_counter():
-    reached = service.evaluate({name: 10_000 for name in ("promises_kept", "promises_broken", "completed", "library", "wishlist", "years", "cooldown_hits")})
+    reached = service.evaluate({name: 10_000 for name in ("promises_kept", "promises_broken", "completed", "library", "wishlist", "completed_young", "years", "cooldown_hits")})
     assert "first_pick" not in reached and "first_folder" not in reached and "konami" not in reached
     assert reached["impatient"] == 1
 
