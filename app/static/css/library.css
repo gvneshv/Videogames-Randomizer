@@ -160,7 +160,10 @@
  * (cover and badges on the left, the rest on the right) that scrolls its right side, never the page.
  * Colours come from theme tokens only.
  * A badge never relies on colour alone: its mark (tick, scales, slash, or greyed out) and its words say the same. */
-.dialog.game-card { width: min(72rem, calc(100vw - 2rem)); height: min(46rem, calc(100dvh - 2rem)); overflow: hidden; }
+/* As big as the window allows, up to 80 x 64 rem: the left column (cover, badges, the open content warnings) needs about 54 rem for the heaviest game measured,
+ * which fits on any
+ * screen from about 900 px high; below that the column scrolls, and the cover shrinks with the window's height (see .gc-cover-box) to postpone it. */
+.dialog.game-card { width: min(80rem, calc(100vw - 2rem)); height: min(64rem, calc(100dvh - 2rem)); overflow: hidden; }
 /* A light that slides round the card's border, as in docs/theme-preview.html:
  * the border is a conic gradient whose start angle is animated (an @property so the browser can animate the angle), seen only through the 3px border;
  * the padding box is the dialog's own surface.
@@ -189,7 +192,7 @@
 .gc-sprite { position: absolute; }
 /* The cover's box keeps its tall shape while the image loads, and when there is no image at all, so nothing jumps.
  * A tall cover fills it; the wide store header (the fallback) is shown whole, centred. */
-.gc-side .gc-cover-box { width: min(100%, 14rem); margin-inline: auto; }
+.gc-side .gc-cover-box { width: min(100%, 14rem, 30dvh); margin-inline: auto; }
 .gc-cover-box { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 3; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
 .gc-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gc-cover[data-kind="wide"] { height: auto; object-fit: contain; }

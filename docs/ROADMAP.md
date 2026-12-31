@@ -5,17 +5,29 @@ Order inside a section is the owner's order unless said otherwise.
 
 ## Next
 
-1. **Landing page: the owner's parts** (the page itself is built: `templates/landing.html`).
-   Still to come: the owner's own wording for the hero sentence, and a new `pick.png` now that the game card has its info section.
+Nothing is in progress; the owner picks from Planned.
+
+## At the end, on purpose
+
+Both wait until everything else is settled, so that nothing has to be redone.
+
+1. **Landing page screenshots** (`pick.png` and the others): retaken last, once the app looks final. The page itself and its wording are done.
    Later, once the domain is known: a page description and a social preview image.
-2. **Ukrainian UI** (`<html lang="uk">`): the animation word lists are already per language (`static/words/<lang>/`); the rest of the text is still English only.
+2. **Ukrainian UI** (`<html lang="uk">`) and other languages: the animation word lists are already per language (`static/words/<lang>/`); the rest of the text is still English only.
+3. **First real deployment**: the production stack (Nginx with TLS and HSTS, PgBouncer, backups, log rotation) is built and has run against real uvicorn and PostgreSQL, but never on a real host. `docs/DEPLOYMENT.md` has the steps and the acceptance list.
 
 ## Planned
 
-- **Achievements still to add:** `rattle` (the PEGI/phobia joke) and `broke`: "broke" needs to tell an empty Steam library from a private one, and `GetOwnedGames` answers the same empty list for both, so it stays out until that can be told apart.
-  Black one-colour pictures for them are the owner's to supply.
+- **Achievement `rattle`** (the PEGI/phobia joke): the definition is the owner's to choose; see the options in the chat of 2026-12-31 (PEGI is known only for games whose card was opened, so "no 18+ game in the library" cannot be measured).
+  The achievement `broke` is dropped (an empty Steam library cannot be told from a private one). Black one-colour pictures are the owner's to supply.
+- **Series order** (idea, awaiting the owner's go): a game whose earlier part is owned and not completed is not offered by the randomizer.
+  Needs a table of who follows whom (filled by hand with a helper script, perhaps suggested by IGDB), the pool rule, a note on the card and a way to switch it off. Not built.
 - **Landing tagline font**: three script faces are in (Marck Script is the default); pick one and delete the other two.
 - **Price refresh** when the wishlist page opens.
+
+## Ideas, not decided
+
+- Choosing the random pool by genre, single-player, controller support and so on: the data exists only for games whose card was opened, so it would need a crawl of every library game's store page (rate limited) first.
 
 ## Known small things
 
