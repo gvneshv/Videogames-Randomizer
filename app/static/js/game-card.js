@@ -44,8 +44,9 @@
  * with no card on the page (or no <dialog> support) nobody cancels it and the plain dialog is used as before.
  * A card opened by a pick says why at the top ("You're playing..." / "Next I'm buying") and has a "Pick again" button.
  *
- * Loading screen: until the card has everything it shows on its own (the answer, the cover, the first screenshots), falling characters cover the card's body
- * (js/matrix-rain.js; the buttons stay usable).
+ * Loading screen: until the card has everything it shows on its own (the answer, the cover, the first screenshots), falling characters cover the whole card,
+ * buttons included (js/matrix-rain.js; the `is-loading` class also holds the border light still, it starts going round when the card is ready).
+ * Esc still closes it.
  * The content-warnings field is not waited for: it has its own loader and its own button.
  * A timer (GATE_TIMEOUT_MS) opens the card anyway, so a picture that never arrives cannot keep the person out.
  *
@@ -477,6 +478,7 @@
     var mine = { details: false, thumbs: 0, timer: 0 };
     gate = mine;
     loading.hidden = false;
+    dialog.classList.add("is-loading");
     stopRain = window.MatrixRain ? window.MatrixRain.start(rainCanvas) : null;
     mine.timer = window.setTimeout(function () {
       if (gate === mine) {
@@ -495,6 +497,7 @@
       stopRain = null;
     }
     loading.hidden = true;
+    dialog.classList.remove("is-loading");
   }
 
   /* Called whenever something it waits for may have finished: the answer (success or failure), a screenshot, the cover.

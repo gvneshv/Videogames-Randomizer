@@ -446,9 +446,6 @@
                 data-strip-prev="Show earlier screenshots" data-strip-next="Show more screenshots"
                 data-shot-prev="Previous screenshot" data-shot-next="Next screenshot" data-shot-close="Close the larger view">
             {{ platform_sprite() }}
-            {# .gc-body holds the layout and, on top of it while the card loads, the falling-characters screen (js/matrix-rain.js, game-card.js).
-                Decoration only. #}
-            <div class="gc-body">
             <div class="gc-layout">
                 <aside class="gc-side">
                     <div class="gc-cover-box">
@@ -495,8 +492,6 @@
                     <ul class="card-links" id="game-card-links"></ul>
                 </div>
             </div>
-            <div class="gc-loading" id="game-card-loading" aria-hidden="true" hidden><canvas id="game-card-rain"></canvas></div>
-            </div>
             {# Outside the scrolling layout, so Close is always in view. #}
             <div class="dialog-actions">
                 <button type="button" class="btn" id="game-card-hide" hidden>Hide this game</button>
@@ -504,6 +499,9 @@
                 <button type="button" class="btn btn-primary" id="game-card-again" hidden>Pick again</button>
                 <button type="button" class="btn" id="game-card-close">Close</button>
             </div>
+            {# The falling-characters screen (js/matrix-rain.js, game-card.js): the last child, laid over the whole card up to its border, buttons included.
+                Decoration only. #}
+            <div class="gc-loading" id="game-card-loading" aria-hidden="true" hidden><canvas id="game-card-rain"></canvas></div>
         </dialog>
         {# The "other" badge's pop-up: one badge per creature, filled by the script.
         A second modal on top of the card, like the larger view below. #}

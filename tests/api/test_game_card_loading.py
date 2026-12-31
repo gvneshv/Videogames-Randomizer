@@ -74,17 +74,17 @@ def _card(client) -> tuple[str, str]:
 # ---- the markup ------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_loading_screen_covers_the_body_of_the_card_but_not_its_buttons(client):
+def test_the_loading_screen_is_the_last_child_of_the_card_and_covers_all_of_it(client):
     html, dialog = _card(client)
-    body_start = dialog.index('<div class="gc-body">')
-    layout = dialog.index('<div class="gc-layout">')
-    screen = dialog.index('id="game-card-loading"')
     actions = dialog.index('<div class="dialog-actions">')
-    assert body_start < layout < screen < actions, "the screen is a sibling after the layout, inside the body, and the buttons are outside it"
+    screen = dialog.index('id="game-card-loading"')
+    assert actions < screen, "after the buttons row, so it is painted over it"
+    assert "gc-body" not in dialog, "no inner wrapper that would leave a margin around the screen"
     tag = re.search(r'<div class="gc-loading"[^>]*>', dialog)
     assert tag and 'aria-hidden="true"' in tag.group(0) and re.search(r"\shidden(?=[\s>])", tag.group(0)), "decoration only, and off until a card loads"
     assert '<canvas id="game-card-rain"></canvas>' in dialog
     assert "role=" not in tag.group(0) and "aria-live" not in tag.group(0), "a screen reader is not told about decoration"
+    assert dialog.rstrip().endswith("</div>") and dialog.rstrip().rsplit("<div", 1)[1].startswith(' class="gc-loading"')
 
 
 def test_the_rain_script_comes_before_the_card_script(client):
@@ -103,13 +103,23 @@ def test_the_hide_button_is_in_the_actions_row_starts_hidden_and_has_its_texts(c
         assert attribute in dialog
 
 
-def test_the_loading_screen_css_sits_on_top_of_the_body_and_has_no_colour_of_its_own():
+def test_the_loading_screen_css_covers_the_whole_card_and_has_no_colour_of_its_own():
     rule = re.search(r"\.gc-loading \{([^}]*)\}", LIBRARY_CSS)
     assert rule
     body = rule.group(1)
     assert "position: absolute" in body and "inset: 0" in body and "z-index" in body and "background: var(--matrix-bg)" in body
-    assert re.search(r"\.gc-body \{[^}]*position: relative", LIBRARY_CSS)
-    assert re.search(r"\.gc-loading\[hidden\] \{ display: none; \}", LIBRARY_CSS), "display:absolute must not beat the hidden attribute"
+    assert re.search(r"\.gc-loading\[hidden\] \{ display: none; \}", LIBRARY_CSS), "display must not beat the hidden attribute"
+
+
+def test_while_loading_the_buttons_are_out_of_sight_and_the_border_light_stands_still():
+    assert re.search(r"\.dialog\.game-card\.is-loading \{ animation: none; \}", LIBRARY_CSS)
+    assert re.search(r"\.dialog\.game-card\.is-loading \.dialog-actions \{ visibility: hidden; \}", LIBRARY_CSS)
+    assert has('dialog.classList.add("is-loading");', 'dialog.classList.remove("is-loading");')
+
+
+def test_the_card_has_one_fixed_height_so_nothing_resizes_while_it_loads():
+    rule = re.search(r"\.dialog\.game-card \{ width:[^}]*\}", LIBRARY_CSS)
+    assert rule and re.search(r"[^-]height: min\(", rule.group(0)) and "max-height" not in rule.group(0)
 
 
 # ---- the colours -----------------------------------------------------------------------------------------------------------------
