@@ -18,8 +18,11 @@ The owner's part first (landing screenshots), then in this order. Each waits unt
 
 ## Ideas, not decided
 
-- **Wishlist prices in the visitor's currency.** `GetItems` takes a `country_code` (the app fixes it to `US`). It needs: a store country the person picks in Settings (US by default), a table of prices per game AND country
-  (today one price per game is shared by everyone), a migration, the privacy policy and export map, and Steam's own formatted price text so no currency rules live here. First run `scripts/probe_prices.py --country UA` to see the real answer.
+- **Wishlist prices in the visitor's currency.** `GetItems` takes a `country_code` (the app fixes it to `US`). A probe (`scripts/probe_prices.py --country UA`, 2027-01-02) returned real hryvnia with the same field names as for the US,
+  including Steam's own formatted text, so the existing parser fits and no currency rules need to live here.
+  The country is chosen in this order: the person's choice in Settings; else `loccountrycode` from their Steam profile (`GetPlayerSummaries`, already called for the display name; present only if they set it on a public profile);
+  else the region in the browser's language (`uk-UA` gives `UA`); else `US`. No IP geolocation: it would mean handling more personal data.
+  It needs: the country on the user, a table of prices per game AND country (today one price per game is shared by everyone), a migration, and the privacy policy and export map.
 - **Series order, postponed (maybe dropped).** The idea: never offer part 2 while part 1 is owned and not completed. The owner's second thought: many people do not own, or do not want, the earlier parts (a game received as a gift, say),
   so any rule that blocks a game would be wrong for them. No API says "needs the previous part" (IGDB, RAWG and Steam franchise data only say "same series"), so it would also need hand-kept links. If it ever returns,
   the safest form is a NOTE on the card ("part of a series; an earlier part is in your library") and never a block, perhaps with the links kept by hand and a daily e-mail about new franchises.
