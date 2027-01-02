@@ -1,7 +1,9 @@
-"""Interface translations: one flat JSON file per language, looked up by key.
+"""Interface translations: flat JSON files, one folder per language and one file per area of the site, looked up by key.
 
-`en.json` and `uk.json` sit next to this module and are meant to be edited by hand: change the text, never the key.
-Both must have the same keys and the same `{placeholders}` (tests/unit/test_translate.py), so a missing translation fails the tests instead of reaching a visitor.
+`en/` and `uk/` sit next to this module and are meant to be edited by hand: change the text, never the key.
+A file holds the keys that start with its name ("landing.json" holds "landing.*"), so a key says where its text lives.
+Both languages must have the same keys and the same `{placeholders}` (tests/unit/test_translate.py),
+so a missing translation fails the tests instead of reaching a visitor.
 The files hold plain text only. Markup (a link, say) is passed in as a placeholder value by the template, so nobody editing a translation can break the HTML.
 The files are read once, at start: restart the server after editing them.
 """
@@ -20,9 +22,15 @@ DEFAULT_LANGUAGE = "en"
 LANGUAGE_COOKIE = "lang"
 LANGUAGE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 
-CATALOGUES: dict[str, dict[str, str]] = {
-    code: json.loads((Path(__file__).resolve().parent / f"{code}.json").read_text(encoding="utf-8")) for code in LANGUAGES
-}
+def _load(language: str) -> dict[str, str]:
+    """All of a language's files as one mapping."""
+    catalogue: dict[str, str] = {}
+    for path in sorted((Path(__file__).resolve().parent / language).glob("*.json")):
+        catalogue.update(json.loads(path.read_text(encoding="utf-8")))
+    return catalogue
+
+
+CATALOGUES: dict[str, dict[str, str]] = {code: _load(code) for code in LANGUAGES}
 
 
 def _from_accept_language(header: str) -> str | None:

@@ -149,3 +149,12 @@ def test_every_theme_defines_all_nine_tier_colours_and_the_design_doc_lists_them
             block = re.search(rf'\[data-theme="{theme_block}"\][^{{]*\{{(.*?)\n\}}', THEMES, re.S)
             assert block
             assert f"--tier-{level}: {value};" in block.group(1), (theme_block, level)
+
+
+def test_the_toast_sits_in_the_bottom_right_corner_on_a_wide_screen_and_centered_on_a_phone():
+    """Centered at the bottom it lay over the footer's text and was easy to miss."""
+    app_css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
+
+    assert "left: 50%;" in app_css.split(".toast {")[1].split("}")[0]
+    assert "@media (min-width: 52.01rem) {\n    .toast { left: auto; right: 1rem; bottom: 1rem; transform: none; }" in app_css
+

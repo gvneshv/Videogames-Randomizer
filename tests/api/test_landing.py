@@ -73,7 +73,7 @@ def test_the_headings_use_the_pixel_face_and_the_page_is_wide(client):
     css = client.get("/static/css/landing.css").text
 
     assert ".landing h1, .landing h2 { font-family: var(--font-pixel);" in css
-    assert "width: min(100%, 80rem)" in css
+    assert "width: min(100%, 84rem)" in css
     assert 'mask: url("/static/img/brush-title.png")' in css and "background: var(--color-accent)" in css
 
 

@@ -11,7 +11,7 @@
 
 .shell.landing { height: auto; min-height: 100dvh; }
 /* More specific than app.css's `.workspace:not(.has-library) .main-panel`, which would center a 44rem card and scroll inside it. */
-.workspace.landing-page .main-panel { width: min(100%, 80rem); max-height: none; overflow: visible; align-self: start; }
+.workspace.landing-page .main-panel { width: min(100%, 84rem); max-height: none; overflow: visible; align-self: start; }
 
 .landing .theme-control { display: flex; align-items: center; gap: 1rem; }
 .header-login { color: var(--on-bg-text); text-shadow: var(--on-bg-shadow); font-family: var(--font-head); font-weight: 700; white-space: nowrap; }
@@ -61,7 +61,7 @@
 /* A feature is text beside its screenshot, the sides swapping from row to row; without a screenshot the text stands alone, centered. */
 .feature { display: flex; align-items: center; justify-content: center; gap: 2rem; margin-top: 2rem; }
 .feature:nth-of-type(even) { flex-direction: row-reverse; }
-.feature-text { flex: 1 1 0; max-width: 34rem; }
+.feature-text { flex: 1 1 0; max-width: 36rem; }
 .feature-shot { flex: 0 1 auto; max-width: 55%; max-height: 32rem; border: 1px solid var(--color-border); border-radius: 10px; }
 @media (max-width: 40rem) {
     .feature, .feature:nth-of-type(even) { flex-direction: column; gap: 1rem; }

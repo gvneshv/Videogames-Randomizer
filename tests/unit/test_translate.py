@@ -1,5 +1,6 @@
 """The translation files and the lookup (app/i18n)."""
 
+import json
 import re
 from pathlib import Path
 from string import Formatter
@@ -18,6 +19,18 @@ def _placeholders(text: str) -> set[str]:
 
 def _keys_used_by_templates() -> set[str]:
     return {key for path in (APP / "templates").glob("*.html") for key in re.findall(r"""\bt\(\s*['"]([\w.]+)['"]""", path.read_text(encoding="utf-8"))}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_file_holds_the_keys_that_start_with_its_name(language):
+    """So a key names its file, and two files cannot define the same key (the later one would silently win)."""
+    folder = APP / "i18n" / language
+
+    assert {path.name for path in folder.glob("*.json")} == {path.name for path in (APP / "i18n" / "en").glob("*.json")}
+    for path in folder.glob("*.json"):
+        keys = [key for key, _ in json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=list)]
+        assert len(keys) == len(set(keys)), f"{path.name}: a key is written twice"
+        assert all(key.startswith(f"{path.stem}.") for key in keys), path.name
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

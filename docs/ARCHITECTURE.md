@@ -823,7 +823,7 @@ a family with fewer than nine steps spreads them over the scale and always ends 
 
 ## 13. Interface languages
 
-- **Text** lives in `app/i18n/en.json` and `uk.json`: flat `"area.name": "text"` pairs, plain text only, edited by hand. Both files carry the same keys and `{placeholders}`, and the templates use exactly those keys (tests).
+- **Text** lives in `app/i18n/en/` and `uk/`, one file per area (`landing.json` holds the `landing.*` keys): flat `"area.name": "text"` pairs, plain text only, edited by hand. Both languages carry the same keys and `{placeholders}`, and the templates use exactly those keys (tests).
 - **Templates** call `t("key", name=value)` (`routers/common.language_context`). The result is escaped; a link is passed in as a value built by the template.
   A macro imported from another file has no `t` unless imported `with context`.
 - **Which language:** the `lang` cookie (set only by the header's `EN | UA` switch, `routers/language.py`), else the browser's `Accept-Language`, else English. The same code goes into `<html lang>`, which also picks the animation word lists.

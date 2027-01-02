@@ -13,11 +13,13 @@ The owner's part first (landing screenshots), then in this order. Each waits unt
 
 1. **Landing page screenshots** (`pick.png` and the others): retaken by the owner once the app looks final. The page itself and its wording are done.
    Later, once the domain is known: a page description and a social preview image.
-2. **Ukrainian UI** (in progress: mechanism, header, footer and landing page done; next the signed-in app and dialogs, then messages and achievements) and other languages: the text is in `app/i18n/` (`docs/ARCHITECTURE.md`, section 13).
+2. **Ukrainian UI** (in progress: mechanism, header, footer and landing page done; next the signed-in app and dialogs, then messages and achievements) and other languages: the text is in `app/i18n/<language>/` (`docs/ARCHITECTURE.md`, section 13).
 3. **First real deployment**: the production stack (Nginx with TLS and HSTS, PgBouncer, backups, log rotation) is built and has run against real uvicorn and PostgreSQL, but never on a real host. `docs/DEPLOYMENT.md` has the steps and the acceptance list.
 
 ## Ideas, not decided
 
+- **Wishlist prices in the visitor's currency.** `GetItems` takes a `country_code` (the app fixes it to `US`). It needs: a store country the person picks in Settings (US by default), a table of prices per game AND country
+  (today one price per game is shared by everyone), a migration, the privacy policy and export map, and Steam's own formatted price text so no currency rules live here. First run `scripts/probe_prices.py --country UA` to see the real answer.
 - **Series order, postponed (maybe dropped).** The idea: never offer part 2 while part 1 is owned and not completed. The owner's second thought: many people do not own, or do not want, the earlier parts (a game received as a gift, say),
   so any rule that blocks a game would be wrong for them. No API says "needs the previous part" (IGDB, RAWG and Steam franchise data only say "same series"), so it would also need hand-kept links. If it ever returns,
   the safest form is a NOTE on the card ("part of a series; an earlier part is in your library") and never a block, perhaps with the links kept by hand and a daily e-mail about new franchises.
