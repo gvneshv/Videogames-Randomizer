@@ -271,7 +271,7 @@
       function (li) {
         return {
           appid: Number(li.querySelector("input[type=checkbox]").value),
-          name: li.querySelector("label span").textContent.trim(),
+          name: li.querySelector(".game-name").textContent.trim(),
           done: li.classList.contains("completed"),
           rank: Number(li.dataset.rank),
         };
@@ -968,7 +968,7 @@
       }
       inside = new Set(result.data.folder_ids);
     }
-    pickerGame.textContent = li.querySelector("label span").textContent.trim();
+    pickerGame.textContent = li.querySelector(".game-name").textContent.trim();
     pickerNone.hidden = folders.length > 0;
     pickerList.hidden = folders.length === 0;
     var fragment = document.createDocumentFragment();

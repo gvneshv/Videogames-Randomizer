@@ -868,3 +868,11 @@ def test_the_dlc_row_opens_a_pop_up_of_add_ons_and_an_add_on_links_to_its_base_g
     # the address Steam named is tried first, the fixed one only after it failed (or when none was named), and only a Valve host is accepted
     assert has("allowedImage(entry.image) ? entry.image : null, fill(HEADER_URL, { appid: String(entry.appid) }) ].filter(Boolean); image.src = covers.shift();")
     assert has("if (covers.length) {", "image.src = covers.shift();", "image.hidden = true;")
+
+
+def test_the_pop_ups_take_a_games_name_from_the_name_element_not_the_first_span(client):
+    """A row's label also holds the lock mark (a span with only a picture), so "the first span" reads an empty name:
+    the pop-ups then list blank rows and the search matches nothing."""
+    assert 'querySelector("label span")' not in FOLDERS_JS
+    assert FOLDERS_JS.count('li.querySelector(".game-name").textContent.trim()') == 2  # the games pop-up and the picker's title
+    assert re.search(r'<span class="game-name"[^>]*>Game 10</span>', page(client))

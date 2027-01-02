@@ -83,21 +83,20 @@ def test_the_word_font_is_self_hosted_for_latin_and_cyrillic_and_its_licence_shi
     assert "https://" not in FONTS_CSS.split("*/", 1)[1]  # no request to Google Fonts
 
 
-def test_the_landing_tagline_font_is_one_of_the_three_self_hosted_faces_and_their_licences_ship():
+def test_the_landing_tagline_font_is_self_hosted_with_its_licence_and_the_rejected_faces_are_gone():
     fonts = STATIC / "fonts"
     landing = (STATIC / "css" / "landing.css").read_text(encoding="utf-8")
-    chosen = re.search(r'--tagline-font: "([^"]+)";', landing)
-    assert chosen is not None and "font-family: var(--tagline-font)" in landing
-    offered = {"Great Vibes": "great-vibes", "Marck Script": "marck-script", "Rampart One": "rampart-one"}
-    assert chosen.group(1) in offered
-    for family, slug in offered.items():  # all three ship while the choice is open, so switching is one line (and a size)
-        for subset in ("latin", "cyrillic"):  # the phrase may be translated into Ukrainian
-            name = f"{slug}-{subset}-400-normal.woff2"
-            face = rf'font-family: "{family}";[^}}]*url\("\.\./fonts/{name}"\)'
-            assert (fonts / name).is_file() and re.search(face, FONTS_CSS), name
-        assert "SIL Open Font License" in (fonts / f"OFL-{slug}.txt").read_text(encoding="utf-8")
+    assert '--tagline-font: "Marck Script";' in landing and "font-family: var(--tagline-font)" in landing
+    for subset in ("latin", "cyrillic"):  # the phrase may be translated into Ukrainian
+        name = f"marck-script-{subset}-400-normal.woff2"
+        face = rf'font-family: "Marck Script";[^}}]*url\("\.\./fonts/{name}"\)'
+        assert (fonts / name).is_file() and re.search(face, FONTS_CSS), name
+    assert "SIL Open Font License" in (fonts / "OFL-marck-script.txt").read_text(encoding="utf-8")
+    # The two candidates that lost are not served, declared or licensed any more.
+    assert not list(fonts.glob("*great-vibes*")) and not list(fonts.glob("*rampart*"))
+    assert "Great Vibes" not in FONTS_CSS and "Rampart" not in FONTS_CSS
     assert has_in(landing, "@media (max-width: 480px) { :root { --tagline-size: 1.4rem; } }")  # a smaller size on a phone, or the phrase wraps onto five lines
-    assert "font-weight: 700" not in landing.split(".landing-tagline span {", 1)[1].split("}", 1)[0]  # none of them has a bold cut: a bold request would be faked
+    assert "font-weight: 700" not in landing.split(".landing-tagline span {", 1)[1].split("}", 1)[0]  # the face has no bold cut: a bold request would be faked
 
 
 def test_the_script_keeps_its_rules():

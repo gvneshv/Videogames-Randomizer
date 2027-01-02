@@ -3,12 +3,9 @@
 What is decided, what is next and what is still only an idea. Written for the owner and for a future contributor or chat session; keep it short and move items out when they ship.
 Order inside a section is the owner's order unless said otherwise.
 
-## Next, in the owner's order
+## Next
 
-1. **Achievement `rattle`** (the PEGI/phobia joke), decided meaning: "completed a game rated PEGI 3 or 7". PEGI is known only for games whose card was opened, so the rating is fetched when a game is completed (best effort),
-   and like every achievement it stays once earned. The achievement `broke` is dropped (an empty Steam library cannot be told from a private one). The black one-colour picture is the owner's to supply.
-2. **Price refresh** when the wishlist page opens.
-3. **Landing tagline font**: Marck Script stays; delete the other two script faces (Great Vibes, Rampart One: files, `@font-face`, `font-src` if listed, `NOTICE`, the OFL texts, tests that pin fonts).
+Nothing is in progress. What is left is listed below, in order.
 
 ## At the end, on purpose
 
