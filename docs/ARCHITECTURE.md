@@ -820,3 +820,14 @@ a family with fewer than nine steps spreads them over the scale and always ends 
 - **The page:** a strip of round tiles under the buttons (hidden until one is earned); a tile opens a small dialog with the name, text, the step and, for a counted family, the next step and a bar toward it (the next step only).
   The dialog shows when the step was reached and, for a badge with several steps, arrows to the steps already reached (never a locked one; the bar is only on the current step).
   Notices are toasts: badges that arrive together are ONE toast with their names, a single badge is a small card with the name as a header and the description under it; marked seen as soon as they are queued.
+
+## 13. Interface languages
+
+- **Text** lives in `app/i18n/en.json` and `uk.json`: flat `"area.name": "text"` pairs, plain text only, edited by hand. Both files carry the same keys and `{placeholders}`, and the templates use exactly those keys (tests).
+- **Templates** call `t("key", name=value)` (`routers/common.language_context`). The result is escaped; a link is passed in as a value built by the template.
+  A macro imported from another file has no `t` unless imported `with context`.
+- **Which language:** the `lang` cookie (set only by the header's `EN | UA` switch, `routers/language.py`), else the browser's `Accept-Language`, else English. The same code goes into `<html lang>`, which also picks the animation word lists.
+- **Translated so far:** the header, the footer and the landing page. Still English: the signed-in app, settings, dialogs, error pages, server and script messages, achievements.
+- **English on purpose:** the Terms of Service, the Privacy Policy (`<main lang="en">`), the footer's trademark notice, and text that comes from Steam.
+- No plural rules yet: nothing translated so far counts anything. Ukrainian needs three forms, to be added with the first counted string.
+

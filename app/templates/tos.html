@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_legal.html" import contact with context %}
 {% block workspace_class %} legal-page{% endblock %}
+{# English whatever the interface language, so screen readers are told so. #}
+{% block main_attributes %} lang="en"{% endblock %}
 {% block content %}
 <article class="legal">
     {# Plain-language terms for a small personal project in beta. Not a substitute for a lawyer's review before a real launch (see docs/ARCHITECTURE.md, section 9). #}

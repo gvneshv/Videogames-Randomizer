@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="midnight">
+<html lang="{{ lang }}" data-theme="midnight">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,6 +27,14 @@
         <a class="site-title" href="/">{{ site_name }}</a>
         <div class="theme-control">
             {% block header_actions %}{% endblock %}
+            {# The language switch (routers/language.py).
+                Each code is written in its own language, so it can be found whichever one is showing.
+               "UA" is what people look for; the language's real code, used everywhere else, is "uk". #}
+            <nav class="lang-switch" aria-label="{{ t('header.language') }}">
+                <a href="/language/en" lang="en"{% if lang == "en" %} aria-current="true"{% endif %}>EN</a>
+                <span aria-hidden="true">|</span>
+                <a href="/language/uk" lang="uk"{% if lang == "uk" %} aria-current="true"{% endif %}>UA</a>
+            </nav>
             {# Two themes -> a switch. Once the secret theme is unlocked (see theme.js) the switch is hidden and the dropdown takes over.
                Which label shows and where the knob sits is decided purely by CSS from <html data-theme>,
                so it is correct from the first paint (no flash) and can never get out of sync with the theme.
@@ -36,15 +44,15 @@
             <button type="button" id="theme-toggle" class="theme-toggle">
                 <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-knob"></span></span>
                 <span class="theme-toggle-label">
-                    <span class="label-dark">Dark mode</span>
-                    <span class="label-light">Light mode</span>
+                    <span class="label-dark">{{ t("header.dark_mode") }}</span>
+                    <span class="label-light">{{ t("header.light_mode") }}</span>
                 </span>
             </button>
             <label id="theme-picker-label" hidden>
-                <span class="visually-hidden">Theme</span>
-                <select id="theme-picker" class="theme-picker">
-                    <option value="midnight">Dark mode</option>
-                    <option value="console">Light mode</option>
+                <span class="visually-hidden">{{ t("header.theme") }}</span>
+                <select id="theme-picker" class="theme-picker" data-label-neon="{{ t('header.neon_mode') }}">
+                    <option value="midnight">{{ t("header.dark_mode") }}</option>
+                    <option value="console">{{ t("header.light_mode") }}</option>
                 </select>
             </label>
         </div>
@@ -56,7 +64,7 @@
        The grid is the only place that needs to learn about it. #}
     <div class="workspace{% block workspace_class %}{% endblock %}">
         {% block sidebar %}{% endblock %}
-        <main class="panel main-panel">
+        <main class="panel main-panel"{% block main_attributes %}{% endblock %}>
             {% block content %}{% endblock %}
         </main>
         {% block wishlist %}{% endblock %}
@@ -69,21 +77,22 @@
            "2026" is the year of first publication.
            The hidden text tells screen readers about the new tab. #}
         <p class="site-footer-links">
-            <span>{{ site_name }} &copy; 2026 made by <a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv<span class="visually-hidden"> (opens in a new tab)</span></a></span>
+            <span>{{ site_name }} &copy; 2026 {{ t("footer.made_by") }} <a href="https://github.com/gvneshv" target="_blank" rel="noopener">gvneshv<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a></span>
             {% if release_stage %}
                 <span class="site-footer-sep" aria-hidden="true">|</span>
                 <span>{{ release_stage }}</span>
             {% endif %}
             <span class="site-footer-sep" aria-hidden="true">|</span>
-            <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a>
+            <a href="/tos" target="_blank" rel="noopener">{{ t("footer.terms") }}<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a>
             <span class="site-footer-sep" aria-hidden="true">|</span>
-            <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>
+            <a href="/privacy" target="_blank" rel="noopener">{{ t("footer.privacy") }}<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a>
             <span class="site-footer-sep" aria-hidden="true">|</span>
             {# Icons8's free licence asks for a visible link wherever its icons are used (NOTICE, section 3). Keep it on every page. #}
-            <span>Icons by <a href="https://icons8.com" target="_blank" rel="noopener">Icons8<span class="visually-hidden"> (opens in a new tab)</span></a></span>
+            <span>{{ t("footer.icons_by") }} <a href="https://icons8.com" target="_blank" rel="noopener">Icons8<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a></span>
         </p>
         {# Wording is ours, not the owners' (Valve, Apple, Linus Torvalds, ProtonDB) - check it against their current terms before launch. #}
-        <p>
+        {# The trademark notice stays in English in every language, like the legal pages. #}
+        <p lang="en">
             {{ site_name }} is an independent project. It is not affiliated with, endorsed by, or sponsored by Valve Corporation.
             Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.
             Linux is the registered trademark of Linus Torvalds. Mac and macOS are trademarks of Apple Inc.
@@ -96,8 +105,8 @@
     (and the Konami one, with the same data-konami-text line added).
     The data-* attributes hold the user-facing strings. #}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden
-     data-konami-title="Secret unlocked" data-konami-name="30 lives"
-     data-konami-text="The secret Neon theme is now in the theme menu."></div>
+     data-konami-title="{{ t('konami.title') }}" data-konami-name="{{ t('konami.name') }}"
+     data-konami-text="{{ t('konami.text') }}"></div>
 <script src="/static/js/konami.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>

@@ -4,6 +4,7 @@ Kept out of main.py so routers can import them without importing the app itself 
 """
 
 import datetime
+from functools import partial
 from typing import Annotated
 from urllib.parse import parse_qs
 
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import crud
 from app.db.session import get_db, run_db
+from app.i18n.translate import LANGUAGE_COOKIE, pick_language, translate
 from app.steam.client import get_persona_name
 from app.steam.pricing import effective_price
 
@@ -24,8 +26,14 @@ SESSION_ID_KEY = "sid"
 #: Set in the (signed) cookie when the person ticked the terms box and pressed "Sign in through Steam"; read by the callback after the round trip to Steam.
 SESSION_TERMS_KEY = "terms_accepted"
 
+def language_context(request: Request) -> dict:
+    """`lang` and `t("key", ...)` for every template rendered with a request (see app/i18n/translate.py)."""
+    language = pick_language(request.cookies.get(LANGUAGE_COOKIE), request.headers.get("accept-language"))
+    return {"lang": language, "t": partial(translate, language)}
+
+
 # Path is relative to the working directory, so run the app from the project root (same rule as the /static mount in main.py).
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory="app/templates", context_processors=[language_context])
 # Available in every template as {{ site_name }}; see Settings.site_name.
 templates.env.globals["site_name"] = settings.site_name
 # Also global: the footer (every page) and the legal pages read these; see Settings.contact_email and Settings.release_stage.

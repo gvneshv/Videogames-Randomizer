@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_legal.html" import contact with context %}
 {% block workspace_class %} legal-page{% endblock %}
+{# English whatever the interface language, so screen readers are told so. #}
+{% block main_attributes %} lang="en"{% endblock %}
 {% block content %}
 <article class="legal">
     {# Everything in here must stay true to what the app does: see the note at the top of routers/legal.py and tests/api/test_legal.py.
@@ -212,6 +214,12 @@
                     <td>30 days after your last visit, or until you sign out</td>
                 </tr>
                 <tr>
+                    <th scope="row"><code>lang</code></th>
+                    <td>Cookie, sent to our server</td>
+                    <td>Which interface language you chose. It is set only if you press the language switch, holds nothing but <code>en</code> or <code>uk</code>, and cannot be read by scripts on the page</td>
+                    <td>One year after you last chose, or until you clear your browser data</td>
+                </tr>
+                <tr>
                     <th scope="row"><code>theme</code></th>
                     <td>Browser storage (localStorage), never sent to us</td>
                     <td>Which colour theme you picked</td>
@@ -239,7 +247,7 @@
         </table>
     </div>
     <p>
-        "Log out" removes the cookie from the browser you are using and cancels this sign-in, so a copy of the cookie stops working too. In your settings, under &ldquo;Active sessions&rdquo;, you can sign out any one device from the list, or use "Log out other devices", which cancels every sign-in except the one you are using and is useful if you used a shared computer or lost a device.
+        "Log out" removes the session cookie from the browser you are using and cancels this sign-in, so a copy of the cookie stops working too. In your settings, under &ldquo;Active sessions&rdquo;, you can sign out any one device from the list, or use "Log out other devices", which cancels every sign-in except the one you are using and is useful if you used a shared computer or lost a device.
     </p>
 
     <h2 id="retention">7. How long we keep it</h2>

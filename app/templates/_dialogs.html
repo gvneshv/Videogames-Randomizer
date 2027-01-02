@@ -6,16 +6,17 @@
      It is rendered with `open`, so it is still visible as a plain box if the script cannot run;
      auto-open-dialog.js then reopens it as a real modal (centered, page dimmed, focus inside).
    - `auto_open=false`: rendered closed, for dialogs a script opens in response to something the person did (library.js).
+   - `button` is the closing button's text, for pages that are translated (the macro is imported without the request's `t`).
    - The body is the call block: {% call alert("some-id", "Title") %}Text.{% endcall %}
 
    Underscore prefix: a partial that is imported by other templates, never rendered on its own.
 #}
-{% macro alert(id, title, auto_open=true) -%}
+{% macro alert(id, title, auto_open=true, button="Got it") -%}
 <dialog id="{{ id }}" class="dialog" aria-labelledby="{{ id }}-title"{% if auto_open %} data-auto-open open{% endif %}>
     <h2 id="{{ id }}-title">{{ title }}</h2>
     <p>{{ caller() }}</p>
     <div class="dialog-actions">
-        <form method="dialog"><button class="btn btn-primary">Got it</button></form>
+        <form method="dialog"><button class="btn btn-primary">{{ button }}</button></form>
     </div>
 </dialog>
 {%- endmacro %}

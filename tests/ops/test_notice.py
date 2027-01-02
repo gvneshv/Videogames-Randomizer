@@ -84,4 +84,4 @@ def test_the_icons8_pictures_are_credited_where_they_show_and_kept_out_of_the_pr
     assert "NOT COVERED BY THIS PROJECT'S LICENCE" in notice
     footer = _text("app/templates/base.html").split('<footer class="panel site-footer">')[1].split("</footer>")[0]
     assert '<a href="https://icons8.com" target="_blank" rel="noopener">Icons8<span class="visually-hidden">' in footer
-    assert re.search(r'made by <a href="https://github\.com/gvneshv"[^>]*>gvneshv<', footer)
+    assert re.search(r'\{\{ t\("footer\.made_by"\) \}\} <a href="https://github\.com/gvneshv"[^>]*>gvneshv<', footer)

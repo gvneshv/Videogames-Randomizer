@@ -90,7 +90,9 @@
     }
     var option = document.createElement("option");
     option.value = theme;
-    option.textContent = SECRET_THEMES[theme];
+    /* The page sends the label in the visitor's language (data-label-<name> on the dropdown, base.html). */
+    option.textContent =
+      dropdown.getAttribute("data-label-" + theme) || SECRET_THEMES[theme];
     dropdown.appendChild(option);
   }
 

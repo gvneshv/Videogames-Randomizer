@@ -7,7 +7,7 @@
 {% endblock %}
 {% block shell_class %} landing{% endblock %}
 {% block workspace_class %} landing-page{% endblock %}
-{% block header_actions %}<a class="header-login" href="#login">Log in</a>{% endblock %}
+{% block header_actions %}<a class="header-login" href="#login">{{ t("landing.log_in") }}</a>{% endblock %}
 
 {% macro feature(shot, alt, title) %}
     <article class="feature">
@@ -21,56 +21,57 @@
 
 {% block content %}
     <section class="hero">
-        <h1>Challenge yourself with a random game to play next.</h1>
-        <p class="hero-lead">{{ site_name }} picks your next game from your Steam library, out of the games you choose.</p>
+        <h1>{{ t("landing.hero_title") }}</h1>
+        <p class="hero-lead">{{ t("landing.hero_lead", site_name=site_name) }}</p>
         <p class="hero-actions">
-            <a class="btn btn-primary" href="#login">Log in with Steam</a>
-            <a class="hero-more" href="#steps">See how it works</a>
+            <a class="btn btn-primary" href="#login">{{ t("landing.log_in_steam") }}</a>
+            <a class="hero-more" href="#steps">{{ t("landing.see_how") }}</a>
         </p>
     </section>
 
     <section class="landing-section" id="features" aria-labelledby="features-title">
-        <h2 id="features-title">What you can do</h2>
-        {% call feature("pick", "A game card showing a randomly picked game", "Let it pick for you") %}
-            <p>One press chooses a game and shows its cover, screenshots, Steam Deck and ProtonDB ratings.</p>
-            <p>Not in the mood? Press &ldquo;Pick again&rdquo;.</p>
+        <h2 id="features-title">{{ t("landing.features_title") }}</h2>
+        {% call feature("pick", t("landing.pick_alt"), t("landing.pick_title")) %}
+            <p>{{ t("landing.pick_1") }}</p>
+            <p>{{ t("landing.pick_2") }}</p>
         {% endcall %}
-        {% call feature("pool", "A game library with ticked and completed games, and folders", "Decide what is in the pool") %}
-            <p>Untick games you don&rsquo;t want, mark the finished ones completed, or hide them.</p>
-            <p>Group games into folders and pick only from the folders you open.</p>
+        {% call feature("pool", t("landing.pool_alt"), t("landing.pool_title")) %}
+            <p>{{ t("landing.pool_1") }}</p>
+            <p>{{ t("landing.pool_2") }}</p>
         {% endcall %}
-        {% call feature("wishlist", "A wishlist with prices and a game on sale", "Know what to buy next") %}
-            <p>Your Steam wishlist sits beside your library, with US store prices and running sales.</p>
-            <p>&ldquo;Next I&rsquo;m buying&rdquo; chooses among the games you tick.</p>
+        {% call feature("wishlist", t("landing.wishlist_alt"), t("landing.wishlist_title")) %}
+            <p>{{ t("landing.wishlist_1") }}</p>
+            <p>{{ t("landing.wishlist_2") }}</p>
         {% endcall %}
     </section>
 
     <section class="landing-section" id="steps" aria-labelledby="steps-title">
-        <h2 id="steps-title">How it works</h2>
+        <h2 id="steps-title">{{ t("landing.steps_title") }}</h2>
         <ol class="steps">
-            <li><strong>Log in through Steam.</strong> You enter your credentials on Steam&rsquo;s own page only, never here.</li>
-            <li><strong>Fetch your games.</strong> Your Steam profile&rsquo;s game details have to be public, so Steam can list them.</li>
-            <li><strong>Pick.</strong> Press one button and go play.</li>
+            <li><strong>{{ t("landing.step_1_title") }}</strong> {{ t("landing.step_1_text") }}</li>
+            <li><strong>{{ t("landing.step_2_title") }}</strong> {{ t("landing.step_2_text") }}</li>
+            <li><strong>{{ t("landing.step_3_title") }}</strong> {{ t("landing.step_3_text") }}</li>
         </ol>
-        <p class="landing-note">Open to anyone with a Steam account.</p>
+        <p class="landing-note">{{ t("landing.open_to") }}</p>
     </section>
 
     {# Everything here must stay true to the privacy policy (templates/privacy.html), which is the full list. #}
     <section class="landing-section" aria-labelledby="trust-title">
-        <h2 id="trust-title">What we keep</h2>
+        <h2 id="trust-title">{{ t("landing.keep_title") }}</h2>
         <ul class="trust">
-            <li>Your SteamID and display name, your library and wishlist, the choices you make about them, and an account ID we generate.</li>
-            <li>A few technical details, such as your signed-in devices.</li>
-            <li>No Steam password, no email address, no ads, no analytics or tracking.</li>
-            <li>You can delete your account yourself in Settings.</li>
+            <li>{{ t("landing.keep_1") }}</li>
+            <li>{{ t("landing.keep_2") }}</li>
+            <li>{{ t("landing.keep_3") }}</li>
+            <li>{{ t("landing.keep_4") }}</li>
         </ul>
-        <p>The <a href="/privacy">Privacy Policy</a> lists everything, and how long it is kept.</p>
+        {% set policy_link %}<a href="/privacy">{{ t("landing.keep_policy_link") }}</a>{% endset %}
+        <p>{{ t("landing.keep_policy", privacy=policy_link) }}</p>
     </section>
 
     <section class="landing-section" id="login" aria-labelledby="login-title">
         {# The line the page opened with before "Lock me in" gave it a sharper promise; it now heads the log-in, on a brush stroke (css: .landing-tagline). #}
-        <p class="landing-tagline"><span>Stop scrolling your library. Start playing it.</span></p>
-        <h2 id="login-title">Log in with Steam</h2>
+        <p class="landing-tagline"><span>{{ t("landing.tagline") }}</span></p>
+        <h2 id="login-title">{{ t("landing.log_in_steam") }}</h2>
         {# Valve requires its official button image to be used unaltered: no resizing, recoloring or filters, so no CSS targets this image.
            Put Valve's approved file at app/static/img/sits_01.png.
            Until it exists, the alt text is shown as the link text. #}
@@ -80,11 +81,11 @@
         <form action="/auth/steam/login" method="post" class="signin-form">
             <label class="terms-check">
                 <input type="checkbox" name="accept" value="1" required>
-                <span>I&rsquo;ve read &amp; accept the
-                    <a href="/tos" target="_blank" rel="noopener">Terms of Service<span class="visually-hidden"> (opens in a new tab)</span></a> and
-                    <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="visually-hidden"> (opens in a new tab)</span></a>.</span>
+                {% set terms_link %}<a href="/tos" target="_blank" rel="noopener">{{ t("landing.accept_terms_link") }}<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a>{% endset %}
+                {% set privacy_link %}<a href="/privacy" target="_blank" rel="noopener">{{ t("landing.accept_privacy_link") }}<span class="visually-hidden"> {{ t("footer.new_tab") }}</span></a>{% endset %}
+                <span>{{ t("landing.accept", terms=terms_link, privacy=privacy_link) }}</span>
             </label>
-            <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="Sign in through Steam"></button>
+            <button class="steam-signin" type="submit"><img src="/static/img/sits_01.png" alt="{{ t('landing.steam_button_alt') }}"></button>
         </form>
     </section>
 {% endblock %}
@@ -94,18 +95,13 @@
     {# The messages a signed-out visitor can be redirected here with (`?notice=`, whitelisted in routers/pages.py). The others describe a library they don't have. #}
     {% if notice == "terms_required" %}
         {# Set by POST /auth/steam/login (and the callback) when the box was not ticked. #}
-        {% call alert("terms-required-dialog", "Please accept the terms") %}
-            To sign in, please tick the box to accept the Terms of Service and the Privacy Policy, then press &ldquo;Sign in through Steam&rdquo; again.
-        {% endcall %}
+        {% call alert("terms-required-dialog", t("landing.terms_required_title"), button=t("common.got_it")) %}{{ t("landing.terms_required_text") }}{% endcall %}
     {% elif notice == "login_failed" %}
         {# Set by the login callback when Steam's answer could not be verified. #}
-        {% call alert("login-failed-dialog", "Steam login failed") %}Steam login didn't go through. Please try again.{% endcall %}
+        {% call alert("login-failed-dialog", t("landing.login_failed_title"), button=t("common.got_it")) %}{{ t("landing.login_failed_text") }}{% endcall %}
     {% elif notice == "account_deleted" %}
         {# Set by POST /settings/delete after it has erased the account and cleared the cookie. #}
-        {% call alert("account-deleted-dialog", "Your account was deleted") %}
-            Your library, your choices, your account ID and your wallpaper were removed, and you were signed out on every device.
-            You can sign in through Steam again at any time to start over with a fresh account.
-        {% endcall %}
+        {% call alert("account-deleted-dialog", t("landing.deleted_title"), button=t("common.got_it")) %}{{ t("landing.deleted_text") }}{% endcall %}
     {% endif %}
     {% if notice %}<script src="/static/js/auto-open-dialog.js" defer></script>{% endif %}
 {% endblock %}

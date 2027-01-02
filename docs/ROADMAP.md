@@ -13,7 +13,7 @@ The owner's part first (landing screenshots), then in this order. Each waits unt
 
 1. **Landing page screenshots** (`pick.png` and the others): retaken by the owner once the app looks final. The page itself and its wording are done.
    Later, once the domain is known: a page description and a social preview image.
-2. **Ukrainian UI** (`<html lang="uk">`) and other languages: the animation word lists are already per language (`static/words/<lang>/`); the rest of the text is still English only.
+2. **Ukrainian UI** (in progress: mechanism, header, footer and landing page done; next the signed-in app and dialogs, then messages and achievements) and other languages: the text is in `app/i18n/` (`docs/ARCHITECTURE.md`, section 13).
 3. **First real deployment**: the production stack (Nginx with TLS and HSTS, PgBouncer, backups, log rotation) is built and has run against real uvicorn and PostgreSQL, but never on a real host. `docs/DEPLOYMENT.md` has the steps and the acceptance list.
 
 ## Ideas, not decided
